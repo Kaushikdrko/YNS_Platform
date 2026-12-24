@@ -5,7 +5,7 @@ class EvaluationDimension(BaseModel):
     """One scored rubric item — always substance, never delivery.
 
     Never score filler words, accent, or speaking style here; that is the
-    Quinncia/Big Interview approach YNS explicitly rejects (see claude.md).
+    Quinncia/Big Interview approach YNS explicitly rejects (see AGENTS.md).
     """
 
     model_config = {"extra": "forbid"}
