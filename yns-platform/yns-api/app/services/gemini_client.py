@@ -69,8 +69,13 @@ def call_gemini(
     prompt_version: str,
     model: str = settings.gemini_model,
     response_model: type[BaseModel] | None = None,
+    retry_temporary: bool = True,
 ) -> Any:
     """Run one AI task within its time limit.
+
+    Pass ``retry_temporary=False`` if the caller tries again later by itself. A
+    rate limit, outage or timeout then ends the call, and only output that does
+    not fit the schema gets its one retry.
 
     Raises AITimeoutError, AIOutputError or AIUnavailableError, or the
     provider's APIError or GoogleAuthError.
@@ -104,7 +109,7 @@ def call_gemini(
 
         delay = None
         if attempt < MAX_ATTEMPTS:
-            if outcome in ("rate_limited", "unavailable", "timeout"):
+            if retry_temporary and outcome in ("rate_limited", "unavailable", "timeout"):
                 delay = FIRST_RETRY_DELAY * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
             elif outcome == "schema_mismatch" and not schema_retried:
                 delay = 0.0

@@ -3,7 +3,7 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.api.sessions.errors import api_error
-from app.api.sessions.scoring import score_remaining_turns
+from app.api.sessions.scoring import score_remaining_turns, wait_for_queued_scores
 from app.core.assistants.reporter import generate_report
 from app.services.ai_errors import AIOutputError
 from app.services.profile_store import build_student_profile, get_student_profile
@@ -40,6 +40,7 @@ def create_report(session: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail="Profile not found — complete onboarding first")
     profile = build_student_profile(raw_profile)
 
+    wait_for_queued_scores(session_id)
     score_remaining_turns(session)
     turns = _answered(get_turns_for_session(session_id))
     unscored = [turn["turn_index"] for turn in turns if turn["evaluation"] is None]

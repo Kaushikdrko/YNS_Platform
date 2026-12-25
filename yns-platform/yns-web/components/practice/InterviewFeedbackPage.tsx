@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CalendarDays, ChevronRight, Loader2, LockKeyhole, RefreshCw } from 'lucide-react';
 
@@ -10,22 +10,16 @@ import { AssistantReportCard } from '@/components/practice/AssistantReportCard';
 import { FeedbackQuestionCard } from '@/components/practice/FeedbackQuestionCard';
 import { FeedbackSummaryCard } from '@/components/practice/FeedbackSummaryCard';
 import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useInterviewFeedback } from '@/hooks/use-interview-feedback';
 import {
-  AssistantError,
-  generateAssistantReport,
-  getAssistantReport,
-  getSessionDetail,
   strongestSkill,
   type InterviewFeedbackItem,
   type InterviewFeedbackSession,
   type SessionDetailResponse,
-  type SessionReport,
 } from '@/lib/services/interview-assistant';
 import { modeForSessionType, modeLabels, practiceSeconds } from '@/lib/practice-session';
-
-type PageStatus = 'loading' | 'ready' | 'empty' | 'error' | 'unauthorized';
 
 type InterviewFeedbackPageProps = {
   sessionId: string;
@@ -141,86 +135,10 @@ function LoadingState() {
 }
 
 export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps) {
-  const [status, setStatus] = useState<PageStatus>('loading');
-  const [feedback, setFeedback] = useState<InterviewFeedbackSession | null>(null);
-  const [assistantReport, setAssistantReport] = useState<SessionReport | null>(null);
-  const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [reportMessage, setReportMessage] = useState('');
-  const [unscoredTurns, setUnscoredTurns] = useState<number[]>([]);
-  // Until the report request settles and the scores are read again.
-  const [isScoring, setIsScoring] = useState(false);
-  const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadFeedback() {
-      try {
-        setStatus('loading');
-        setMessage('');
-        setReportStatus('idle');
-        setReportMessage('');
-        setAssistantReport(null);
-        setUnscoredTurns([]);
-        setIsScoring(false);
-
-        const session = await getSessionDetail(sessionId);
-        if (!isMounted) return;
-
-        const feedbackSession = mapSessionDetailToFeedback(session);
-
-        setFeedback(feedbackSession);
-        setStatus(feedbackSession.items.length > 0 ? 'ready' : 'empty');
-
-        if (session.status === 'completed' && feedbackSession.answeredQuestions > 0) {
-          try {
-            setReportStatus('loading');
-            setIsScoring(true);
-            setReportMessage('Loading full AI report...');
-
-            let reportResponse;
-            try {
-              reportResponse = await getAssistantReport(sessionId);
-            } catch {
-              setReportMessage('Generating full AI report...');
-              reportResponse = await generateAssistantReport(sessionId);
-            }
-
-            if (!isMounted) return;
-
-            setAssistantReport(reportResponse.report);
-            setUnscoredTurns(reportResponse.unscored_turns);
-            setReportStatus('ready');
-            setReportMessage('');
-          } catch (error) {
-            if (isMounted) {
-              setAssistantReport(null);
-              setReportStatus('error');
-              setReportMessage(error instanceof Error ? error.message : 'Unable to generate the full AI report.');
-            }
-          }
-
-          // Writing the report scores answers that were still waiting, so read them again.
-          const scored = await getSessionDetail(sessionId).catch(() => null);
-          if (!isMounted) return;
-          if (scored) setFeedback(mapSessionDetailToFeedback(scored));
-          setIsScoring(false);
-        }
-      } catch (error) {
-        if (isMounted) {
-          const errorMessage = error instanceof Error ? error.message : 'Unable to load interview feedback.';
-          setStatus(error instanceof AssistantError && error.status === 401 ? 'unauthorized' : 'error');
-          setMessage(errorMessage);
-        }
-      }
-    }
-
-    loadFeedback();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [sessionId]);
+  const { status, message, session, report, reportStatus, reportMessage, isScoring, retryReport } =
+    useInterviewFeedback(sessionId);
+  const feedback = useMemo(() => (session ? mapSessionDetailToFeedback(session) : null), [session]);
+  const unscoredTurns = report?.unscored_turns ?? [];
 
   if (status === 'loading') {
     return <LoadingState />;
@@ -306,11 +224,13 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
 
           <FeedbackSummaryCard feedback={feedback} />
 
-          {reportStatus === 'loading' ? (
+          {reportStatus === 'loading' || reportStatus === 'scoring' ? (
             <Card className="rounded-xl border-[#ead8cc] bg-[#fff1e9]/60 shadow-sm">
-              <CardContent className="flex items-center gap-3 p-5 text-sm font-bold text-[#71382b]">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                {reportMessage || 'Generating full AI report...'}
+              <CardContent role="status" className="flex items-center gap-3 p-5 text-sm font-bold text-[#71382b]">
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden="true" />
+                {reportStatus === 'scoring'
+                  ? 'Scoring in progress. Your full report will appear here when it is ready.'
+                  : 'Loading full AI report...'}
               </CardContent>
             </Card>
           ) : null}
@@ -319,7 +239,12 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">
               <CardContent className="flex items-start gap-3 p-5 text-sm font-bold leading-6 text-amber-900">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>Full AI report unavailable: {reportMessage}</p>
+                <div>
+                  <p>Full AI report unavailable: {reportMessage}</p>
+                  <Button variant="outline" size="sm" onClick={retryReport} className="mt-3 rounded-lg border-amber-200 font-bold text-amber-900 hover:bg-amber-100 focus-visible:ring-[#ad2d1f]">
+                    Try Again
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ) : null}
@@ -340,7 +265,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             </Card>
           ) : null}
 
-          {assistantReport ? <AssistantReportCard report={assistantReport} /> : null}
+          {report ? <AssistantReportCard report={report.report} /> : null}
 
           <section className="space-y-4">
             <div>
