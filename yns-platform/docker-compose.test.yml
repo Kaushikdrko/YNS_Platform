@@ -1,0 +1,25 @@
+# A throwaway Postgres for tests only. From yns-platform/:
+#   docker compose -f docker-compose.test.yml up -d --wait
+#   docker compose -f docker-compose.test.yml down
+# The credentials are public on purpose: it only listens on this machine and
+# holds nothing but test data.
+name: yns-test
+
+services:
+  yns-test-db:
+    image: postgres:17
+    container_name: yns-test-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "127.0.0.1:55432:5432"
+    # Kept in memory, so stopping the container throws the data away.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during first start the server answers on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30

@@ -4,5 +4,5 @@ testpaths = [
 ]
 markers = [
     "integration: real Claude API calls, run with `pytest -m integration`",
-    "database: real PostgreSQL, run with CHAMPION_TEST_DATABASE_URL set",
+    "database: real PostgreSQL, skipped unless the local test database is running",
 ]
