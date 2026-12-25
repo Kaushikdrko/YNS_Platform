@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy.orm import Session
 
+from app.api.speech import service
 from app.api.speech.audio import validate_wav
 from app.api.speech.models import TranscriptionJobResponse
 from app.database import get_db
@@ -19,18 +20,12 @@ from app.services.speech_transcription import (
     upload_audio,
 )
 from app.services.transcription_jobs import (
-    CANCELLED,
     COMPLETED,
-    FAILED,
     MAX_AUDIO_SIZE_BYTES,
     PENDING,
     PROCESSING,
     create_transcription_job,
     get_owned_transcription_job,
-    mark_transcription_cancelled,
-    mark_transcription_completed,
-    mark_transcription_failed,
-    mark_transcription_processing,
     purge_expired_transcription_jobs,
 )
 
@@ -80,6 +75,31 @@ def _cleanup_expired_jobs(db: Session) -> None:
         _delete_audio_safely(artifact.storage_path)
 
 
+def _require_job(job: SpeechTranscriptionJob | None) -> SpeechTranscriptionJob:
+    if job is None:
+        raise HTTPException(status_code=404, detail="Transcription job not found.")
+    return job
+
+
+def _owned_job(
+    db: Session, *, job_id: str, user_id: str, session_id: str
+) -> SpeechTranscriptionJob:
+    """The caller's job, failed first if it was left pending too long."""
+    job = _require_job(
+        get_owned_transcription_job(
+            db, job_id=job_id, user_id=user_id, session_id=session_id
+        )
+    )
+    if job.status != PENDING:
+        return job
+
+    stale_paths = service.expire_stale_pending(db, SpeechTranscriptionJob.id == job_id)
+    db.commit()
+    for path in stale_paths:
+        _delete_audio_safely(path)
+    return _require_job(service.read_job(db, job_id))
+
+
 @router.post(
     "",
     response_model=TranscriptionJobResponse,
@@ -126,6 +146,12 @@ def create_transcription(
             detail=str(exc),
         ) from exc
 
+    stale_paths = service.expire_stale_pending(
+        db,
+        SpeechTranscriptionJob.user_id == user_id,
+        SpeechTranscriptionJob.session_id == session_id_value,
+    )
+
     active_job = (
         db.query(SpeechTranscriptionJob)
         .filter(
@@ -149,25 +175,22 @@ def create_transcription(
         audio_size_bytes=metadata.size_bytes,
         audio_duration_ms=metadata.duration_ms,
     )
-    db.commit()
-    db.refresh(job)
-
+    # Read before committing: reading afterwards would reopen a transaction and
+    # hold it through the calls to Google.
     job_id = job.id
     storage_path = job.storage_path
+    db.commit()
 
+    operation_name = None
     try:
         gcs_uri = upload_audio(storage_path, audio_bytes)
         operation_name = start_transcription(gcs_uri)
-
-        mark_transcription_processing(
-            db,
-            job,
-            operation_name=operation_name,
-        )
-        db.commit()
-        db.refresh(job)
-
-        return _response(job)
+        started = service.mark_processing(db, job_id, operation_name)
+        if not started:
+            # Cancelled, or so slow that the job counts as abandoned.
+            service.expire_stale_pending(db, SpeechTranscriptionJob.id == job_id)
+            db.commit()
+        job = service.read_job(db, job_id)
 
     except Exception:
         logger.exception(
@@ -176,22 +199,19 @@ def create_transcription(
         )
         db.rollback()
 
+        decided_elsewhere = None
         try:
-            failed_job = db.get(SpeechTranscriptionJob, job_id)
-
-            if (
-                failed_job is not None
-                and failed_job.status in {PENDING, PROCESSING}
-            ):
-                mark_transcription_failed(
-                    db,
-                    failed_job,
-                    safe_error_message=(
-                        "Unable to transcribe this recording. "
-                        "Please try again."
-                    ),
-                )
-                db.commit()
+            failed_here = service.mark_failed(
+                db,
+                job_id,
+                service.UPLOAD_FAILED_MESSAGE,
+                from_statuses=(PENDING, PROCESSING),
+            )
+            if not failed_here:
+                current = service.read_job(db, job_id)
+                if current is not None and current.status not in {PENDING, PROCESSING}:
+                    decided_elsewhere = _response(current)
+                db.commit()  # End the read before any cleanup call.
         except Exception:
             db.rollback()
             logger.exception(
@@ -199,12 +219,31 @@ def create_transcription(
                 job_id,
             )
 
+        if operation_name:
+            _cancel_operation_safely(operation_name)
         _delete_audio_safely(storage_path)
+
+        if decided_elsewhere is not None:
+            return decided_elsewhere
 
         raise HTTPException(
             status_code=502,
             detail="Unable to start transcription. Please try again.",
         )
+
+    else:
+        response = None if job is None else _response(job)
+        db.commit()  # End the read before any cleanup call.
+        if not started:
+            _cancel_operation_safely(operation_name)
+            _delete_audio_safely(storage_path)
+        if response is None:  # The job was purged: clean up first, then say so.
+            raise HTTPException(status_code=404, detail="Transcription job not found.")
+        return response
+
+    finally:
+        for path in stale_paths:
+            _delete_audio_safely(path)
 
 
 @router.get(
@@ -218,73 +257,59 @@ def get_transcription(
     db: Session = Depends(get_db),
 ) -> TranscriptionJobResponse:
     _cleanup_expired_jobs(db)
-    job = get_owned_transcription_job(
+    job = _owned_job(
         db,
         job_id=str(job_id),
         user_id=user_id,
         session_id=str(session_id),
     )
-    if job is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Transcription job not found.",
-        )
 
     if job.status != PROCESSING:
         return _response(job)
 
-    if not job.operation_name:
-        mark_transcription_failed(
-            db,
-            job,
-            safe_error_message=(
-                "Transcription failed. Please record your answer again."
-            ),
-        )
-        db.commit()
-        db.refresh(job)
-        _delete_audio_safely(job.storage_path)
-        return _response(job)
+    job_id_value = job.id
+    storage_path = job.storage_path
+    operation_name = job.operation_name
+    db.commit()  # No transaction stays open while Google is asked.
 
-    try:
-        result = poll_transcription(job.operation_name)
+    if not operation_name:
+        service.mark_failed(db, job_id_value, service.TRANSCRIPTION_FAILED_MESSAGE)
+    else:
+        try:
+            result = poll_transcription(operation_name)
 
-    except SpeechTranscriptionError:
-        mark_transcription_failed(
-            db,
-            job,
-            safe_error_message=(
-                "Transcription failed. Please record your answer again."
-            ),
-        )
-        db.commit()
-        db.refresh(job)
-        _delete_audio_safely(job.storage_path)
-        return _response(job)
+        except SpeechTranscriptionError:
+            service.mark_failed(db, job_id_value, service.TRANSCRIPTION_FAILED_MESSAGE)
 
-    except Exception as exc:
-        logger.exception(
-            "Unable to poll transcription job %s.",
-            job.id,
-        )
-        raise HTTPException(
-            status_code=503,
-            detail="Transcription status is temporarily unavailable.",
-        ) from exc
+        except Exception as exc:
+            logger.exception(
+                "Unable to poll transcription job %s.",
+                job_id_value,
+            )
+            current = _require_job(service.read_job(db, job_id_value))
+            if current.status != PROCESSING:
+                return _response(current)  # Another request has already decided.
+            raise HTTPException(
+                status_code=503,
+                detail="Transcription status is temporarily unavailable.",
+            ) from exc
 
-    if not result.done:
-        return _response(job)
+        else:
+            if not result.done:
+                # It may have been cancelled while Google was answering.
+                return _response(_require_job(service.read_job(db, job_id_value)))
 
-    mark_transcription_completed(
-        db,
-        job,
-        transcript=result.transcript or "",
-    )
-    db.commit()
-    db.refresh(job)
-    _delete_audio_safely(job.storage_path)
+            transcript = (result.transcript or "").strip()
+            if transcript:
+                service.mark_completed(db, job_id_value, transcript)
+            else:
+                service.mark_failed(
+                    db, job_id_value, service.TRANSCRIPTION_FAILED_MESSAGE
+                )
 
-    return _response(job)
+    # The job is final now, whether this request or another one decided it.
+    _delete_audio_safely(storage_path)
+    return _response(_require_job(service.read_job(db, job_id_value)))
 
 
 @router.delete(
@@ -298,29 +323,28 @@ def cancel_transcription_job(
     db: Session = Depends(get_db),
 ) -> Response:
     _cleanup_expired_jobs(db)
-    job = get_owned_transcription_job(
+    job_id_value = _owned_job(
         db,
         job_id=str(job_id),
         user_id=user_id,
         session_id=str(session_id),
-    )
-    if job is None:
-        raise HTTPException(status_code=404, detail="Transcription job not found.")
+    ).id
 
-    if job.status == COMPLETED:
+    cancelled_here = service.mark_cancelled(db, job_id_value)
+    job = _require_job(service.read_job(db, job_id_value))
+    job_status = job.status
+    storage_path = job.storage_path
+    operation_name = job.operation_name
+    db.commit()
+
+    if job_status == COMPLETED:
         raise HTTPException(
             status_code=409,
             detail="A completed transcription cannot be cancelled.",
         )
 
-    if job.status in {FAILED, CANCELLED}:
-        _delete_audio_safely(job.storage_path)
-        return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-    if job.operation_name:
-        _cancel_operation_safely(job.operation_name)
-
-    mark_transcription_cancelled(db, job)
-    db.commit()
-    _delete_audio_safely(job.storage_path)
+    # Only after the cancel is saved, so a poll cannot mistake it for a failure.
+    if cancelled_here and operation_name:
+        _cancel_operation_safely(operation_name)
+    _delete_audio_safely(storage_path)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

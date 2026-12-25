@@ -16,19 +16,6 @@ COMPLETED = "completed"
 FAILED = "failed"
 CANCELLED = "cancelled"
 
-_ALLOWED_TRANSITIONS = {
-    PENDING: frozenset({PROCESSING, FAILED, CANCELLED}),
-    PROCESSING: frozenset({COMPLETED, FAILED, CANCELLED}),
-    COMPLETED: frozenset(),
-    FAILED: frozenset(),
-    CANCELLED: frozenset(),
-}
-
-
-class InvalidTranscriptionJobTransition(ValueError):
-    pass
-
-
 @dataclass(frozen=True)
 class ExpiredTranscriptionArtifact:
     storage_path: str
@@ -120,80 +107,3 @@ def purge_expired_transcription_jobs(
 
     db.flush()
     return artifacts
-
-
-def mark_transcription_processing(
-    db: Session,
-    job: SpeechTranscriptionJob,
-    *,
-    operation_name: str,
-    now: datetime | None = None,
-) -> SpeechTranscriptionJob:
-    if not operation_name.strip():
-        raise ValueError("Speech operation name is required.")
-    _transition(job, PROCESSING, now=now)
-    job.operation_name = operation_name
-    db.flush()
-    return job
-
-
-def mark_transcription_completed(
-    db: Session,
-    job: SpeechTranscriptionJob,
-    *,
-    transcript: str,
-    now: datetime | None = None,
-) -> SpeechTranscriptionJob:
-    cleaned_transcript = transcript.strip()
-    if not cleaned_transcript:
-        raise ValueError("A completed transcription must contain text.")
-    completed_at = now or datetime.now(timezone.utc)
-    _transition(job, COMPLETED, now=completed_at)
-    job.transcript = cleaned_transcript
-    job.completed_at = completed_at
-    job.error_message = None
-    db.flush()
-    return job
-
-
-def mark_transcription_failed(
-    db: Session,
-    job: SpeechTranscriptionJob,
-    *,
-    safe_error_message: str,
-    now: datetime | None = None,
-) -> SpeechTranscriptionJob:
-    _transition(job, FAILED, now=now)
-    cleaned = " ".join(safe_error_message.split())
-    job.error_message = (cleaned or "Transcription failed. Please try again.")[:500]
-    job.transcript = None
-    db.flush()
-    return job
-
-
-def mark_transcription_cancelled(
-    db: Session,
-    job: SpeechTranscriptionJob,
-    *,
-    now: datetime | None = None,
-) -> SpeechTranscriptionJob:
-    _transition(job, CANCELLED, now=now)
-    job.transcript = None
-    job.error_message = None
-    db.flush()
-    return job
-
-
-def _transition(
-    job: SpeechTranscriptionJob,
-    target_status: str,
-    *,
-    now: datetime | None = None,
-) -> None:
-    allowed = _ALLOWED_TRANSITIONS.get(job.status, frozenset())
-    if target_status not in allowed:
-        raise InvalidTranscriptionJobTransition(
-            f"Cannot move transcription job from {job.status!r} to {target_status!r}."
-        )
-    job.status = target_status
-    job.updated_at = now or datetime.now(timezone.utc)
