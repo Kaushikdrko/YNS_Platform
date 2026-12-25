@@ -344,7 +344,7 @@ export function saveAnswer(sessionId: string, answer: AnswerSubmission) {
   });
 }
 
-type FollowUpDecision = { turn: Turn; transition: string | null };
+type FollowUpDecision = { turn: Turn };
 
 /** A missing decision means move on. */
 export function decideFollowUp(sessionId: string, turnIndex: number, answerVersion: number) {

@@ -262,9 +262,9 @@ def choose_next_step(
 ):
     """Decide what follows a saved answer: one follow-up question, or moving on."""
     service.get_owned_session(session_id, user_id)
-    turn, transition = follow_ups.choose_next_step(session_id, turn_index, body.answer_version)
+    turn = follow_ups.choose_next_step(session_id, turn_index, body.answer_version)
     scoring.queue_answer(turn)
-    return NextStepResponse(turn=turn, transition=transition)
+    return NextStepResponse(turn=turn)
 
 
 @router.post("/{session_id}/turns/{turn_index}/follow-up/reply", response_model=SessionTurnDetail)

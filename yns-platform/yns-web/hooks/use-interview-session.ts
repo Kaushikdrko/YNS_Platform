@@ -42,7 +42,6 @@ export function useInterviewSession(options: Options) {
     setChosenIndex(sessionId ? firstOpenQuestion(answers.all) : 0);
   }
   const index = Math.max(0, Math.min(chosenIndex ?? 0, questions.length - 1));
-  const [transition, setTransition] = useState<string | null>(null);
   const [focusAnswerIndex, setFocusAnswerIndex] = useState<number | null>(null);
   const isLast = index === questions.length - 1;
   const transcriptTarget = useRef<(transcript: string) => void>(() => {});
@@ -50,8 +49,7 @@ export function useInterviewSession(options: Options) {
   const voice = usePushToTalkTranscription({ sessionId, onTranscript: appendTranscript });
   const isVoiceActive = voice.isRecording || voice.isBusy;
 
-  function advance(link: string | null): void {
-    setTransition(isLast ? null : link);
+  function advance(): void {
     setFocusAnswerIndex(isLast ? null : index + 1);
     if (isLast) finish.open('finish');
     else setChosenIndex(index + 1);
@@ -110,7 +108,6 @@ export function useInterviewSession(options: Options) {
     if (!canOpenQuestion(answers.latest(), target)) return;
 
     setChosenIndex(Math.max(0, Math.min(target, questions.length - 1)));
-    setTransition(null);
     setFocusAnswerIndex(null);
     void voice.cancel();
   };
@@ -120,7 +117,6 @@ export function useInterviewSession(options: Options) {
     finish.close();
     answers.restoreDraft(target);
     setChosenIndex(target);
-    setTransition(null);
     setFocusAnswerIndex(null);
     void voice.cancel();
   };
@@ -179,7 +175,6 @@ export function useInterviewSession(options: Options) {
     },
     question: {
       text: questions[index]?.question ?? '',
-      transition,
       focusAnswer: focusAnswerIndex === index,
       number: index + 1,
       total: questions.length,

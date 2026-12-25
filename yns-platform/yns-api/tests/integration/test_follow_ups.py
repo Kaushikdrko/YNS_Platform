@@ -124,7 +124,7 @@ def test_a_change_during_the_ai_call_is_not_blocked_and_prevents_the_follow_up(
     (write,) = writes
     assert write.status_code == 200, write.text
     assert response.status_code == 200
-    assert (response.json()["turn"]["follow_up"], response.json()["transition"]) == (None, None)
+    assert response.json()["turn"]["follow_up"] is None
     assert rows(database, InterviewFollowUp) == 0
 
 
@@ -147,7 +147,7 @@ def test_an_edit_and_a_follow_up_saved_at_once_never_both_win(
     def ask():
         together.wait(timeout=10)
         try:
-            return follow_ups.choose_next_step(session_id, 0, 1)[0]["follow_up"]
+            return follow_ups.choose_next_step(session_id, 0, 1)["follow_up"]
         except HTTPException as error:
             # The edit was saved before this request first read the answer.
             assert error.detail["code"] == "answer_conflict"

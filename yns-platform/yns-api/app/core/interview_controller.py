@@ -25,20 +25,8 @@ class InterviewState:
     already_scored: bool
     # A later question is saved, so the student has moved on.
     has_later_turn: bool
-    is_last_question: bool
     follow_ups_on_question: int
     follow_ups_in_session: int
-
-
-@dataclass(frozen=True)
-class NextStep:
-    """Ask ``follow_up`` if there is one. Otherwise move on, saying ``transition``."""
-
-    follow_up: FollowUp | None = None
-    transition: str | None = None
-
-
-MOVE_ON = NextStep()
 
 
 def may_follow_up(state: InterviewState) -> bool:
@@ -55,13 +43,14 @@ def may_follow_up(state: InterviewState) -> bool:
     )
 
 
-def next_step(state: InterviewState, suggestion: InterviewerResponse | None) -> NextStep:
-    """``suggestion`` is None when the interviewer failed or was not asked."""
+def next_step(state: InterviewState, suggestion: InterviewerResponse | None) -> FollowUp | None:
+    """The follow-up to ask, or None to move on.
+
+    ``suggestion`` is None when the interviewer failed or was not asked. What it wrote
+    for moving on is never shown: it once said the interview was over when it wasn't.
+    """
     text = suggestion.response_text.strip() if suggestion else ""
     if not text or not may_follow_up(state):
-        return MOVE_ON
+        return None
     kind = _KINDS.get(suggestion.action)
-    if kind is not None:
-        return NextStep(follow_up=FollowUp(kind=kind, question=text, reply_text=None))
-    # The transition leads to the next question, so the last one has none.
-    return MOVE_ON if state.is_last_question else NextStep(transition=text)
+    return FollowUp(kind=kind, question=text, reply_text=None) if kind else None

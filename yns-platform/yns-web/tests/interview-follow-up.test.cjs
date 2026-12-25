@@ -61,18 +61,18 @@ function fakeServer({ decision = 'follow-up', turns = [] } = {}) {
             follow_up: decision === 'newer locked' ? followUp : null,
           });
           server.detail.turns[0] = turn;
-          return response({ turn, transition: null });
+          return response({ turn });
         }
-        if (!turn.answer_text || turn.answer_version > 1) return response({ turn, transition: null });
+        if (!turn.answer_text || turn.answer_version > 1) return response({ turn });
         if (decision === 'failure') return response({ detail: 'Unavailable' }, 503);
         if (decision === 'timeout') return new Promise((_, reject) => {
           signal.addEventListener('abort', () => { server.aborted = true; reject(new Error('aborted')); }, { once: true });
         });
         if (decision === 'follow-up') {
           server.detail.turns[0] = { ...turn, follow_up: followUp };
-          return response({ turn: server.detail.turns[0], transition: null });
+          return response({ turn: server.detail.turns[0] });
         }
-        return response({ turn, transition: 'Let’s move to a different project.' });
+        return response({ turn });
       }
       if (endpoint.endsWith('/follow-up/reply')) {
         const turn = server.detail.turns[0];
@@ -249,14 +249,13 @@ test('submit saves once on a double click, then waits for a reply before scoring
   assert.equal(page.drafts.readDraft('s1', 0, 'reply'), null);
 });
 
-for (const [decision, link] of [['move on', 'Let’s move to a different project.'], ['failure', null]]) {
+for (const decision of ['move on', 'failure']) {
   test('a decision of ' + decision + ' advances and scores without another click', async () => {
     const server = fakeServer({ decision });
     const page = openPage(server);
     await submitMain(page);
     page.render();
     assert.equal(page.current.question.number, 2);
-    assert.equal(page.current.question.transition, link);
     assert.equal(page.current.answer.error, '');
     assert.deepEqual(endpoints(server), ['/turns', '/turns/0/follow-up', '/turns/0/evaluate']);
   });
@@ -277,7 +276,6 @@ test('a stalled interviewer is thinking for up to ten seconds, then advances sil
   page.render();
   assert.equal(server.aborted, true);
   assert.equal(page.current.question.number, 2);
-  assert.equal(page.current.question.transition, null);
   assert.equal(page.current.answer.error, '');
   assert.equal(endpoints(server).at(-1), '/turns/0/evaluate');
 });
@@ -352,7 +350,6 @@ test('an edited answer still requests the next step to start queue scoring', asy
   await page.current.submit();
   page.render();
   assert.equal(page.current.question.number, 2);
-  assert.equal(page.current.question.transition, null);
   assert.deepEqual(endpoints(server), ['/turns', '/turns/0/follow-up', '/turns/0/evaluate']);
   assert.deepEqual(server.calls[1].data, { answer_version: 2 });
 });

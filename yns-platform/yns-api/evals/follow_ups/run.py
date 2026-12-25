@@ -39,14 +39,11 @@ def step_for(item: dict, interviewer: Callable[..., InterviewerResponse]) -> tup
         answer_version=1,
         already_scored=False,
         has_later_turn=False,
-        is_last_question=False,
         follow_ups_on_question=0,
         follow_ups_in_session=0,
     )
-    step = next_step(state, suggestion)
-    if step.follow_up:
-        return step.follow_up.kind, step.follow_up.question
-    return "move_on", step.transition or ""
+    follow_up = next_step(state, suggestion)
+    return (follow_up.kind, follow_up.question) if follow_up else ("move_on", "")
 
 
 def main(argv: list[str] | None = None, interviewer=get_interviewer_response) -> int:

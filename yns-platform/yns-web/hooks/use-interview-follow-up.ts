@@ -16,7 +16,7 @@ type Options = {
   sessionId: string | null;
   index: number;
   answers: InterviewAnswers;
-  advance: (transition: string | null) => void;
+  advance: () => void;
 };
 
 /** Decides and closes a single exchange after the main answer has been saved. */
@@ -55,11 +55,11 @@ export function useInterviewFollowUp({ sessionId, index, answers, advance }: Opt
     }
   };
 
-  const moveOn = (id: string, saved: Turn, transition: string | null) => {
+  const moveOn = (id: string, saved: Turn) => {
     if (stoppedRef.current) return;
     // In queue mode this endpoint just reads the turn. Scoring never holds up the student.
     if (needsEvaluation(saved)) void evaluateTurn(id, index).catch(() => {});
-    advance(transition);
+    advance();
   };
 
   const submitMain = (save: () => Promise<Turn | null>) => run('saving', async (id) => {
@@ -76,7 +76,7 @@ export function useInterviewFollowUp({ sessionId, index, answers, advance }: Opt
       return;
     }
     if (decision?.turn) answers.acceptTurn(index, decided);
-    if (!openFollowUp(decided)) moveOn(id, decided, decision?.transition ?? null);
+    if (!openFollowUp(decided)) moveOn(id, decided);
   });
 
   const reply = (skip: boolean) => {
@@ -90,7 +90,7 @@ export function useInterviewFollowUp({ sessionId, index, answers, advance }: Opt
         answers.acceptTurn(index, saved);
         replaceDraft(id, index, draft ?? undefined, null, 'reply');
         setLocal(null);
-        moveOn(id, saved, null);
+        moveOn(id, saved);
       } catch (error) {
         if (stoppedRef.current) return;
         if (error instanceof AssistantError && error.code === 'follow_up_not_found') {
@@ -98,7 +98,7 @@ export function useInterviewFollowUp({ sessionId, index, answers, advance }: Opt
           answers.acceptTurn(index, closed);
           replaceDraft(id, index, draft ?? undefined, null, 'reply');
           setLocal(null);
-          moveOn(id, closed, null);
+          moveOn(id, closed);
         } else if (error instanceof AssistantError && (error.code === 'follow_up_answered' || error.code === 'answer_conflict')) {
           const conflictTurn = error.details.current as Turn | undefined;
           if (conflictTurn) answers.acceptTurn(index, conflictTurn);

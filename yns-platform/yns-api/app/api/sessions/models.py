@@ -150,8 +150,6 @@ class SessionTurnDetail(BaseModel):
 
 class NextStepResponse(BaseModel):
     turn: SessionTurnDetail
-    # A short line leading to the next question. It is not saved.
-    transition: str | None
 
 
 class SessionDetailResponse(BaseModel):

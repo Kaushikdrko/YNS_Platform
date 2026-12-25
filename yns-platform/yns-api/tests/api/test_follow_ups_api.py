@@ -73,7 +73,6 @@ def test_a_follow_up_is_saved_and_returned_again_without_an_ai_call(client, sess
     first = ask(client, session_id)
 
     assert first.status_code == 200
-    assert first.json()["transition"] is None
     assert first.json()["turn"]["follow_up"] == {
         "kind": "probe", "question": QUESTION, "reply_text": None
     }
@@ -84,12 +83,13 @@ def test_a_follow_up_is_saved_and_returned_again_without_an_ai_call(client, sess
     assert detail["turns"] == [first.json()["turn"]]
 
 
-def test_moving_on_gives_a_transition(client, session_id, ai):
+def test_moving_on_returns_only_the_turn(client, session_id, ai):
     submit(client, session_id, 0, "An answer")
 
     moved_on = ask(client, session_id).json()
 
-    assert (moved_on["turn"]["follow_up"], moved_on["transition"]) == (None, "On to the next one.")
+    assert list(moved_on) == ["turn"]
+    assert moved_on["turn"]["follow_up"] is None
     assert "Question 0?" in ai.asked[0] and "Question 1?" in ai.asked[0]
     assert "Question 2?" not in ai.asked[0]
 
@@ -111,7 +111,7 @@ def test_an_interviewer_failure_moves_on_after_one_attempt(
     response = ask(client, session_id)
 
     assert response.status_code == 200
-    assert (response.json()["turn"]["follow_up"], response.json()["transition"]) == (None, None)
+    assert response.json()["turn"]["follow_up"] is None
     assert len(ai.asked) == 1
     assert len(queue) == 1
     assert "interviewer_failed" in [line["event"] for line in lines()]
@@ -122,7 +122,7 @@ def test_no_ai_call_is_made_when_a_follow_up_is_not_allowed(client, session_id, 
     submit(client, session_id, 0, "")
     submit(client, session_id, 1, "First")
     submit(client, session_id, 1, "Edited", 1)
-    assert ask(client, session_id, 0).json()["transition"] is None
+    assert ask(client, session_id, 0).json()["turn"]["follow_up"] is None
     assert ask(client, session_id, 1, 2).json()["turn"]["follow_up"] is None
 
     submit(client, session_id, 2, "Last")
@@ -182,7 +182,7 @@ def test_a_change_during_the_ai_call_prevents_the_follow_up(client, session_id, 
     (write,) = writes
     assert write.status_code == 200
     assert response.status_code == 200
-    assert (response.json()["turn"]["follow_up"], response.json()["transition"]) == (None, None)
+    assert response.json()["turn"]["follow_up"] is None
     assert response.json()["turn"]["answer_text"] == ("Second" if change == "edit" else "First")
 
 

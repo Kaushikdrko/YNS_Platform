@@ -40,7 +40,7 @@ Where they disagree with this plan, follow this plan.
 | 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Done, except the budget alert, which is on hold |
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Local part done. Creating the resources waits for staging |
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
-| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Built and tried. Simulated students (step 9) next |
+| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Done |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
 | 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
 
@@ -504,7 +504,7 @@ flowchart TD
 1. Add a table for follow-ups, with one row per turn and sequence number. Store the question, the reason and the reply.
 2. Write the controller as a plain function: current state and AI suggestion in, next step out. It makes no network or database calls, so it's easy to test.
 3. Save the chosen follow-up, so a retry or refresh returns the same question.
-4. Bring back the interviewer call after the answer is saved. Give it the next main question so it can move on naturally.
+4. Bring back the interviewer call after the answer is saved. Give it the next main question so it can avoid repeating it in a follow-up. When moving on, show the next question directly.
 5. Score the whole exchange once, after it ends. Adding a reply raises the answer version, so any earlier score is discarded.
 6. Reduce the default from eight main questions to six.
 7. Show follow-ups in the interview, feedback and history pages.
@@ -519,7 +519,7 @@ flowchart TD
 - [x] No session exceeds its limits, even with failures and repeated requests.
 - [x] Refreshing during a follow-up restores it.
 - [x] An interviewer failure moves to the next question.
-- [ ] Simulated interviews finish without loops.
+- [x] Simulated interviews finish without loops.
 
 **Source:** R-F1. The separate evidence table and AI revision loop were removed.
 

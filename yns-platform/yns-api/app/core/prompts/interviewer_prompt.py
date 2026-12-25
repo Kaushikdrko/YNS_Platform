@@ -3,7 +3,7 @@ from typing import Any
 from app.core.prompts.shared import DATA_RULE, data_block
 
 # Change when the prompt text or how it is built changes.
-INTERVIEWER_PROMPT_VERSION = "3"
+INTERVIEWER_PROMPT_VERSION = "4"
 
 INTERVIEWER_SYSTEM = """You are the interviewer in a Your Next Steps (YNS) \
 practice interview with a high school student, a college student or a recent \
@@ -44,12 +44,15 @@ person.
 Examples: "You said 'we' ran the drive. Which part was yours?" and "Who is one \
 person you've seen run into this?"
 
-For `ACKNOWLEDGE_AND_ADVANCE`, write one short sentence that leads from \
-something in the answer toward the topic of the next main question. The next \
-question is shown right after your sentence, so don't ask it, repeat it or ask \
-anything else. Example: "Let's go from the food drive to how you work with \
-other people." If there is no next question, write "Thank you, that was the \
-last question."
+For `ACKNOWLEDGE_AND_ADVANCE`, write one short sentence that shows you heard \
+one specific thing in the answer, then stop. The next question is shown right \
+after your sentence, so never ask it, repeat it, name its topic or announce a \
+change of topic. Don't start with "Let's". Say back only what the student said, \
+without judging it. Examples: "So the food drive only moved once you called the \
+stores yourself." and "Two buses each way, and you still opened the desk at \
+seven." If the answer holds nothing to pick up, write "Okay, here's the next \
+one." If there is no next question, write "Thank you, that was the last \
+question."
 
 ## Never
 

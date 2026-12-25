@@ -21,7 +21,7 @@ const statusLabels: Record<AnswerStatus, string> = {
 
 export function QuestionAnswerPanel({ interview }: { interview: Interview }) {
   const { isPreparingInterview, isCompleting: isCompletingSession, ended } = interview.session;
-  const { text: questionText, transition, focusAnswer, number: questionNumber, total: totalQuestions, isLast: isLastQuestion } = interview.question;
+  const { text: questionText, focusAnswer, number: questionNumber, total: totalQuestions, isLast: isLastQuestion } = interview.question;
   const { value: answer, lockedDraft, length, status, error, canSubmit, canMoveOn, canSkip, change: changeAnswer, takeSaved } = interview.answer;
   const answerRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -56,7 +56,6 @@ export function QuestionAnswerPanel({ interview }: { interview: Interview }) {
         </div>
 
         <div className="mt-4" aria-live="polite">
-          {transition ? <p className="mb-2 break-words text-sm leading-6 text-[#71645e]">{transition}</p> : null}
           <p className="break-words text-lg font-semibold leading-7 text-[#271f1b]">{questionText}</p>
         </div>
       </article>

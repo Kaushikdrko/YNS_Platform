@@ -32,10 +32,8 @@ logger = logging.getLogger(__name__)
 _EARLIER_TURNS = 3
 
 
-def choose_next_step(
-    session_id: str, turn_index: int, answer_version: int
-) -> tuple[dict[str, Any], str | None]:
-    """The turn, with a follow-up if there is one, and a line leading to the next question.
+def choose_next_step(session_id: str, turn_index: int, answer_version: int) -> dict[str, Any]:
+    """The turn, with a follow-up if there is one. Without one, the interview moves on.
 
     A saved follow-up is returned without an AI call. If the interviewer fails, the
     interview moves on.
@@ -43,11 +41,11 @@ def choose_next_step(
     with SessionLocal() as db:
         session, turns, turn = _lock(db, session_id, turn_index)
         if turn.follow_ups:
-            return turn_to_dict(turn), None
+            return turn_to_dict(turn)
         if turn.answer_version != answer_version:
             raise answer_conflict(turn)
         if not may_follow_up(_state(session, turns, turn)):
-            return turn_to_dict(turn), None
+            return turn_to_dict(turn)
         exchange = _exchange(session, turns, turn)
 
     suggestion = _ask_interviewer(exchange)
@@ -56,19 +54,19 @@ def choose_next_step(
     # may have saved a follow-up.
     with SessionLocal() as db:
         session, turns, turn = _lock(db, session_id, turn_index)
-        step = next_step(_state(session, turns, turn), suggestion)
-        if step.follow_up:
+        follow_up = next_step(_state(session, turns, turn), suggestion)
+        if follow_up:
             turn.follow_ups.append(
                 InterviewFollowUp(
                     sequence=len(turn.follow_ups) + 1,
-                    kind=step.follow_up.kind,
-                    question=step.follow_up.question,
+                    kind=follow_up.kind,
+                    question=follow_up.question,
                     created_at=datetime.now(timezone.utc),
                 )
             )
         chosen = turn_to_dict(turn)
         db.commit()
-        return chosen, step.transition
+        return chosen
 
 
 def save_reply(session_id: str, turn_index: int, reply: FollowUpReply) -> dict[str, Any]:
@@ -122,7 +120,6 @@ def _state(
         answer_version=turn.answer_version,
         already_scored=turn.evaluation_status == "scored",
         has_later_turn=any(other.turn_index > turn.turn_index for other in turns),
-        is_last_question=turn.turn_index + 1 >= len(session.session_plan["questions"]),
         follow_ups_on_question=len(turn.follow_ups),
         follow_ups_in_session=sum(len(other.follow_ups) for other in turns),
     )

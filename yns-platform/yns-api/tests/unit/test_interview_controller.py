@@ -6,12 +6,11 @@ import pytest
 
 from app.core.assistants.interviewer import InterviewerResponse
 from app.core.interview_controller import (
-    MOVE_ON,
     InterviewState,
-    NextStep,
     may_follow_up,
     next_step,
 )
+from app.core.schemas.session import FollowUp
 
 STATE = InterviewState(
     in_progress=True,
@@ -19,7 +18,6 @@ STATE = InterviewState(
     answer_version=1,
     already_scored=False,
     has_later_turn=False,
-    is_last_question=False,
     follow_ups_on_question=0,
     follow_ups_in_session=2,
 )
@@ -31,22 +29,15 @@ def suggest(action, text="Which part was yours?"):
 
 @pytest.mark.parametrize(("action", "kind"), [("PROBE", "probe"), ("REDIRECT", "redirect")])
 def test_a_suggested_follow_up_is_asked(action, kind):
-    step = next_step(STATE, suggest(action, " Which part was yours? "))
+    follow_up = next_step(STATE, suggest(action, " Which part was yours? "))
 
-    assert (step.follow_up.kind, step.follow_up.question) == (kind, "Which part was yours?")
-    assert (step.follow_up.reply_text, step.transition) == (None, None)
-
-
-def test_moving_on_passes_the_transition_along():
-    suggestion = suggest("ACKNOWLEDGE_AND_ADVANCE", "On to your team.")
-
-    assert next_step(STATE, suggestion) == NextStep(transition="On to your team.")
-    # There is nothing to lead to after the last question.
-    assert next_step(replace(STATE, is_last_question=True), suggestion) == MOVE_ON
+    assert follow_up == FollowUp(kind=kind, question="Which part was yours?", reply_text=None)
 
 
-def test_the_last_question_can_have_a_follow_up():
-    assert next_step(replace(STATE, is_last_question=True), suggest("PROBE")).follow_up
+def test_what_the_interviewer_says_when_moving_on_is_not_used():
+    suggestion = suggest("ACKNOWLEDGE_AND_ADVANCE", "Thank you, that was the last question.")
+
+    assert next_step(STATE, suggestion) is None
 
 
 @pytest.mark.parametrize(
@@ -67,10 +58,10 @@ def test_a_limit_moves_on_whatever_the_interviewer_says(change):
 
     assert not may_follow_up(state)
     for action in ("PROBE", "REDIRECT", "ACKNOWLEDGE_AND_ADVANCE"):
-        assert next_step(state, suggest(action)) == MOVE_ON
+        assert next_step(state, suggest(action)) is None
 
 
 @pytest.mark.parametrize("suggestion", [None, suggest("PROBE", "  ")])
 def test_no_usable_suggestion_moves_on(suggestion):
     assert may_follow_up(STATE)
-    assert next_step(STATE, suggestion) == MOVE_ON
+    assert next_step(STATE, suggestion) is None
