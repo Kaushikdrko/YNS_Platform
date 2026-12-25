@@ -1,217 +1,154 @@
-# Your Next Steps (YNS) — Interview Practice Platform
+# Your Next Steps · Interview Practice
 
-**Website Link**: https://yns-web-899993224058.us-central1.run.app/sign-in
+**What problem do you want to solve?**
 
-Your Next Steps (YNS) is a nonprofit interview-practice platform for high-school
-students, college students, and recent graduates. It helps a student prepare for
-a real opportunity by grounding practice in their career goals, resume, and (if
-available) a target job posting. The product is built around one central
-question: **What problem do you want to solve?** Feedback focuses on the
-substance of an answer—specificity, self-awareness, and alignment—not accent,
-filler words, eye contact, or speaking style.
+That question anchors the interview practice platform built for Your Next Steps, a nonprofit serving high school students, college students, and recent graduates.
 
-## Product experience
+[Student experience](#student-experience) · [Mentor dashboard](#mentor-dashboard) · [Architecture](#architecture) · [Google Cloud](#google-cloud-infrastructure) · [Terraform](#terraform-and-capacity-planning) · [Local development](#local-development)
 
-The intended student journey is:
+## Why YNS
 
-1. **Create an account** with email/password sign-up and email OTP verification.
-2. **Complete onboarding** through the career or high-school track, adding
-  skills, an optional resume, and an optional job posting.
-3. **Choose a practice mode**: behavioral, technical, resume-based,
-  job-posting-based, or mixed.
-4. **Practice in a planned session**. Gemini creates the question plan, asks
-  follow-up questions, and evaluates each answer concurrently.
-5. **Review feedback** with answer-level evaluations, quotes, growth areas, and
-  concrete next steps.
-6. **Return to the dashboard or history** to continue practicing and review
-  completed sessions.
+A student preparing for a first interview may have plenty to talk about and little experience explaining why it matters. A school project, a shift at work, or a volunteer role can reveal how they solve problems. The hard part is turning that experience into a specific answer.
 
-The platform also includes a Champion Dashboard: authorized mentors/admins can
-search and filter an organization-wide student roster and open read-only
-student activity details. Champion access is controlled by an API-side email
-allowlist, not by the frontend alone.
+YNS gives students a place to practice that skill before a real interview. Feedback focuses on **specificity, self-awareness, and alignment with the opportunity**. Accent, filler words, eye contact, and speaking style are outside the rubric.
 
-## Current workflows
+> **Example answer**<br>
+> “Our tutoring club had a long waitlist, so we changed how we scheduled sessions.”
+>
+> **Follow-up**<br>
+> “What part of the scheduling change did you personally work on?”
+>
+> **Example coaching**<br>
+> “You named the problem clearly. When you say ‘we changed how we scheduled sessions,’ I can’t yet tell what you contributed. Walk me through one decision you made and how it affected students on the waitlist.”
 
-- **Onboarding** — a guided wizard (career or high-school track) that captures
-  career stage, target role, skills, an optional resume upload, and an
-  optional job posting to prep for.
-- **Interview practice** — behavioral, technical, resume-based, job-posting,
-  or mixed sessions. Each session is planned, conducted, and scored by Gemini
-  via three cooperating AI assistants (planner → interviewer + evaluator run
-  concurrently → reporter).
-- **Session history & dashboard** — past sessions, weekly practice goals,
-  a computed "focus area" (your most common growth theme across reports), and
-  practice-streak tracking.
-- **Champion Dashboard** — a read-only, organization-wide roster for mentors/
-  admins to see every student's activity, searchable and filterable, with a
-  per-student detail drawer. Access is granted by adding an email to
-  `yns-api/app/admin_emails.py`; champions pick Student or Champion on the
-  login page, so one account can use both experiences.
+## Student experience
 
-The active interview UI lives under `/practice`; `/history` is the active
-backend-backed session history experience. Some older `/sessions` and
-`components/interview`/`components/report` files remain as unused earlier
-iterations and should not be used for new work.
+| Stage | What students can do |
+| --- | --- |
+| Set a goal | Choose the high school or career track, describe a problem they care about, and add interests, skills, or a résumé. |
+| Prepare for an opportunity | Choose behavioral, technical, résumé-based, job-posting, or mixed practice. For a target job, review a company brief with links to supporting sources when available. |
+| Practice | Type or dictate answers. A follow-up can ask for a concrete example or steer the conversation back to the question. |
+| Review feedback | See skill scores, strengths, and growth areas alongside excerpts from their answers. The session report suggests three concrete next steps. |
+| Try again | Revisit a question in history, write a new answer, and compare attempts while keeping the original interview intact. |
+| Build a habit | Set a weekly goal, track a practice streak, and see which growth theme comes up most often across reports. |
 
-## Tech stack
+## Mentor dashboard
 
-| Layer | Tool |
-|---|---|
-| Web | Next.js 14 App Router, TypeScript, React 18, Tailwind CSS + shadcn/ui |
-| API | FastAPI (Python) |
-| LLM | Gemini via Vertex AI — question planning, live interviewing, scoring, resume/job-posting parsing |
-| Auth | Firebase Auth / Google Identity Platform (email + password, custom OTP sign-up flow) |
-| Database | Cloud SQL (Postgres) |
-| File storage | Supabase Storage (resume PDFs) |
-| Hosting | Google Cloud Run (both apps), deployed via GitHub Actions on push to `main` |
+YNS calls its mentors **Champions**. The [Champion dashboard](yns-platform/docs/champion-dashboard.md) gives authorized mentors a read-only view of student activity across the organization. They can search and filter the roster, then open a student’s practice history to prepare for a check-in.
 
-The frontend currently uses Node 20 in CI and the API image/CI use Python 3.11.
-The database and auth migration from Supabase to Cloud SQL and Firebase is
-implemented in the codebase but still has staging rollout prerequisites; see
-`yns-platform/docs/migration.md` before assuming the migration is live.
+## Architecture
 
-## Repo layout
+The [Next.js web app](yns-platform/yns-web/) handles the practice experience. The [FastAPI service](yns-platform/yns-api/) owns interview state, data access, and model calls.
 
-```
-.github/workflows/       CI + Cloud Run deploy pipelines (true repo root — not under yns-platform/)
-yns-platform/
-  yns-web/                Next.js frontend
-  yns-api/                FastAPI backend + the Gemini-powered interview assistants
-  docs/
-    architecture.md       Data model, endpoints, flows and auth
-    local-development.md  Starting and stopping the app and database
-    DEPLOYMENT.md          CI/CD pipeline, environments, deployment gotchas
-    migration.md           History of the Supabase → Cloud SQL + Identity Platform migration
-    champion-dashboard.md  Champion Dashboard design + data model
-    cloudsql-schema.sql    The real, current Postgres schema
+```mermaid
+flowchart LR
+    Web[Next.js · TypeScript] -->|Sign in| Auth[Firebase Auth]
+    Web -->|Firebase ID token| API[FastAPI · Python]
+    API -->|Profiles, answers, reports| DB[(PostgreSQL · Cloud SQL)]
+    API -->|Planning, follow-ups, scoring| AI[Gemini · Vertex AI]
 ```
 
-`AGENTS.md` at the repo root holds the rules and commands for coding agents
-(`CLAUDE.md` imports it). `yns-platform/docs/architecture.md` has the detail.
+### Multi-agent orchestration
 
-## Running it locally
+Four [specialized agents](yns-platform/yns-api/app/core/assistants/) use Gemini on Vertex AI. Each returns a typed Pydantic response. FastAPI controls the interview lifecycle, with PostgreSQL holding the shared state between calls.
 
-For the full start and stop steps, including turning the staging Cloud SQL
-database on only while you need it, see
-[`yns-platform/docs/local-development.md`](yns-platform/docs/local-development.md).
+| Agent | Responsibility | Application control |
+| --- | --- | --- |
+| Planner | Build a personalized question sequence from the student’s goals, résumé, and target role. | Each question carries the skills the evaluator will assess. |
+| Interviewer | Decide whether a more specific example would help. | The [controller](yns-platform/yns-api/app/core/interview_controller.py) permits one follow-up per question and three per session. A six-second timeout advances the interview. |
+| Evaluator | Score the answer and any follow-up reply against the question’s rubric. | The API accepts a score only for the answer version the evaluator saw. |
+| Reporter | Synthesize patterns across the interview and recommend what to practice next. | A [quote checker](yns-platform/yns-api/app/core/assistants/quotes.py) removes unsupported excerpts from structured feedback. Each quote must appear within a single answer or reply. |
 
-**API** (`yns-platform/yns-api/`):
+**Company research** runs independently of interview creation. A [LangGraph workflow](yns-platform/yns-api/app/services/company_research/service.py) chooses when to search the web, read a page, or validate the evidence behind a claim. The API limits research to four concurrent jobs per process and caches results for an hour. Students can start practicing while the brief is still being assembled.
+
+### Concurrency and consistency
+
+A student can double-click Submit, edit an answer in another tab, or finish the interview while Gemini is still responding. The [session service](yns-platform/yns-api/app/api/sessions/) handles each race at the database boundary.
+
+| Failure scenario | How the system responds |
+| --- | --- |
+| The browser retries after losing a response. | A short transaction locks the session row. Identical submissions return the existing answer without incrementing its version. |
+| Two tabs submit different edits. | Optimistic concurrency control checks `base_version`. A stale write returns HTTP 409 with the current answer. |
+| The interview ends during a model call. | The API releases database locks before calling Gemini and rechecks session state before saving a follow-up. |
+| A scoring task arrives twice or finishes late. | The worker skips obsolete tasks. A conditional write keeps the first score saved for the current answer version. |
+
+### Retry policy and observability
+
+The [Gemini client](yns-platform/yns-api/app/services/gemini_client.py) gives each task a deadline and disables automatic SDK retries. It allows up to three attempts in total, using **exponential backoff with jitter** for transient failures and one immediate retry for invalid structured output. It skips a retry if the remaining time budget is too short.
+
+The interviewer prioritizes response time and moves on after a temporary failure. Queued scoring can wait, so the worker returns HTTP 503 and lets Cloud Tasks schedule the retry. This prevents retries from multiplying across the SDK, application, and queue.
+
+Request IDs connect API activity to model attempts. Logs capture prompt versions, latency, token usage, and retry decisions without recording student answers. The [evaluation suite](yns-platform/yns-api/evals/) separately tests agreement with human ratings and sensitivity to changes in writing style.
+
+## Google Cloud infrastructure
+
+Scoring supports two execution modes. **Direct mode** is the default and runs evaluation in a separate API request. **Queue mode** moves scoring to an independently scalable Cloud Run worker. The worker and [Terraform configuration](yns-platform/infra/) are implemented locally and await deployment.
+
+```mermaid
+flowchart LR
+    API[FastAPI on Cloud Run] -->|Commit answer| DB[(Cloud SQL)]
+    API -->|Enqueue versioned task| Q[Cloud Tasks]
+    Q -->|Authenticated HTTP| W[Cloud Run worker]
+    W -->|Read answer and save score| DB
+    W -->|Evaluate| V[Vertex AI]
+    M[Cloud Monitoring] -.-> Q
+    M -.-> W
 ```
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+
+### Terraform and capacity planning
+
+Why cap the queue at **10 concurrent tasks**? In a [local load test](yns-platform/docs/infra.md#limits-and-timeouts), doubling concurrency from 10 to 20 nearly doubled throughput but exhausted the worker’s 15-connection PostgreSQL pool.
+
+| Concurrent tasks | Answers scored per second | Peak database connections |
+| ---: | ---: | ---: |
+| 5 | 2.4 | 5 |
+| 10 | 4.8 | 7 |
+| 20 | 9.4 | 15 |
+
+The test used one local worker and a simulated AI provider with two-second latency and a 5% failure rate. These measurements inform database sizing. Live Vertex AI throughput still needs verification.
+
+The [Terraform defaults](yns-platform/infra/variables.tf) limit Cloud Tasks to five dispatches per second and ten in flight, leaving database headroom. A [Terraform precondition](yns-platform/infra/worker.tf) rejects queue concurrency above the fleet’s configured capacity (maximum instances × requests per instance).
+
+[Terraform tests](yns-platform/infra/tests/rules.tftest.hcl) use a mocked Google provider to check that Cloud Run enforces IAM, Cloud Tasks signs requests as the intended caller, and infrastructure updates preserve the worker image deployed by the release process.
+
+### Operations and access control
+
+- **Recovery.** Finishing an interview requeues pending and failed evaluations. Report generation waits up to 15 seconds for pending work in queue mode, then scores remaining answers directly.
+- **Least privilege.** The API enqueues tasks, a dedicated caller identity invokes the worker, and the worker uses its own runtime identity to access Vertex AI and the database secret. [IAM grants](yns-platform/infra/iam.tf) define those boundaries.
+- **Monitoring.** [Cloud Monitoring policies](yns-platform/infra/alerts.tf) cover worker failures and a queue that stops draining.
+
+Student access is enforced separately. [FastAPI dependencies](yns-platform/yns-api/app/dependencies.py) verify Firebase identity and role requirements. Student routes check resource ownership, and Champion access requires server-side authorization.
+
+Explore the [architecture reference](yns-platform/docs/architecture.md) and [infrastructure guide](yns-platform/docs/infra.md) for implementation details.
+
+## Local development
+
+Student access and deployment are paused. This README describes the features in the repository.
+
+Follow the [one-time setup](yns-platform/docs/local-development.md#one-time-setup) for Python 3.11, Node.js 20, Docker, dependencies, environment files, and Google credentials. Local development uses PostgreSQL in Docker. Firebase and Gemini still require cloud credentials.
+
+From the repository root, start the database, migrations, and API in one terminal.
+
+```bash
+cd yns-platform
+./scripts/dev-api.sh
 ```
 
-**Web** (`yns-platform/yns-web/`):
-```
-npm install
+Start the web app in a second terminal, then open [localhost:3000](http://localhost:3000).
+
+```bash
+cd yns-platform/yns-web
 npm run dev
 ```
 
-Both need environment variables (Firebase config, `DATABASE_URL`, Gemini/GCP
-project settings, Supabase Storage credentials). The API template is at
-`yns-platform/yns-api/.env.example`; configure the frontend values in its
-local environment as documented by the Next.js app configuration.
+### Checks
 
-**Tests:**
-```
-# yns-api/
-pytest tests/unit -v          # mocked Gemini, fast
-pytest tests/integration -v   # real Gemini calls, needs gcloud ADC
+Run the [local check script](yns-platform/scripts/check.sh) from the repository root with Docker running.
 
-# yns-web/
-npm run build                 # must pass before merging
-npm run lint                  # currently available; add it to CI with the frontend tests
+```bash
+cd yns-platform
+docker compose -f docker-compose.test.yml up -d --wait
+bash scripts/check.sh
 ```
 
-## Improvement roadmap
-
-The strongest next improvements are below, ordered by user impact and risk.
-
-### 1. Make practice sessions recoverable
-
-- Replace the current hardcoded-question fallback with a clear retry state, or
-  persist a local/partial session that can still finish and produce feedback if
-  session creation temporarily fails.
-- Preserve typed answers and recording/transcription state across network
-  failures, with explicit retry, cancel, and resume behavior.
-- Support idempotent turn submission so refreshes and retries cannot duplicate
-  or overwrite answers.
-
-### 2. Make progress persistent and useful
-
-- Move dashboard stats, streaks, goals, and focus areas from browser-derived
-  state into the authenticated API model so they sync across devices.
-- Add server-side pagination and aggregate queries for session history before
-  the dataset grows; the current per-session turn loading will not scale well.
-- Let students compare progress over time and turn feedback into a small,
-  prioritized practice plan rather than only a report at the end of a session.
-
-### 3. Harden the API and uploads
-
-- Validate session turn indexes, ordering, session status, and allowed status
-  transitions with typed request models and useful 4xx responses.
-- Add streaming size limits and file-signature checks for resume uploads instead
-  of relying primarily on the client-provided MIME type.
-- Add IP/device-aware OTP rate limiting, cleanup/retention for expired codes,
-  generic provider errors, and operational metrics.
-- Make report generation idempotent so retries return an existing report instead
-  of repeatedly spending on Gemini calls.
-
-### 4. Improve navigation and accessibility
-
-- Route-gate `/practice`, `/history`, `/profile`, and `/settings` consistently;
-  API authorization remains the security boundary, while the frontend should
-  avoid flashing public versions of authenticated workflows.
-- Audit keyboard navigation, focus management, loading/error/empty states,
-  mobile layouts, contrast, and screen-reader labels across onboarding,
-  interview, feedback, and Champion flows.
-- Make the interview state visible at every moment: current question, elapsed
-  progress, recording/transcription status, save state, and what happens next.
-
-### 5. Build a dependable quality and release loop
-
-- Run frontend lint and the existing frontend test in CI; add tests for
-  onboarding failures, session retries/abandonment, feedback loading, route
-  protection, and API authorization boundaries.
-- Add API contract tests for session state transitions, duplicate requests,
-  upload limits, OTP abuse controls, and report idempotency.
-- Reconcile the documented target versions with `package.json`, Dockerfiles,
-  CI, and lockfiles before upgrading; avoid a partial Next/React or Python
-  runtime migration.
-- Add deployment preflight checks for required environment variables, sender
-  domain configuration, database migrations, and least-privilege runtime
-  identities.
-
-## Product principles
-
-- **Substance over performance:** never score accent, filler words, eye contact,
-  or delivery style.
-- **Specific over generic:** feedback should quote the student's answer and
-  offer a concrete rewrite or next action.
-- **Recoverable by default:** a network or AI error should not erase work or
-  strand a student in a session.
-- **Private by default:** resumes and student records require authenticated,
-  ownership-checked access; Champion access is enforced by the API.
-- **Useful before impressive:** every new feature should help a student prepare
-  for a real opportunity or help a mentor support that preparation.
-
-## Known project status
-
-- The primary student, interview, history, and Champion flows are implemented,
-  but production readiness still depends on the migration and deployment
-  prerequisites documented in `yns-platform/docs/migration.md` and
-  `yns-platform/docs/DEPLOYMENT.md`.
-- Dashboard progress is not yet fully cross-device because some statistics are
-  derived from browser-local feedback data.
-- Frontend automated coverage is currently narrow compared with the backend;
-  the roadmap above should be treated as engineering work, not completed
-  functionality.
-
-## Deployment
-
-Both apps deploy to Cloud Run automatically on push to `main`, via keyless
-Workload Identity Federation (no service-account keys in CI). Full pipeline
-detail, environment variables, and common failure modes are in
-`yns-platform/docs/DEPLOYMENT.md`.
+The script reports skipped database tests separately. Runs against live Gemini incur charges. See the [evaluation guide](yns-platform/yns-api/evals/README.md) before running them.
