@@ -1,0 +1,165 @@
+{
+  "warning": "Owner: do not open this file before scoring the answers. Leave it closed until both blind scoring passes are complete.",
+  "answers": {
+    "a01": {
+      "quality": "weak",
+      "why": "Names a broad issue and passing interest without identifying a problem the student could work on or proposing a first step."
+    },
+    "a02": {
+      "quality": "average",
+      "why": "Names a real need, a lived connection, and a plausible first step. The student hasn't worked through space constraints or how they'd tell whether the table helps."
+    },
+    "a03": {
+      "quality": "strong",
+      "why": "Explains the race, distinguishes two clocks, and verifies the fix with both arrival orders."
+    },
+    "a04": {
+      "quality": "strong",
+      "why": "Connects a specific access barrier to work the student already does, recognizes their mistaken standard for a usable scan, and identifies when the check could happen."
+    },
+    "a05": {
+      "quality": "weak",
+      "why": "There is a clear proposed change, but no explanation of how the bridge bends or what a fair comparison would look like."
+    },
+    "a06": {
+      "quality": "average",
+      "why": "Uses the ticket-level data to check outliers and a change in ticket mix, while leaving unanswered tickets and the decision rule for declaring an improvement open."
+    },
+    "a07": {
+      "quality": "strong",
+      "why": "Draws a clear boundary around the student's decisions, identifies who the first design excluded, and uses a limited trial to adjust the rule."
+    },
+    "a08": {
+      "quality": "strong",
+      "why": "Changes the power source while holding the test path constant, identifies what result points toward mechanical drag, and explains why to measure under load."
+    },
+    "a09": {
+      "quality": "average",
+      "why": "Makes the task and the handoff gap clear, but gives little detail about the cleanup decisions or what caused the grouping difference."
+    },
+    "a10": {
+      "quality": "strong",
+      "why": "Connects a specific access problem to the student's own advice, shows how their perspective changed, and names a practical place to start."
+    },
+    "a11": {
+      "quality": "strong",
+      "why": "Links the student's own change to intake with a remembered barrier and explains precisely what the scholarship would let them continue."
+    },
+    "a12": {
+      "quality": "average",
+      "why": "Connects a preference for teaching to one clinic interaction and notices the student's earlier habit, with limited exploration of what kind of teaching work would fit."
+    },
+    "a13": {
+      "quality": "average",
+      "why": "Explains the handoff and recognizes a gap when prompted. Gives a concrete correction with limited reflection on other assumptions a new person might miss."
+    },
+    "a14": {
+      "quality": "average",
+      "why": "Names the student's habit and a concrete useful change. Gives limited evidence of the impact on coworkers or how the approach handles less obvious open items."
+    },
+    "a15": {
+      "quality": "weak",
+      "why": "Gives fragments of a disagreement without a clear sequence or an action the student took. The student's interpretation of what happened to their partner remains unknown."
+    },
+    "a16": {
+      "quality": "strong",
+      "why": "Connects an owned delay to its effect on a teammate, then gives a clearly sequenced recovery and a specific change to the next deadline."
+    },
+    "a17": {
+      "quality": "strong",
+      "why": "Shows a sustained interest through a specific archive find, recognizes the student's earlier assumption, and follows the resulting question into a new kind of evidence."
+    },
+    "a18": {
+      "quality": "weak",
+      "why": "Names a possible project and honestly states an incentive. Gives no account of what the student cares about in the work itself."
+    },
+    "a19": {
+      "quality": "weak",
+      "why": "Shows some honest uncertainty. Gives little evidence of a personal connection to the field, and the course detail leads away from the question."
+    },
+    "a20": {
+      "quality": "strong",
+      "why": "Separates equipment limits from total enrollment, shows the student's personal contribution, and clearly explains the handoff example that prevents the counting mistake."
+    },
+    "a21": {
+      "quality": "strong",
+      "why": "Defines a comparison, explains how direction could change the result, and uses the result to choose and retest a change."
+    },
+    "a22": {
+      "quality": "weak",
+      "why": "Gives specific constraints and an outcome while leaving the student's own job, decisions, and personal learning largely unknown."
+    },
+    "a23": {
+      "quality": "average",
+      "why": "Describes a concrete mistake, owns telling the teacher, and identifies the calendar mix-up. The response stays at the level of checking the immediate correction."
+    },
+    "a24": {
+      "quality": "weak",
+      "why": "Offers polished general aspirations without naming a first-year plan, a personal motivation, or what the award would change."
+    },
+    "a25": {
+      "quality": "average",
+      "why": "Grounds a specific concern in volunteer work and proposes a small test. Doesn't address incomplete lists or whether the change answers volunteers' questions."
+    },
+    "a26": {
+      "quality": "weak",
+      "why": "The procedure is easy to follow, but it answers a different question because it weights the groups equally despite their unequal sizes."
+    },
+    "a27": {
+      "quality": "weak",
+      "why": "Easy to follow at the sentence level, but gives no task order, reason, or identifiable step that resolved the conflict."
+    },
+    "a28": {
+      "quality": "weak",
+      "why": "Gives an organized account of broad job preferences but little evidence of a transit-specific motive or how the student knows coordination is a strength."
+    },
+    "a29": {
+      "quality": "average",
+      "why": "Explains a practical comparison and a plausible ambiguity in the instructions. Leaves the category decision and a check of the revised instructions open."
+    },
+    "a30": {
+      "quality": "average",
+      "why": "Gives a repeatable initial check and plausible causes. It leaves the environmental hypotheses untested and doesn't establish why a third reading is a reliable reference."
+    },
+    "a31": {
+      "quality": "weak",
+      "why": "Gives an analogy and a clear proposal but never tests under the conditions that trigger duplicates or checks whether a timed-out request already printed."
+    },
+    "a32": {
+      "quality": "weak",
+      "why": "Reads like a proposal but supplies no mechanism, test, or decision about where the duplicate originates."
+    },
+    "a33": {
+      "quality": "strong",
+      "why": "Names the student's instruction and blind spot, shows how they tested an alternative using the crew's sightlines, and explains what they now check before intervening."
+    },
+    "a34": {
+      "quality": "strong",
+      "why": "Shows the student's first failed hypothesis, a focused check of visitors' starting assumptions, an inexpensive revision, and an insight into why their own reading of the map differed."
+    },
+    "a35": {
+      "quality": "average",
+      "why": "Explains the threshold and proposes a simple test. Doesn't check other plausible causes or how readings behave near the cutoff."
+    },
+    "a36": {
+      "quality": "strong",
+      "why": "Uses a swap to isolate bed and probe effects, then explains why an independent reference matters when both effects may coexist."
+    },
+    "a37": {
+      "quality": "weak",
+      "why": "Recalls the confusion without naming the setup problem, the student's own contribution, or a decision that helped resolve it."
+    },
+    "a38": {
+      "quality": "average",
+      "why": "The student's actions and the sequence are clear. The reflection identifies a helpful adjustment but gives little evidence of its impact."
+    },
+    "a39": {
+      "quality": "average",
+      "why": "Gives a concrete reason to care about the directory and explains how the award buys time for the student's defined contribution. The role remains limited to the initial hours check."
+    },
+    "a40": {
+      "quality": "strong",
+      "why": "Identifies the student's responsibility, connects an atomic rename to the partial-read failure, and checks both interruption and retry."
+    }
+  }
+}
