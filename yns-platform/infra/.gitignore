@@ -1,0 +1,12 @@
+# Provider downloads, state, saved plans and real settings stay local.
+# .terraform.lock.hcl is meant to be committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan*
+*.tfvars
+*.tfvars.json
+*.tfbackend
+crash.log
+crash.*.log

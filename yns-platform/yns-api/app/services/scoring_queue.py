@@ -1,0 +1,95 @@
+"""Asking the scoring worker for a score, through Cloud Tasks.
+
+A task names an answer and never holds its text. Tasks have no name of their own,
+so Cloud Tasks does not refuse duplicates: the worker skips what is already scored.
+"""
+
+import base64
+import json
+import logging
+import threading
+from typing import Any
+
+import google.auth
+from google.auth.transport.requests import AuthorizedSession
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+# The student is waiting, and a task that was not added is only a delay.
+_TIMEOUT_SECONDS = 3.0
+
+_session: AuthorizedSession | None = None
+_session_lock = threading.Lock()
+
+
+def is_on() -> bool:
+    return settings.scoring_mode == "queue"
+
+
+def add_task(turn: dict[str, Any]) -> None:
+    """Queue one saved answer. Never raises: if this fails, it stays ``pending``.
+
+    Call it only after the answer is committed, with no transaction open.
+    """
+    try:
+        response = _get_session().post(
+            f"https://cloudtasks.googleapis.com/v2/{settings.scoring_queue}/tasks",
+            json={"task": _task(turn)},
+            timeout=_TIMEOUT_SECONDS,
+            # Covers renewing the token as well.
+            max_allowed_time=_TIMEOUT_SECONDS,
+        )
+        # The reply's text is left out of the log. The status is enough to act on.
+        if not response.ok:
+            _log_failure(turn, status_code=response.status_code)
+    except Exception as exc:
+        _log_failure(turn, exc)
+
+
+def _task(turn: dict[str, Any]) -> dict[str, Any]:
+    body = {
+        "session_id": turn["session_id"],
+        "turn_index": turn["turn_index"],
+        "answer_version": turn["answer_version"],
+    }
+    return {
+        "httpRequest": {
+            "httpMethod": "POST",
+            "url": f"{settings.scoring_worker_url.rstrip('/')}/tasks/score",
+            "headers": {"Content-Type": "application/json"},
+            "body": base64.b64encode(json.dumps(body).encode()).decode(),
+            "oidcToken": {
+                "serviceAccountEmail": settings.scoring_caller_account,
+                "audience": settings.scoring_worker_url,
+            },
+        }
+    }
+
+
+def _get_session() -> AuthorizedSession:
+    global _session
+    with _session_lock:
+        if _session is None:
+            credentials, _project = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+            _session = AuthorizedSession(credentials)
+        return _session
+
+
+def _log_failure(
+    turn: dict[str, Any], error: Exception | None = None, status_code: int | None = None
+) -> None:
+    logger.error(
+        "scoring_not_queued",
+        exc_info=error,
+        extra={
+            "data": {
+                "session_id": turn["session_id"],
+                "turn_index": turn["turn_index"],
+                "status_code": status_code,
+            }
+        },
+    )

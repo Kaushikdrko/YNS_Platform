@@ -253,6 +253,33 @@ during the AI call. `evaluation_status` is `not_needed` (blank), `pending`, `sco
 or `failed` (can be retried). A score is saved only if the answer's version is still
 the one that was scored.
 
+Who asks for the score depends on `SCORING_MODE`:
+
+| | `direct` (default) | `queue` |
+|---|---|---|
+| After an answer is saved | The browser calls `/evaluate`, which scores it | The API adds a Cloud Task. `/evaluate` only returns the turn |
+| When the interview finishes | Nothing | Every `pending` or `failed` answer is queued again |
+| Temporary AI failure | Marked `failed` | Stays `pending`, and Cloud Tasks tries again |
+| Before a report | Unscored answers are scored | The same, after waiting up to 15 seconds for `pending` ones |
+
+`queue` needs `SCORING_QUEUE`, `SCORING_WORKER_URL` and `SCORING_CALLER_ACCOUNT`; the
+app does not start without them. The browser behaves the same in both modes.
+
+**Scoring worker** (`app/worker.py`). The API's image, started as `app.worker:app`,
+with only `POST /tasks/score` and `GET /health`. Cloud Run refuses every caller but
+the Cloud Tasks account before our code runs, so the worker has no check of its own
+and must stay private. A task holds the session ID, question index and answer version,
+never the answer. The worker skips the AI call if the turn is gone, empty, scored or at
+another version, or if the report is already saved. It tries once on a temporary failure
+and leaves the retries to Cloud Tasks. A temporary failure (rate limit, provider down, time limit, database)
+returns 503. A permanent one marks the answer `failed` and returns 200. Tasks can arrive
+twice: the first score saved is kept.
+
+Tasks are added by `app/services/scoring_queue.py` after the answer is committed, with
+a 3-second limit. If that fails it is logged as `scoring_not_queued` and the answer stays
+`pending`. `yns-api/scripts/load_test_scoring.py` measures the worker with a fake provider
+on the local test database.
+
 **Finishing** locks the answers, which can still be scored. Answering the last
 question does not finish the interview. Finishing twice returns the same result.
 
@@ -287,6 +314,7 @@ line (`app/log_config.py`), which replaces uvicorn's access log:
   tokens, attempt number, result, whether it will retry, error type and status code.
 - `session_created`, `session_request`: the session ID, so that a request's AI
   calls can be counted toward a session.
+- `scoring_postponed`, `scoring_failed`: the worker's temporary and permanent failures.
 - `request`: method, route pattern, status, duration.
 
 Logs never hold prompts, answers, resume text, emails, tokens or exception
@@ -304,7 +332,7 @@ tokens per task, and cost per session. It holds the prices and their date.
 GET    /api/health
 POST   /api/sessions/                 → create session + plan (optional Idempotency-Key header)
 POST   /api/sessions/{id}/turns       → save an answer or a skip, no AI call
-POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer
+POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer (queue mode: only returns it)
 POST   /api/sessions/{id}/finish      → finish, saving a last unsaved answer with it
 PATCH  /api/sessions/{id}             → abandon an unfinished session, nothing else
 POST   /api/resume/parse              → parse uploaded PDF into ResumeFacts
@@ -386,8 +414,10 @@ on completion redirects to `/practice/session/{sessionId}/feedback`
 dashboard via `components/dashboard/PracticeCards.tsx`.
 
 Turn-by-turn, `PracticeSession` calls `submitAssistantTurn`.
-`InterviewFeedbackPage` loads the session with `getSessionDetail(id)` and the
-report with `generateAssistantReport(id)`.
+`InterviewFeedbackPage` uses `hooks/use-interview-feedback.ts`, which loads the session
+and its report. If there is no report yet, it asks for one, shows "Scoring in progress"
+and reads the answers again every 4 seconds until that request returns. It fails after 3
+minutes at most, with a retry. A reload or a later visit does the same.
 
 **Dashboard** (`app/dashboard/page.tsx`): stats, weekly progress, weekly goal
 and focus area come from `/api/sessions/stats`, `/weekly-progress`,

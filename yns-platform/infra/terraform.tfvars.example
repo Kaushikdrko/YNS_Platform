@@ -1,0 +1,6 @@
+# Copy to staging.tfvars or production.tfvars (both git-ignored). No secrets here.
+project_id                     = "your-project-id"
+api_service_account_email      = "yns-api-runtime@your-project-id.iam.gserviceaccount.com"
+deployer_service_account_email = "github-deployer@your-project-id.iam.gserviceaccount.com"
+worker_image                   = "us-central1-docker.pkg.dev/your-project-id/containers/yns-api:COMMIT_SHA"
+# alert_email                  = ""
