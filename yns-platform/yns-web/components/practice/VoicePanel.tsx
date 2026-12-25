@@ -5,8 +5,8 @@ import { formatTime } from '@/lib/practice-session';
 import { cn } from '@/lib/utils';
 
 export function VoicePanel({ interview }: { interview: Interview }) {
-  const { id: assistantSessionId, isPreparingInterview, isSubmittingAnswer, isCompleting: isCompletingSession } = interview.session;
-  const { value: answer, isSubmitted } = interview.answer;
+  const { id: assistantSessionId, isPreparingInterview, isCompleting: isCompletingSession, ended } = interview.session;
+  const { value: answer, status } = interview.answer;
   const {
     phase: transcriptionPhase,
     elapsedSeconds: recordingElapsedSeconds,
@@ -45,7 +45,6 @@ export function VoicePanel({ interview }: { interview: Interview }) {
       isRecording ? 'border-rose-200 bg-rose-50' : 'border-[#f0e2d7] bg-[#fcf7f2]',
     )}>
       <div className="min-w-0 space-y-2" aria-live="polite">
-        {isSubmitted ? <p className="text-sm font-bold text-emerald-600">Answer submitted.</p> : null}
         <p
           className={cn(
             'flex items-center gap-2 text-sm font-semibold',
@@ -89,9 +88,9 @@ export function VoicePanel({ interview }: { interview: Interview }) {
         type="button"
         onClick={toggle}
         disabled={
-          isSubmitted ||
+          ended !== null ||
           isCompletingSession ||
-          isSubmittingAnswer ||
+          status === 'saving' ||
           isPreparingInterview ||
           (!assistantSessionId && !isVoiceActive)
         }

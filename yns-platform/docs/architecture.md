@@ -25,11 +25,13 @@ speech_transcription_jobs  temporary voice transcription jobs
 signup_otp_codes     sign-up email-verification codes (hashed, 10 min TTL) — not
                       part of the original Supabase schema, added in Phase 3
 interview_sessions   user_id, session_type, status, session_plan (jsonb SessionPlan),
-                      started_at, completed_at
+                      started_at, completed_at, creation_key (unique per user)
 interview_turns      session_id, turn_index, question (jsonb), answer_text,
-                      evaluation (jsonb), unique(session_id, turn_index)
+                      answer_version, evaluation_status, evaluation (jsonb),
+                      unique(session_id, turn_index)
 session_reports      session_id (PK), overall, category_breakdown, strengths,
-                      growth_areas, recommended_next_steps (jsonb), generated_at
+                      growth_areas, recommended_next_steps, unscored_turns
+                      (jsonb), generated_at
 ```
 
 No RLS on Cloud SQL (it's a Supabase-only feature, `auth.uid()` doesn't
@@ -47,9 +49,10 @@ plus `interview_sessions`/`interview_turns`/`session_reports`
 (`app/services/session_store.py`, same pattern). `yns-web`'s writes go
 through `yns-api` endpoints (`POST /api/onboarding/submit`,
 `POST /api/resumes`, `POST /api/job-postings` — no direct Postgres access
-from the frontend at all). Resume *file bytes* still live in Supabase
-Storage (not part of this migration) — `app/services/supabase_client.py` is
-now Storage-only.
+from the frontend at all). Resume *file bytes* go through
+`app/services/resume_storage.py`: the folder in `RESUME_STORAGE_DIR` when it
+is set (local runs), otherwise Supabase Storage (not part of this migration).
+`app/services/supabase_client.py` is now Storage-only.
 
 ---
 
@@ -69,12 +72,12 @@ Next.js Server Action, a plain client function (since `yns-web` has no
 server-side Firebase session to act as) that attaches a Firebase bearer
 token and calls `POST /api/onboarding/submit`. That endpoint
 (`app/routers/onboarding.py`) upserts `app_users` → upserts
-`career_profiles` → optionally upserts `job_postings` → if a resume was
-given, uploads to Supabase Storage (`resumes/{user_id}/{timestamp}-{filename}`),
-inserts a `resumes` row, then does a **best-effort** (failure-swallowed)
-in-process resume parse → upserts `onboarding_status` → sets
-`app_users.onboarding_completed = true`. All in one Cloud SQL transaction,
-rolled back on any failure.
+`career_profiles` → optionally upserts `job_postings` → upserts
+`onboarding_status` → sets `app_users.onboarding_completed = true`, all in
+one transaction. The profile is committed before the resume: if a resume was
+given, its file is then stored, a `resumes` row is saved, and a
+**best-effort** parse runs. A failed upload saves no row and returns success
+with a `warning`.
 
 `lib/services/resumes.ts` (`uploadResume`) calls the equivalent
 `POST /api/resumes` for `components/dashboard/NextStep.tsx` (post-onboarding
@@ -131,7 +134,8 @@ data through Cloud SQL (not direct calls between each other).
      `interests`/`goals` ← `career_profiles.skills`/`major`/`target_level`
      (or high-school equivalents); `resume_facts` ← `resumes.extracted_text`.
 
-2. **`interviewer.py` — conversational interviewer.** Input: current
+2. **`interviewer.py` — conversational interviewer.** Not called at the moment:
+   its reply was never shown. Item 8 of the plan brings it back. Input: current
    question, answer, last 3 turns. Output: `InterviewerResponse`
    (`action`: ACKNOWLEDGE_AND_ADVANCE|PROBE|REDIRECT, `response_text`).
    Trusted-mentor tone, never grades out loud or says "great answer!". Uses
@@ -140,8 +144,8 @@ data through Cloud SQL (not direct calls between each other).
    stripped exception — no longer needed since Gemini structured output
    doesn't require a tool-use workaround).
 
-3. **`evaluator.py` — scores one answer.** Runs concurrently with the
-   interviewer via `asyncio.gather()`. Output: `TurnEvaluation` (scored
+3. **`evaluator.py` — scores one answer,** after it is saved (see "Saving and
+   scoring answers" below). Output: `TurnEvaluation` (scored
    rubric dimensions 1-5 w/ rationale + quote, overall, 1-2 notable
    strengths/gaps). **Never scores delivery/filler words/accent — substance
    only.**
@@ -155,7 +159,7 @@ data through Cloud SQL (not direct calls between each other).
 `job_posting_parser.py` — parses a stored job posting's raw text into
 `JobPostingFacts` (required/preferred skills, responsibilities, seniority
 signals). Not called at session-plan build time directly; lazily invoked
-and cached from `sessions/router.py::_load_profile` the first time a
+and cached from `sessions/service.py::load_profile` the first time a
 session is created for a profile that has an unparsed job posting, then the
 parsed facts are persisted so it never re-parses.
 
@@ -194,6 +198,40 @@ The SDK is pinned (`google-genai==2.8.0`) and told to make one attempt. Its
 timeout covers each network read, not the whole call, so each attempt also runs
 in a thread that is abandoned at the deadline.
 
+### Saving and scoring answers
+
+`app/api/sessions/`: `answers.py` holds the rules for saving answers and ending a
+session, `scoring.py` scores saved answers, and `service.py` creates sessions.
+
+**Saving.** The browser sends the question index, the text and `base_version`, the
+last version it saw (0 if none). One short transaction locks the session row, then
+the answers:
+
+| Situation | Result |
+|---|---|
+| Session is not in progress | 409 |
+| Index out of range, or past the next question with nothing saved | 422 |
+| Same text as saved | The saved answer (a retry) |
+| `base_version` matches | Saved, version goes up, old score cleared |
+| `base_version` is out of date | 409 with the current answer |
+
+Blank text is a skip. It follows the same rules.
+
+**Scoring** happens after saving, in its own request, with no transaction open
+during the AI call. `evaluation_status` is `not_needed` (blank), `pending`, `scored`
+or `failed` (can be retried). A score is saved only if the answer's version is still
+the one that was scored.
+
+**Finishing** locks the answers, which can still be scored. Answering the last
+question does not finish the interview. Finishing twice returns the same result.
+
+**Reports** need a finished session. Answers with no score are tried first. Any
+that still fail are listed in `unscored_turns`, which is saved with the report. If
+none could be scored, no report is saved. A session keeps its first report.
+
+A turn's `created_at` is when the question was first answered (or skipped, until it
+is answered). Activity counts use it, and edits don't move it.
+
 ### Request IDs and logs
 
 `app/middleware/request_context.py` gives every request a new ID (a caller's
@@ -215,14 +253,18 @@ messages. Exceptions appear as their types and code locations. Each prompt has a
 
 ```
 GET    /api/health
-POST   /api/sessions                  → create session + plan
-POST   /api/sessions/{id}/turns       → submit answer → interviewer + evaluator (concurrent)
-PATCH  /api/sessions/{id}             → update status (end early)
+POST   /api/sessions/                 → create session + plan (optional Idempotency-Key header)
+POST   /api/sessions/{id}/turns       → save an answer or a skip, no AI call
+POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer
+POST   /api/sessions/{id}/finish      → finish, saving a last unsaved answer with it
+PATCH  /api/sessions/{id}             → abandon an unfinished session, nothing else
 POST   /api/resume/parse              → parse uploaded PDF into ResumeFacts
-POST   /api/reports/{session_id}      → generate full report from all turns
+POST   /api/reports/{session_id}      → the saved report, or write it (finished sessions only)
+GET    /api/reports/{session_id}      → the saved report
 
 GET    /api/sessions/                 → list current user's completed sessions (history)
-GET    /api/sessions/{id}             → session detail incl. turns (history)
+GET    /api/sessions/unfinished       → newest session still in progress, or null
+GET    /api/sessions/{id}             → session detail incl. plan and turns (history, resuming)
 GET    /api/sessions/stats, /weekly-progress, /focus-area   → dashboard
 GET/PUT /api/sessions/weekly-goal
 POST   /api/sessions/{id}/transcriptions             → upload WAV audio (needs VOICE_BUCKET)
@@ -335,7 +377,7 @@ Data comes from the API:
 `yns-api/app/api/sessions/router.py` (`list_sessions`, `get_session_detail`)
 reads via SQLAlchemy/Cloud SQL (`get_sessions_for_user`,
 `get_turns_for_session` in `app/services/session_store.py`), with an
-ownership check (`_get_owned_session`) so one user can't fetch another's
+ownership check (`get_owned_session` in `sessions/service.py`) so one user can't fetch another's
 session by id.
 
 `app/sessions/[id]/page.tsx` and `app/sessions/[id]/report/page.tsx` are

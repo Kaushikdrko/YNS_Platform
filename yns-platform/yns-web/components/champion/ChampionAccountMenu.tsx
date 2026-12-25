@@ -10,6 +10,7 @@ import { ChampionAvatar } from '@/components/champion/ChampionAvatar';
 import type { ChampionProfile } from '@/lib/champion/types';
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { cn } from '@/lib/utils';
+import { clearAllDrafts } from '@/lib/answer-drafts';
 
 const PLACEHOLDER_NAME = 'Champion';
 
@@ -73,7 +74,10 @@ export function ChampionAccountMenu({
 
   async function handleSignOut() {
     setIsSigningOut(true);
+    clearAllDrafts();
     await signOut(getFirebaseAuth());
+    // Again, for anything written while signing out.
+    clearAllDrafts();
     router.replace('/sign-in');
     router.refresh();
   }

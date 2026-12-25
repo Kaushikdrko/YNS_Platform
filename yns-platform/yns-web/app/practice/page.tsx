@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { BriefcaseBusiness, ChevronRight, Code2, FileText, Sparkles, UsersRound } from 'lucide-react';
 
 import { Sidebar } from '@/components/dashboard/Sidebar';
+import { UnfinishedInterview } from '@/components/practice/UnfinishedInterview';
 import { cn } from '@/lib/utils';
 
 const practiceModes = [
@@ -58,6 +59,8 @@ export default function PracticePage() {
               <p className="text-base font-semibold text-[#8a7c75]">Select the type of interview you&apos;d like to practice today.</p>
             </div>
           </header>
+
+          <UnfinishedInterview />
 
           <section aria-label="Practice modes" className="mx-auto flex w-full max-w-2xl flex-col gap-4">
             {practiceModes.map((mode) => (

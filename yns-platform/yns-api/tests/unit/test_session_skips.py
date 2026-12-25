@@ -1,77 +1,53 @@
-from unittest.mock import Mock
+"""A skipped question follows the same rules as an answer, with blank text."""
 
-from app.api.sessions.models import SubmitTurnRequest
-from app.api.sessions import router as sessions_router
+from app.api.sessions.answers import apply_answer
+from app.api.sessions.models import AnswerSubmission
+from app.models import InterviewSession, InterviewTurn
 
-
-QUESTION = {
-    "id": "q1",
-    "category": "technical",
-    "difficulty": "core",
-    "text": "Describe a technical challenge you faced.",
-    "intent": "Assess technical problem solving.",
-    "rubric_focus": ["technical_depth", "problem_solving"],
-}
+SESSION = InterviewSession(id="s1", session_plan={"questions": [{"id": "q1"}, {"id": "q2"}]})
 
 
-def test_skipped_turn_bypasses_gemini_and_stores_no_evaluation(monkeypatch):
-    write_turn = Mock()
-    interviewer = Mock()
-    evaluator = Mock()
-    load_profile = Mock()
+def skip(turns, index=0, base_version=0):
+    answer = AnswerSubmission(turn_index=index, answer_text="", base_version=base_version)
+    return apply_answer(SESSION, turns, answer, "")
 
-    monkeypatch.setattr(
-        sessions_router,
-        "_get_owned_session",
-        lambda _session_id, _user_id: {
-            "session_plan": {"questions": [QUESTION, {**QUESTION, "id": "q2"}]}
-        },
-    )
-    monkeypatch.setattr(sessions_router, "write_turn", write_turn)
-    monkeypatch.setattr(sessions_router, "get_interviewer_response", interviewer)
-    monkeypatch.setattr(sessions_router, "evaluate_turn", evaluator)
-    monkeypatch.setattr(sessions_router, "_load_profile", load_profile)
 
-    response = sessions_router.submit_turn(
-        "session-1",
-        SubmitTurnRequest(turn_index=0, answer_text="   "),
-        "student-1",
+def test_a_skip_is_saved_as_a_blank_answer_that_needs_no_score():
+    turn = skip([])
+
+    assert (turn.answer_text, turn.answer_version) == ("", 1)
+    assert (turn.evaluation, turn.evaluation_status) == (None, "not_needed")
+    assert turn.question == {"id": "q1"}
+
+
+def test_the_question_after_a_skip_can_be_answered():
+    turn = apply_answer(
+        SESSION,
+        [skip([])],
+        AnswerSubmission(turn_index=1, answer_text="An answer", base_version=0),
+        "An answer",
     )
 
-    assert response.action == "SKIP"
-    assert response.evaluation is None
-    assert response.session_complete is False
-    assert response.next_question is not None
-    assert response.next_question.id == "q2"
-    write_turn.assert_called_once()
-    stored_turn = write_turn.call_args.args[0]
-    assert stored_turn["answer_text"] == ""
-    assert stored_turn["evaluation"] is None
-    interviewer.assert_not_called()
-    evaluator.assert_not_called()
-    load_profile.assert_not_called()
+    assert (turn.turn_index, turn.evaluation_status) == (1, "pending")
 
 
-def test_skipping_last_turn_completes_session(monkeypatch):
-    update_status = Mock()
-
-    monkeypatch.setattr(
-        sessions_router,
-        "_get_owned_session",
-        lambda _session_id, _user_id: {"session_plan": {"questions": [QUESTION]}},
-    )
-    monkeypatch.setattr(sessions_router, "write_turn", Mock())
-    monkeypatch.setattr(sessions_router, "update_session_status", update_status)
-    monkeypatch.setattr(sessions_router, "get_interviewer_response", Mock())
-    monkeypatch.setattr(sessions_router, "evaluate_turn", Mock())
-
-    response = sessions_router.submit_turn(
-        "session-1",
-        SubmitTurnRequest(turn_index=0, answer_text=""),
-        "student-1",
+def test_skipping_an_answered_question_clears_its_score():
+    answered = InterviewTurn(
+        turn_index=0,
+        answer_text="An answer",
+        answer_version=1,
+        evaluation={"overall": 4},
+        evaluation_status="scored",
     )
 
-    assert response.session_complete is True
-    assert response.next_question is None
-    assert response.evaluation is None
-    update_status.assert_called_once_with("session-1", "completed")
+    turn = skip([answered], base_version=1)
+
+    assert (turn.answer_text, turn.answer_version) == ("", 2)
+    assert (turn.evaluation, turn.evaluation_status) == (None, "not_needed")
+
+
+def test_repeating_a_skip_changes_nothing():
+    saved = skip([])
+
+    assert skip([saved]) is saved
+    assert saved.answer_version == 1

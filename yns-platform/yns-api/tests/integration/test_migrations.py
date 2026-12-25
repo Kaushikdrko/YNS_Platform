@@ -23,10 +23,6 @@ pytestmark = pytest.mark.database
 
 BASELINE_SQL = API_DIR / "migrations" / "versions" / "0001_baseline.sql"
 
-# Indexes the models ask for that the schema does not have. This is a real
-# mismatch, listed so that a new one, or a fix, fails the test below.
-KNOWN_MISSING_INDEXES = {("job_postings", ("user_id",)), ("resumes", ("user_id",))}
-
 
 def version(engine) -> str:
     with engine.connect() as connection:
@@ -59,6 +55,67 @@ def test_an_existing_database_is_stamped_not_rebuilt(empty_database):
         assert version(engine) == "0001"
         migrate(empty_database)
         assert version(engine) == head()
+    finally:
+        engine.dispose()
+
+
+def test_existing_turns_get_a_version_and_a_status(empty_database):
+    config = alembic_config(empty_database)
+    command.upgrade(config, "0001")
+    engine = create_engine(empty_database)
+    # turn index: (answer, evaluation, expected status)
+    turns = {
+        0: ("An answer", '{"overall": 3}', "scored"),
+        1: ("An answer", None, "pending"),
+        2: ("An answer", "null", "pending"),  # JSON null, which the old code wrote
+        3: ("", "null", "not_needed"),
+        4: (None, None, "not_needed"),
+        5: (" \n", None, "not_needed"),
+    }
+    try:
+        add_session_with_a_turn(engine)
+        with engine.begin() as connection:
+            connection.execute(text("delete from interview_turns"))
+            for index, (answer, evaluation, _status) in turns.items():
+                connection.execute(
+                    text(
+                        "insert into interview_turns "
+                        "(session_id, turn_index, question, answer_text, evaluation) "
+                        "values (:session, :index, '{}', :answer, cast(:evaluation as jsonb))"
+                    ),
+                    {
+                        "session": SESSION_ID,
+                        "index": index,
+                        "answer": answer,
+                        "evaluation": evaluation,
+                    },
+                )
+
+        def content():
+            with engine.connect() as connection:
+                return connection.execute(text(
+                    "select turn_index, answer_text, evaluation::text "
+                    "from interview_turns order by turn_index"
+                )).all()
+
+        before = content()
+        assert len(before) == len(turns)
+
+        migrate(empty_database)
+        assert content() == before
+
+        with engine.connect() as connection:
+            rows = connection.execute(text(
+                "select turn_index, evaluation_status, answer_version from interview_turns"
+            )).all()
+        assert {index: status for index, status, _version in rows} == {
+            index: status for index, (_answer, _evaluation, status) in turns.items()
+        }
+        assert {version for _index, _status, version in rows} == {1}
+
+        # Going back keeps the answers and evaluations.
+        command.downgrade(config, "0001")
+        assert content() == before
     finally:
         engine.dispose()
 
@@ -134,7 +191,7 @@ def test_indexes_the_models_declare_exist(database):
             if not any(columns[: len(wanted)] == wanted for columns in indexed):
                 missing.add((table.name, wanted))
 
-    assert missing == KNOWN_MISSING_INDEXES
+    assert missing == set()
 
 
 # The models declare neither of the next two, so only these tests cover them.

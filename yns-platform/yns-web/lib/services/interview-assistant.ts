@@ -37,12 +37,21 @@ export type CreateAssistantSessionResponse = {
   session_plan: SessionPlan;
 };
 
-export type SubmitAssistantTurnResponse = {
-  response_text: string;
-  action: string;
-  next_question: PlannedQuestion | null;
+export type EvaluationStatus = 'not_needed' | 'pending' | 'scored' | 'failed';
+
+export type Turn = {
+  turn_index: number;
+  question: PlannedQuestion;
+  answer_text: string;
+  answer_version: number;
+  evaluation_status: EvaluationStatus;
   evaluation: TurnEvaluation | null;
-  session_complete: boolean;
+};
+
+export type AnswerSubmission = {
+  turn_index: number;
+  answer_text: string;
+  base_version: number;
 };
 
 export type CategoryScore = {
@@ -61,6 +70,7 @@ export type SessionReport = {
 
 export type GenerateReportResponse = {
   report: SessionReport;
+  unscored_turns: number[];
 };
 
 export type SessionSummary = {
@@ -111,21 +121,15 @@ export type FocusAreaResponse = {
   report_count: number;
 };
 
-export type SessionTurnDetail = {
-  turn_index: number;
-  question: PlannedQuestion;
-  answer_text: string;
-  evaluation: TurnEvaluation | null;
-};
-
 export type SessionDetailResponse = {
   session_id: string;
-  session_type: string;
-  status: string;
+  session_type: AssistantSessionType;
+  status: 'in_progress' | 'completed' | 'abandoned';
   started_at: string;
   created_at: string;
   completed_at: string | null;
-  turns: SessionTurnDetail[];
+  session_plan: SessionPlan;
+  turns: Turn[];
 };
 
 export type InterviewFeedbackItem = {
@@ -146,52 +150,94 @@ export type InterviewFeedbackSession = {
   completedAt: string;
   totalQuestions: number;
   answeredQuestions: number;
-  totalTimeSeconds: number;
+  totalTimeSeconds: number | null;
   averageScore?: number;
   strongestArea?: string;
   mainImprovementArea?: string;
   items: InterviewFeedbackItem[];
 };
 
+const INVALID_REQUEST_MESSAGE = 'Something in that request was not accepted. Reload the page and try again.';
+const UNREACHABLE_MESSAGE = 'Could not reach the server. Check your connection and try again.';
+
+const TIMEOUT_MESSAGE = 'The server took too long to respond. Please try again.';
+const TIMEOUT_MS = 30_000;
+// Planning an interview and writing a report wait on the AI.
+const AI_TIMEOUT_MS = 180_000;
+
+/** A failed API call. `details` holds any extra fields sent with the error code. */
+export class AssistantError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  readonly details: Record<string, unknown>;
+
+  constructor(status: number, message: string, code?: string, details: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'AssistantError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+// `detail` is a string, or an object with a code for errors the page can act on.
+function toAssistantError(status: number, body: unknown) {
+  const { detail, error } = (body ?? {}) as { detail?: unknown; error?: unknown };
+
+  if (detail && typeof detail === 'object' && 'code' in detail) {
+    const { code, message, ...details } = detail as { code: string; message?: string };
+    return new AssistantError(status, message || `Assistant request failed: ${status}`, code, details);
+  }
+
+  // A 422 without a code describes a malformed request, which means nothing to a student.
+  if (status === 422) {
+    return new AssistantError(status, INVALID_REQUEST_MESSAGE);
+  }
+
+  const message = [detail, error].find((value): value is string => typeof value === 'string' && value !== '');
+  return new AssistantError(status, message ?? `Assistant request failed: ${status}`);
+}
+
 async function getAccessToken() {
   const token = await getFirebaseIdToken();
 
   if (!token) {
-    throw new Error('You must be signed in to use the AI interview assistant.');
+    throw new AssistantError(401, 'You must be signed in to use the AI interview assistant.');
   }
 
   return token;
 }
 
-async function assistantFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function assistantFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
   const token = await getAccessToken();
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...init?.headers,
-    },
-  });
+  const signal = AbortSignal.timeout(timeoutMs);
+  let response: Response;
 
-  if (!response.ok) {
-    let detail = `Assistant request failed: ${response.status}`;
-
-    try {
-      const body = (await response.json()) as { detail?: string; error?: string };
-      if (body.detail) {
-        detail = body.detail;
-      } else if (body.error) {
-        detail = body.error;
-      }
-    } catch {
-      // Keep the status-based message when the response is not JSON.
-    }
-
-    throw new Error(detail);
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...init?.headers,
+      },
+    });
+  } catch {
+    throw new AssistantError(0, signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE);
   }
 
-  return response.json() as Promise<T>;
+  if (!response.ok) {
+    throw toAssistantError(response.status, await response.json().catch(() => null));
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    // The limit also covers reading the body.
+    if (signal.aborted) throw new AssistantError(0, TIMEOUT_MESSAGE);
+    throw error;
+  }
 }
 
 export function getAssistantSessionType(mode: string): AssistantSessionType | null {
@@ -206,35 +252,57 @@ export function getAssistantSessionType(mode: string): AssistantSessionType | nu
   return null;
 }
 
-export function createAssistantSession(sessionType: AssistantSessionType, options?: { use_job_posting: boolean; job_posting_id?: string }) {
+export function createAssistantSession(
+  sessionType: AssistantSessionType,
+  options: { use_job_posting: boolean; job_posting_id?: string },
+  idempotencyKey: string,
+) {
   return assistantFetch<CreateAssistantSessionResponse>('/api/sessions/', {
     method: 'POST',
+    headers: { 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify({ session_type: sessionType, ...options }),
-  });
+  }, AI_TIMEOUT_MS);
 }
 
-export function submitAssistantTurn(sessionId: string, turnIndex: number, answerText: string) {
-  return assistantFetch<SubmitAssistantTurnResponse>(`/api/sessions/${sessionId}/turns`, {
+export function getUnfinishedSession() {
+  return assistantFetch<{ session: SessionSummary | null }>('/api/sessions/unfinished');
+}
+
+export function saveAnswer(sessionId: string, answer: AnswerSubmission) {
+  return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns`, {
     method: 'POST',
-    body: JSON.stringify({ turn_index: turnIndex, answer_text: answerText }),
+    body: JSON.stringify(answer),
   });
 }
 
-export function updateAssistantSessionStatus(sessionId: string, status: 'completed' | 'abandoned') {
+export function evaluateTurn(sessionId: string, turnIndex: number) {
+  return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns/${turnIndex}/evaluate`, {
+    method: 'POST',
+  });
+}
+
+export function finishSession(sessionId: string, answer: AnswerSubmission | null) {
+  return assistantFetch<{ session_id: string; status: 'completed'; completed_at: string }>(
+    `/api/sessions/${sessionId}/finish`,
+    { method: 'POST', body: JSON.stringify({ answer }) },
+  );
+}
+
+export function abandonSession(sessionId: string) {
   return assistantFetch<{ success: boolean }>(`/api/sessions/${sessionId}`, {
     method: 'PATCH',
-    body: JSON.stringify({ status }),
+    body: JSON.stringify({ status: 'abandoned' }),
   });
 }
 
 export function generateAssistantReport(sessionId: string) {
   return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, {
     method: 'POST',
-  });
+  }, AI_TIMEOUT_MS);
 }
 
 export function getAssistantReport(sessionId: string) {
-  return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`);
+  return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, undefined, AI_TIMEOUT_MS);
 }
 
 export function getSessionHistory(query?: string) {

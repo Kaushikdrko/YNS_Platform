@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  AssistantError,
   generateAssistantReport,
   getAssistantReport,
   getSessionDetail,
@@ -21,6 +22,7 @@ import {
   type SessionDetailResponse,
   type SessionReport,
 } from '@/lib/services/interview-assistant';
+import { modeForSessionType, modeLabels, practiceSeconds } from '@/lib/practice-session';
 
 type PageStatus = 'loading' | 'ready' | 'empty' | 'error' | 'unauthorized';
 
@@ -38,14 +40,6 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-function formatSessionType(value: string) {
-  return value
-    .split('_')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
 function getMostCommon(items: string[]) {
   if (items.length === 0) return undefined;
 
@@ -55,16 +49,6 @@ function getMostCommon(items: string[]) {
   }
 
   return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
-}
-
-function getTotalTimeSeconds(session: SessionDetailResponse) {
-  const startedAt = new Date(session.started_at).getTime();
-  const endedAt = new Date(session.completed_at ?? session.created_at).getTime();
-  if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt) || endedAt <= startedAt) {
-    return 0;
-  }
-
-  return Math.round((endedAt - startedAt) / 1000);
 }
 
 function mapSessionDetailToFeedback(session: SessionDetailResponse): InterviewFeedbackSession {
@@ -92,11 +76,11 @@ function mapSessionDetailToFeedback(session: SessionDetailResponse): InterviewFe
   return {
     sessionId: session.session_id,
     mode: session.session_type === 'mixed' ? 'general' : session.session_type,
-    title: `${formatSessionType(session.session_type)} Interview`,
+    title: modeLabels[modeForSessionType(session.session_type)],
     completedAt: session.completed_at ?? session.created_at,
-    totalQuestions: items.length,
+    totalQuestions: session.session_plan.questions.length || items.length,
     answeredQuestions: items.filter((item) => item.userAnswer.trim().length > 0).length,
-    totalTimeSeconds: getTotalTimeSeconds(session),
+    totalTimeSeconds: practiceSeconds(session.started_at, session.completed_at ?? session.created_at),
     averageScore:
       scoredItems.length > 0
         ? Math.round(scoredItems.reduce((total, item) => total + (item.score ?? 0), 0) / scoredItems.length)
@@ -165,6 +149,9 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
   const [assistantReport, setAssistantReport] = useState<SessionReport | null>(null);
   const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [reportMessage, setReportMessage] = useState('');
+  const [unscoredTurns, setUnscoredTurns] = useState<number[]>([]);
+  // Until the report request settles and the scores are read again.
+  const [isScoring, setIsScoring] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -176,6 +163,9 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
         setMessage('');
         setReportStatus('idle');
         setReportMessage('');
+        setAssistantReport(null);
+        setUnscoredTurns([]);
+        setIsScoring(false);
 
         const session = await getSessionDetail(sessionId);
         if (!isMounted) return;
@@ -185,9 +175,10 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
         setFeedback(feedbackSession);
         setStatus(feedbackSession.items.length > 0 ? 'ready' : 'empty');
 
-        if (feedbackSession.answeredQuestions > 0) {
+        if (session.status === 'completed' && feedbackSession.answeredQuestions > 0) {
           try {
             setReportStatus('loading');
+            setIsScoring(true);
             setReportMessage('Loading full AI report...');
 
             let reportResponse;
@@ -201,6 +192,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             if (!isMounted) return;
 
             setAssistantReport(reportResponse.report);
+            setUnscoredTurns(reportResponse.unscored_turns);
             setReportStatus('ready');
             setReportMessage('');
           } catch (error) {
@@ -210,11 +202,17 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
               setReportMessage(error instanceof Error ? error.message : 'Unable to generate the full AI report.');
             }
           }
+
+          // Writing the report scores answers that were still waiting, so read them again.
+          const scored = await getSessionDetail(sessionId).catch(() => null);
+          if (!isMounted) return;
+          if (scored) setFeedback(mapSessionDetailToFeedback(scored));
+          setIsScoring(false);
         }
       } catch (error) {
         if (isMounted) {
           const errorMessage = error instanceof Error ? error.message : 'Unable to load interview feedback.';
-          setStatus(errorMessage.toLowerCase().includes('sign in') || errorMessage.includes('401') ? 'unauthorized' : 'error');
+          setStatus(error instanceof AssistantError && error.status === 401 ? 'unauthorized' : 'error');
           setMessage(errorMessage);
         }
       }
@@ -266,7 +264,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
       <FeedbackState
         icon={<RefreshCw className="h-6 w-6" aria-hidden="true" />}
         title="No feedback yet"
-        description={message || 'Complete an interview session to generate feedback.'}
+        description={message || 'No questions were answered, so there is no feedback for this session.'}
         action={
           <Link href="/practice" className={buttonVariants({ className: 'w-full rounded-lg font-bold bg-[#ad2d1f] text-white hover:bg-[#992719] focus-visible:ring-[#ad2d1f]' })}>
             Start New Interview
@@ -329,6 +327,22 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             </Card>
           ) : null}
 
+          {feedback.answeredQuestions === 0 ? (
+            <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">
+              <CardContent className="p-5 text-sm font-bold leading-6 text-amber-900">
+                Every question was skipped, so there is no AI report for this session.
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {unscoredTurns.length > 0 ? (
+            <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">
+              <CardContent className="p-5 text-sm font-bold leading-6 text-amber-900">
+                Scoring failed for {unscoredTurns.map((index) => `Question ${index + 1}`).join(', ')}, so the report leaves {unscoredTurns.length === 1 ? 'it' : 'them'} out.
+              </CardContent>
+            </Card>
+          ) : null}
+
           {assistantReport ? <AssistantReportCard report={assistantReport} /> : null}
 
           <section className="space-y-4">
@@ -338,7 +352,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             </div>
 
             {feedback.items.map((item) => (
-              <FeedbackQuestionCard key={item.questionId} item={item} />
+              <FeedbackQuestionCard key={item.questionId} item={item} isScoring={isScoring} />
             ))}
           </section>
 

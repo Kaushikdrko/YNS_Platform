@@ -303,7 +303,7 @@ export default function HistoryPage() {
                           )}
                         >
                           <Star className="h-4 w-4 fill-current" aria-hidden="true" />
-                          {typeof session.average_rating === 'number' ? `${session.average_rating.toFixed(1)}/5` : 'Not rated'}
+                          {typeof session.average_rating === 'number' ? `${session.average_rating.toFixed(1)}/5` : 'Not scored'}
                         </span>
                         <ChevronRight
                           className="h-5 w-5 text-[#7a6e68] transition group-hover:translate-x-1 group-hover:text-[#ad2d1f]"

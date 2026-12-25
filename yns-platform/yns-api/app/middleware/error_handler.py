@@ -33,7 +33,12 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_exception_handler(_request: Request, exc: RequestValidationError):
-        return error_response(422, {"error": "Validation error", "detail": str(exc.errors())})
+        # Not the whole error: it quotes the input, which can be a student's answer.
+        detail = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['type']}"
+            for error in exc.errors()
+        )
+        return error_response(422, {"error": "Validation error", "detail": detail})
 
     @app.exception_handler(AITimeoutError)
     async def ai_timeout_handler(_request: Request, _exc: AITimeoutError):
