@@ -111,6 +111,7 @@ export function OnboardingForm() {
   const [submission, setSubmission] = useState<OnboardingSubmission | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [resumeWarning, setResumeWarning] = useState<string | null>(null);
   const [submitProgressIndex, setSubmitProgressIndex] = useState(0);
 
   const form = useForm<OnboardingFormValues>({
@@ -477,6 +478,13 @@ export function OnboardingForm() {
     setSubmitProgressIndex(submitProgressSteps.length - 1);
     setSubmission(finalObject);
     setCompleted(true);
+
+    // Stay here so the student can read that the resume wasn't saved.
+    if (result.warning) {
+      setResumeWarning(result.warning);
+      return;
+    }
+
     router.push('/dashboard');
   };
 
@@ -501,6 +509,21 @@ export function OnboardingForm() {
             <Alert className="rounded-2xl border-emerald-100 bg-emerald-50 px-5 py-4 text-base text-emerald-800">
               Your onboarding profile has been saved.
             </Alert>
+            {resumeWarning ? (
+              <div className="mt-4 space-y-4">
+                <Alert role="alert" className="rounded-2xl border-amber-200 bg-amber-50 px-5 py-4 text-base text-amber-900">
+                  {resumeWarning}
+                </Alert>
+                <Button
+                  type="button"
+                  onClick={() => router.push('/dashboard')}
+                  className="h-11 w-full gap-2 rounded-xl bg-indigo-500 px-6 text-base font-bold text-white hover:bg-indigo-600 sm:w-auto"
+                >
+                  Go to dashboard
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>
