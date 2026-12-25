@@ -54,10 +54,7 @@ export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTra
     const current = answers.latest()[currentIndex];
     const unsaved = current && isUnsaved(current);
 
-    if (!sessionId) {
-      setError('These answers are not being saved, so there is no feedback for this interview.');
-      return;
-    }
+    if (!sessionId) return;
 
     if (unsaved && answerLength(current.text) > ANSWER_LIMIT) {
       setError(`This answer is over ${ANSWER_LIMIT.toLocaleString('en-US')} characters. Go back and shorten it.`);

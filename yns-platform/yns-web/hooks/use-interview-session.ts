@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useInterviewAnswers } from '@/hooks/use-interview-answers';
 import { useInterviewFinish } from '@/hooks/use-interview-finish';
@@ -14,8 +14,6 @@ import {
   firstOpenQuestion,
   getAnswerStatus,
 } from '@/lib/interview-answers';
-import { questionsByMode } from '@/lib/practice-backup-questions';
-import { getAssistantSessionType } from '@/lib/services/interview-assistant';
 import type { PracticeMode } from '@/lib/practice-session';
 
 type Options = {
@@ -30,9 +28,9 @@ export function useInterviewSession(options: Options) {
   const start = useInterviewStart(options);
   const { interview, hasStarted, isResuming } = start;
   const sessionId = interview?.id ?? null;
-  const fallbackQuestions = useMemo(() => questionsByMode[mode], [mode]);
-  const questions = interview?.questions ?? fallbackQuestions;
-  const answers = useInterviewAnswers(interview, questions.length);
+  // Empty until the interview exists, so no question that isn't saved is ever shown.
+  const questions = interview?.questions ?? [];
+  const answers = useInterviewAnswers(interview);
 
   // null until the student moves, so a resumed interview opens at the first open question.
   const [chosenIndex, setChosenIndex] = useState<number | null>(null);
@@ -41,7 +39,7 @@ export function useInterviewSession(options: Options) {
     setOpenedSessionId(sessionId);
     setChosenIndex(sessionId ? firstOpenQuestion(answers.all) : 0);
   }
-  const index = Math.min(chosenIndex ?? 0, questions.length - 1);
+  const index = Math.max(0, Math.min(chosenIndex ?? 0, questions.length - 1));
   const indexRef = useRef(index);
   indexRef.current = index;
 
@@ -66,34 +64,33 @@ export function useInterviewSession(options: Options) {
     isVoiceActive,
   });
 
-  const isPreparing =
-    getAssistantSessionType(mode) !== null && !interview && (isResuming || !start.error);
+  const isPreparing = !interview && (isResuming || !start.error);
   const [timeSeconds, setTimeSeconds] = useState(0);
 
   useEffect(() => {
-    if (!hasStarted || isPreparing) return;
+    if (!interview) return;
 
     const intervalId = window.setInterval(() => setTimeSeconds((seconds) => seconds + 1), 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [hasStarted, isPreparing]);
+  }, [interview]);
 
   const answer = answers.all[index] ?? emptyAnswer;
   const status = getAnswerStatus(answer);
   const length = answerLength(answer.text);
   const isLast = index === questions.length - 1;
   const isBusy = finish.isCompleting || isPreparing || isVoiceActive || answers.ended !== null;
-  // Nothing left to send, so the main button moves on. Backup questions are never saved.
-  const canMoveOn = sessionId ? status === 'saved' || status === 'skipped' : !isLast;
+  // Nothing left to send, so the main button moves on.
+  const canMoveOn = status === 'saved' || status === 'skipped';
   const canSubmit =
     !isBusy &&
     !answer.isSaving &&
     !answer.conflict &&
-    (canMoveOn || (Boolean(sessionId) && answer.text.trim() !== '' && length <= ANSWER_LIMIT));
+    (canMoveOn || (answer.text.trim() !== '' && length <= ANSWER_LIMIT));
 
   const goTo = (target: number) => {
     if (finish.isCompleting || isVoiceActive) return;
-    if (sessionId && !canOpenQuestion(answers.latest(), target)) return;
+    if (!canOpenQuestion(answers.latest(), target)) return;
 
     setChosenIndex(Math.max(0, Math.min(target, questions.length - 1)));
     void voice.cancel();
@@ -133,7 +130,7 @@ export function useInterviewSession(options: Options) {
     if (justActedRef.current || isBusy || answer.isSaving || answer.saved) return;
 
     holdClicks();
-    if (sessionId && !(await answers.save(index, ''))) return;
+    if (!(await answers.save(index, ''))) return;
     // The student may have gone elsewhere while the skip was saving.
     if (indexRef.current === index && !isLast) {
       setChosenIndex(index + 1);
@@ -161,11 +158,11 @@ export function useInterviewSession(options: Options) {
       isResumeBlocked: mode === 'resume' && !isResuming && Boolean(start.error) && !interview,
     },
     question: {
-      text: questions[index].question,
+      text: questions[index]?.question ?? '',
       number: index + 1,
       total: questions.length,
       isLast,
-      canOpen: (target: number) => !sessionId || canOpenQuestion(answers.all, target),
+      canOpen: (target: number) => canOpenQuestion(answers.all, target),
       statusOf: (target: number) => getAnswerStatus(answers.all[target] ?? emptyAnswer),
       goTo,
     },

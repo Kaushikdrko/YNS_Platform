@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { AlertCircle, ChevronRight, Clock3, X } from 'lucide-react';
+import { ChevronRight, Clock3, X } from 'lucide-react';
 
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { EndSessionDialog } from '@/components/practice/EndSessionDialog';
@@ -58,7 +58,7 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
         <InterviewNotice
           title={session.isAbandoned ? 'This interview was discarded' : 'Your interview could not load'}
           description={session.isAbandoned ? "It can't be continued. You can start a new one." : session.error}
-          startPath={sessionPath(selectedMode)}
+          linkPath={sessionPath(selectedMode)}
           onRetry={session.isAbandoned ? undefined : interview.retry}
         />
       </main>
@@ -81,6 +81,23 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
         <Sidebar />
 
         <ResumeNotReady title={title} error={session.error} onRetry={interview.retry} />
+      </main>
+    );
+  }
+
+  // Planning failed in a mode without its own screen for it.
+  if (!session.id && session.error) {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
+        <Sidebar />
+
+        <InterviewNotice
+          title="Your interview could not be prepared"
+          description={session.error}
+          linkPath="/practice"
+          linkLabel="Back to Practice"
+          onRetry={interview.retry}
+        />
       </main>
     );
   }
@@ -119,15 +136,6 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
               </button>
             </div>
           </header>
-
-          {session.error ? (
-            <Alert className="flex gap-3 border-amber-200 bg-amber-50 text-amber-900">
-              <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
-                <AlertCircle className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <p className="text-sm font-bold leading-6">{session.error}</p>
-            </Alert>
-          ) : null}
 
           {session.ended ? (
             <Alert className="border-amber-200 bg-amber-50 text-sm font-bold leading-6 text-amber-900">

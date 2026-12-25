@@ -160,6 +160,11 @@ export type InterviewFeedbackSession = {
 const INVALID_REQUEST_MESSAGE = 'Something in that request was not accepted. Reload the page and try again.';
 const UNREACHABLE_MESSAGE = 'Could not reach the server. Check your connection and try again.';
 
+const TIMEOUT_MESSAGE = 'The server took too long to respond. Please try again.';
+const TIMEOUT_MS = 30_000;
+// Planning an interview and writing a report wait on the AI.
+const AI_TIMEOUT_MS = 180_000;
+
 /** A failed API call. `details` holds any extra fields sent with the error code. */
 export class AssistantError extends Error {
   readonly status: number;
@@ -203,13 +208,15 @@ async function getAccessToken() {
   return token;
 }
 
-async function assistantFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function assistantFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
   const token = await getAccessToken();
+  const signal = AbortSignal.timeout(timeoutMs);
   let response: Response;
 
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       ...init,
+      signal,
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
@@ -217,14 +224,20 @@ async function assistantFetch<T>(path: string, init?: RequestInit): Promise<T> {
       },
     });
   } catch {
-    throw new AssistantError(0, UNREACHABLE_MESSAGE);
+    throw new AssistantError(0, signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE);
   }
 
   if (!response.ok) {
     throw toAssistantError(response.status, await response.json().catch(() => null));
   }
 
-  return response.json() as Promise<T>;
+  try {
+    return (await response.json()) as T;
+  } catch (error) {
+    // The limit also covers reading the body.
+    if (signal.aborted) throw new AssistantError(0, TIMEOUT_MESSAGE);
+    throw error;
+  }
 }
 
 export function getAssistantSessionType(mode: string): AssistantSessionType | null {
@@ -248,7 +261,7 @@ export function createAssistantSession(
     method: 'POST',
     headers: { 'Idempotency-Key': idempotencyKey },
     body: JSON.stringify({ session_type: sessionType, ...options }),
-  });
+  }, AI_TIMEOUT_MS);
 }
 
 export function getUnfinishedSession() {
@@ -285,11 +298,11 @@ export function abandonSession(sessionId: string) {
 export function generateAssistantReport(sessionId: string) {
   return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, {
     method: 'POST',
-  });
+  }, AI_TIMEOUT_MS);
 }
 
 export function getAssistantReport(sessionId: string) {
-  return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`);
+  return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, undefined, AI_TIMEOUT_MS);
 }
 
 export function getSessionHistory(query?: string) {

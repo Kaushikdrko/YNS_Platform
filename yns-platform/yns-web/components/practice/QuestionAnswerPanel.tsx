@@ -17,17 +17,15 @@ const statusLabels: Record<AnswerStatus, string> = {
 };
 
 export function QuestionAnswerPanel({ interview }: { interview: Interview }) {
-  const { id: sessionId, isPreparingInterview, isCompleting: isCompletingSession, ended } = interview.session;
+  const { isPreparingInterview, isCompleting: isCompletingSession, ended } = interview.session;
   const { text: questionText, number: questionNumber, total: totalQuestions, isLast: isLastQuestion } = interview.question;
   const { value: answer, length, status, error, canSubmit, canMoveOn, canSkip, change: changeAnswer } = interview.answer;
   const { isActive: isVoiceActive } = interview.voice;
   const words = countWords(answer);
   const isSaving = status === 'saving';
   const isOverLimit = length > ANSWER_LIMIT;
-  // Backup questions have no interview behind them, so nothing may look saved.
-  const statusText = !sessionId
-    ? 'Practice question only. This answer is not saved.'
-    : status === 'failed'
+  const statusText =
+    status === 'failed'
       ? `Not saved. ${error} Your text is still here.${ended ? '' : ' Submit to try again.'}`
       : status === 'saved' && !answer.trim()
         ? 'Your saved answer is unchanged. An empty answer can\'t replace it.'
@@ -91,7 +89,7 @@ export function QuestionAnswerPanel({ interview }: { interview: Interview }) {
           <button
             type="button"
             onClick={interview.skip}
-            disabled={isCompletingSession || isSaving || isPreparingInterview || isVoiceActive || ended !== null || (!sessionId && isLastQuestion)}
+            disabled={isCompletingSession || isSaving || isPreparingInterview || isVoiceActive || ended !== null}
             className="inline-flex h-10 w-full items-center justify-center gap-2 text-sm font-extrabold text-[#8a7c75] rounded-full px-3 transition hover:bg-[#f5efe8] hover:text-[#271f1b] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />

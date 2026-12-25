@@ -51,3 +51,9 @@ test('time is left blank for an interview resumed much later', () => {
   assert.equal(helpers.practiceSeconds(start, '2026-01-03T10:00:00Z'), null);
   assert.equal(helpers.practiceSeconds(start, start), 0);
 });
+
+test("the question count is the plan's, not the number of saved answers", () => {
+  assert.equal(helpers.questionCount({ questions: [{}, {}, {}, {}, {}] }, 2), 5);
+  // A session without a stored plan still counts what it has.
+  assert.equal(helpers.questionCount({ questions: [] }, 2), 2);
+});
