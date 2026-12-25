@@ -11,7 +11,9 @@ from typing import Any
 
 from app.api.sessions.errors import api_error
 from app.api.sessions.service import load_profile
+from app.config import settings
 from app.core.assistants.evaluator import evaluate_turn
+from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
 from app.core.schemas.session import PlannedQuestion
 from app.core.schemas.student import JobPostingFacts, StudentProfile
 from app.services.session_store import get_turn, get_turns_for_session, save_score
@@ -62,14 +64,15 @@ def _needs_score(turn: dict[str, Any]) -> bool:
 
 
 def _score(turn: dict[str, Any], profile: StudentProfile) -> None:
+    source = {"prompt_version": EVALUATOR_PROMPT_VERSION, "model": settings.gemini_model}
     try:
         evaluation = evaluate_turn(
             PlannedQuestion(**turn["question"]), turn["answer_text"], profile
         )
     except Exception:
-        save_score(turn, None)
+        save_score(turn, None, **source)
         raise
-    save_score(turn, evaluation.model_dump())
+    save_score(turn, evaluation.model_dump(), **source)
 
 
 def _scoring_profile(session: dict[str, Any]) -> StudentProfile:

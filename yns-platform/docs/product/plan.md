@@ -36,10 +36,10 @@ Where they disagree with this plan, follow this plan.
 | 1 | [Champion access](#1-champion-access) | – | Authentication and authorization | Local part done, steps 4 and 5 on hold |
 | 2 | [Safe releases](#2-safe-releases) | – | Deployment gates, migrations | In progress (local part only, see below) |
 | 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Done |
-| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | 4a and step 9 done. 4b next |
-| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Steps 1 to 5 done (5a) |
+| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | Done |
+| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Done, except the budget alert, which is on hold |
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Not started |
-| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Steps 1, 2, 4 and 5 done. The owner scores next |
+| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
 | 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
@@ -598,9 +598,9 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 
 | Fix | What to do | Done when |
 |---|---|---|
-| **History queries** | Use the existing `get_turns_for_sessions` for the normal list, not only for search | The number of queries stays the same for 10 or 100 sessions |
-| **Speech status race** | Change a job's status only if it is still in an allowed earlier status. If another request won, return its result | A finished or cancelled job never changes, even when polling and cancelling overlap |
-| **Stuck recordings** | Treat a job left `pending` for several minutes as failed. Today it can block new recordings in that session for up to 24 hours | A crashed upload no longer blocks recording |
+| **History queries** (done) | Use the existing `get_turns_for_sessions` for the normal list, not only for search | The number of queries stays the same for 10 or 100 sessions |
+| **Speech status race** (done) | Change a job's status only if it is still in an allowed earlier status. If another request won, return its result | A finished or cancelled job never changes, even when polling and cancelling overlap |
+| **Stuck recordings** (done) | Treat a job left `pending` for several minutes as failed. Today it can block new recordings in that session for up to 24 hours | A crashed upload no longer blocks recording |
 | **Audio deletion** | Confirm the voice bucket really has the one-day deletion rule mentioned in migration `003` | The rule is verified in each environment, or added |
 | **Next.js security** | Update from 14.2.15 to the latest 14.2 release | Type checks and main pages pass |
 
@@ -660,7 +660,7 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 | Question | Needed for | Suggested answer |
 |---|---|---|
 | What is the resume size limit? | 4 | 5 MB |
-| How many sessions per student per day? | 5 | Decide after measuring cost |
+| How many sessions per student per day? | 5 | 10. A session costs about 2 cents, without voice |
 | Which search provider should we use? | 10 | Compare price and terms at that time |
 | Who owns student privacy? | Reopening | A named YNS leader |
 

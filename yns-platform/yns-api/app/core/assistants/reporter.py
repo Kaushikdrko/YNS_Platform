@@ -1,9 +1,15 @@
+from app.core.assistants.quotes import (
+    checked_quote,
+    log_removed_quotes,
+    log_unmatched_prose_quotes,
+)
 from app.core.prompts.reporter_prompt import (
     REPORTER_PROMPT_VERSION,
     REPORTER_SYSTEM,
     build_reporter_prompt,
+    question_number,
 )
-from app.core.schemas.report import SessionReport
+from app.core.schemas.report import NewSessionReport, SessionReport
 from app.core.schemas.student import StudentProfile
 from app.services.gemini_client import call_gemini
 
@@ -50,9 +56,31 @@ def generate_report(
     raw = call_gemini(
         contents=prompt,
         system=REPORTER_SYSTEM,
-        response_model=SessionReport,
+        response_model=NewSessionReport,
         task="write_report",
         prompt_version=REPORTER_PROMPT_VERSION,
     )
 
-    return SessionReport(**raw)
+    answers = {
+        question_number(turn, position): turn["answer_text"]
+        for position, turn in enumerate(turn_evaluations, start=1)
+    }
+    report = NewSessionReport(**raw).model_dump()
+    removed = 0
+    for point in report["strengths"] + report["growth_areas"]:
+        answer = answers.get(point["question_id"])
+        if answer is None:
+            point["question_id"] = None
+        quote = checked_quote(point["quote"], answer or "")
+        if quote is None and (point["quote"] or "").strip():
+            removed += 1
+        point["quote"] = quote
+    log_removed_quotes("write_report", removed)
+    prose = [
+        *(point["text"] for point in report["strengths"] + report["growth_areas"]),
+        *(category["notes"] for category in report["category_breakdown"]),
+        *report["recommended_next_steps"],
+    ]
+    log_unmatched_prose_quotes("write_report", prose, list(answers.values()))
+
+    return SessionReport(**report)

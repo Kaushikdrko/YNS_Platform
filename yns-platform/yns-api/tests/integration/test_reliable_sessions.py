@@ -7,6 +7,7 @@ import time
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timezone
 from threading import Barrier
 from types import SimpleNamespace
@@ -21,7 +22,9 @@ from sqlalchemy.orm import Session
 from app.api.reports import service as reports
 from app.api.sessions import answers, service
 from app.api.sessions.models import AnswerSubmission, CreateSessionRequest
+from app.config import settings
 from app.core.assistants import evaluator, planner, reporter
+from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
 from app.database import SessionLocal
 from app.dependencies import get_current_student
 from app.main import app
@@ -32,6 +35,7 @@ from app.services.ai_errors import AITimeoutError
 pytestmark = pytest.mark.database
 
 AT_ONCE = 20
+SOURCE = {"prompt_version": "1", "model": "fake-model"}
 LOCK_NOT_AVAILABLE = "55P03"
 QUESTIONS = [
     {
@@ -55,12 +59,16 @@ def evaluation(overall=3):
     }
 
 
+def point(text):
+    return {"text": text, "quote": None, "question_id": 1}
+
+
 def report(overall=3):
     return {
         "overall": overall,
         "category_breakdown": [{"category": "values", "score": overall, "notes": "Clear"}],
-        "strengths": ["One", "Two"],
-        "growth_areas": ["Three", "Four"],
+        "strengths": [point("One"), point("Two")],
+        "growth_areas": [point("Three"), point("Four")],
         "recommended_next_steps": ["Five", "Six", "Seven"],
     }
 
@@ -364,7 +372,7 @@ def test_a_score_saved_in_the_middle_of_an_edit_does_not_survive_it(
         def score_now():
             # The edit has read version 1 and not yet written version 2. With no
             # lock on the answer, the score is saved here instead of waiting.
-            late_score = pool.submit(session_store.save_score, first, evaluation(5))
+            late_score = pool.submit(session_store.save_score, first, evaluation(5), **SOURCE)
             late_scores.append(late_score)
             deadline = time.monotonic() + 5
             waiting = False
@@ -403,7 +411,7 @@ def test_a_failure_does_not_replace_a_score_saved_meanwhile(client, session_id):
     read_before_scoring = session_store.get_turn(session_id, 0)
     evaluate(client, session_id, 0)
 
-    session_store.save_score(read_before_scoring, None)
+    session_store.save_score(read_before_scoring, None, **SOURCE)
 
     assert states(client, session_id) == [("An answer", 1, "scored")]
 
@@ -579,6 +587,21 @@ def test_a_refresh_at_any_question_restores_the_interview(client, session_id):
 # Reports
 
 
+def test_no_strengths_and_a_quote_from_the_end_survive_saving(client, session_id, ai):
+    ending = "and in the end nobody came to the second meeting"
+    growth = {**point("Say what you did next."), "quote": ending}
+    weak = {**report(1), "strengths": [], "growth_areas": [growth, point("Four")]}
+    ai.evaluate = lambda _prompt: {**evaluation(1), "notable_strengths": []}
+    ai.report = lambda _prompt: weak
+    finish(client, session_id, answer(0, "We talked about it for a while. " * 100 + ending))
+
+    written = client.post(f"/api/reports/{session_id}")
+
+    assert written.status_code == 200, written.text
+    assert written.json()["report"] == weak
+    assert client.get(f"/api/reports/{session_id}").json() == written.json()
+
+
 def test_a_report_scores_waiting_answers_first_and_is_kept(client, session_id, ai):
     submit(client, session_id, 0, "First")
     finish(client, session_id, answer(1, "Second"))
@@ -674,3 +697,58 @@ def test_unscored_and_unfinished_work_does_not_distort_the_counts(client, sessio
     (summary,) = client.get("/api/sessions/").json()["sessions"]
     assert (summary["answered_count"], summary["average_rating"]) == (2, 3)
     assert client.get("/api/sessions/stats").json()["interviews_completed"] == 1
+
+
+def limit_of(monkeypatch, number):
+    monkeypatch.setattr(
+        session_store, "settings", replace(session_store.settings, daily_session_limit=number)
+    )
+
+
+def test_two_starts_at_once_cannot_pass_the_daily_limit(student, ai, database, monkeypatch):
+    limit_of(monkeypatch, 1)
+    together = Barrier(2)
+    count = session_store._reached_daily_limit
+
+    def slow_count(db, user_id):
+        reached = count(db, user_id)
+        # Without the lock, the other start would count here, before this one saves.
+        time.sleep(0.3)
+        return reached
+
+    monkeypatch.setattr(session_store, "_reached_daily_limit", slow_count)
+
+    def plan(_prompt):
+        # Both have passed the first check. This would time out if a lock were held.
+        together.wait(timeout=10)
+        return {"session_type": "behavioral", "questions": QUESTIONS}
+
+    ai.plan = plan
+
+    def send(number):
+        body = CreateSessionRequest(session_type="behavioral")
+        try:
+            service.create_session(student, body, f"key-{number}")
+        except HTTPException as error:
+            return error.status_code
+        return 200
+
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(pool.map(send, range(2)))
+
+    assert sorted(statuses) == [200, 429]
+    assert rows(database, InterviewSession) == 1
+
+
+def test_an_evaluation_keeps_its_prompt_version_and_model(client, session_id, ai, database):
+    submit(client, session_id, 0, "First")
+    evaluate(client, session_id, 0)
+
+    with Session(database) as db:
+        source = db.scalar(select(InterviewTurn.evaluation_source))
+
+    assert source == {
+        "prompt_version": EVALUATOR_PROMPT_VERSION,
+        "model": settings.gemini_model,
+        "answer_version": 1,
+    }

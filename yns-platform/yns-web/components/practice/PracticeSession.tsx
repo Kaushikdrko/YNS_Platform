@@ -50,6 +50,21 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
   useSavedJobPostingLoad(selectedMode, jobPosting);
   const { session } = interview;
 
+  if (session.dailyLimitMessage) {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
+        <Sidebar />
+
+        <InterviewNotice
+          title="That's all for today"
+          description={session.dailyLimitMessage}
+          linkPath="/history"
+          linkLabel="Review Past Interviews"
+        />
+      </main>
+    );
+  }
+
   if (session.isAbandoned || (session.isResuming && !session.id && session.error)) {
     return (
       <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">

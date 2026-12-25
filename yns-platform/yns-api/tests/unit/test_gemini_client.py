@@ -17,9 +17,11 @@ from pydantic import BaseModel
 from app.log_config import JsonFormatter
 from app.services import gemini_client
 from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
-from app.services.ai_limits import TASK_TIME_LIMITS
+from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
 
 MARKER = "SYNTHETIC-STUDENT-MARKER-7f3a"
+# A task whose attempts may use all the time it has.
+UNCAPPED = "parse_job_posting"
 
 
 class Answer(BaseModel):
@@ -175,19 +177,19 @@ def test_temporary_retries_do_not_grow_the_prompt(provide):
 def test_each_attempt_gets_only_the_time_left(provide, clock):
     provider = provide((10.0, api_error(503)), GOOD)
 
-    call()
+    call(UNCAPPED)
 
     first, second = [c["config"].http_options.timeout for c in provider.calls]
-    assert first == TASK_TIME_LIMITS["evaluate_answer"] * 1000
+    assert first == TASK_TIME_LIMITS[UNCAPPED] * 1000
     assert second == int(first - (10.0 + clock.sleeps[0]) * 1000)
 
 
 def test_no_retry_without_enough_time_left(provide, clock):
-    limit = TASK_TIME_LIMITS["evaluate_answer"]
+    limit = TASK_TIME_LIMITS[UNCAPPED]
     provider = provide((limit - 2, api_error(503)))
 
     with pytest.raises(APIError):
-        call()
+        call(UNCAPPED)
 
     assert len(provider.calls) == 1
     assert clock.sleeps == []
@@ -196,13 +198,29 @@ def test_no_retry_without_enough_time_left(provide, clock):
 @pytest.mark.parametrize("failure", [httpx.ReadTimeout("slow"), api_error(504)])
 def test_failure_that_uses_up_the_time_is_a_timeout(provide, lines, failure):
     # Just short of the limit, as a coarse timer can be.
-    provider = provide((TASK_TIME_LIMITS["evaluate_answer"] - 0.001, failure))
+    provider = provide((TASK_TIME_LIMITS[UNCAPPED] - 0.001, failure))
 
     with pytest.raises(AITimeoutError):
-        call()
+        call(UNCAPPED)
 
     assert len(provider.calls) == 1
     assert lines()[0]["result"] == "timeout"
+
+
+def test_a_stalled_attempt_is_given_up_in_time_for_another(provide, lines):
+    # The provider would answer, but only just inside the whole task's limit.
+    provider = provide((TASK_TIME_LIMITS["evaluate_answer"] - 1, GOOD), GOOD)
+
+    assert call() == {"text": MARKER}
+
+    assert provider.calls[0]["config"].http_options.timeout == ATTEMPT_TIME_LIMITS["evaluate_answer"] * 1000
+    assert [line["will_retry"] for line in lines()] == [True, False]
+
+
+@pytest.mark.parametrize("task", sorted(ATTEMPT_TIME_LIMITS))
+def test_every_capped_task_has_time_for_a_second_full_attempt(task):
+    longest_wait = 1.5 * gemini_client.FIRST_RETRY_DELAY
+    assert 2 * ATTEMPT_TIME_LIMITS[task] + longest_wait <= TASK_TIME_LIMITS[task]
 
 
 @pytest.mark.parametrize("task", sorted(TASK_TIME_LIMITS))
@@ -277,7 +295,7 @@ def test_sdk_does_not_retry_underneath_us(monkeypatch, clock, status):
         call()
 
     assert len(requests_seen) == gemini_client.MAX_ATTEMPTS
-    assert requests_seen[0].headers["x-server-timeout"] == "30"
+    assert requests_seen[0].headers["x-server-timeout"] == "12"
 
 
 def test_attempt_log_has_every_field(provide, lines):

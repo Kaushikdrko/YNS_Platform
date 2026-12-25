@@ -78,6 +78,9 @@ class InterviewTurn(Base):
     evaluation_status: Mapped[str] = mapped_column(
         Text, nullable=False, server_default=text("'pending'")
     )
+    # Which prompt version and model wrote ``evaluation``, and for which answer
+    # version. It describes the current evaluation only if the versions match.
+    evaluation_source: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class SessionReport(Base):

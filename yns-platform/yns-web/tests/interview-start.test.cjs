@@ -77,7 +77,9 @@ function renderHook(hook) {
 }
 
 // The real creation-key rules, with the server faked: one session per key, as item 3 built it.
-function startInterview(mode, failures) {
+class AssistantError extends Error {}
+
+function startInterview(mode, failures, refusal) {
   const items = new Map();
   let ids = 0;
   const creationKey = load('lib/creation-key.ts', {}, {
@@ -88,9 +90,11 @@ function startInterview(mode, failures) {
   const sessions = new Map();
   const plan = { questions: [{ id: 'q', text: 'What problem do you want to solve?' }] };
   const service = {
+    AssistantError,
     getAssistantSessionType: (value) => (value === 'general' ? 'mixed' : value),
     async createAssistantSession(_type, _options, key) {
       sent.push(key);
+      if (refusal) throw refusal;
       if (!sessions.has(key)) sessions.set(key, `session-${sessions.size + 1}`);
       // The server saved it, then the reply was lost.
       if (failures-- > 0) throw new Error('The AI service took too long to answer.');
@@ -153,6 +157,22 @@ for (const mode of ['behavioral', 'job_posting']) {
     assert.equal(page.current.interview.id, 'session-1');
     assert.deepEqual(sent, ['key-1', 'key-1']);
     assert.equal(sessions.size, 1);
+  });
+}
+
+for (const mode of ['technical', 'resume', 'general', 'behavioral', 'job_posting']) {
+  test(`the daily limit has its own screen in ${mode} mode, with no retry`, async () => {
+    const refusal = Object.assign(new AssistantError('Come back tomorrow.'), { code: 'daily_limit_reached' });
+    const { page } = startInterview(mode, 0, refusal);
+    if (!page.current.hasStarted) await page.current.start();
+    page.render();
+    await page.settle();
+    assert.equal(page.current.dailyLimitMessage, 'Come back tomorrow.');
+    assert.equal(page.current.error, '');
+
+    const { html, buttons } = screen(mode, { dailyLimitMessage: page.current.dailyLimitMessage });
+    assert.match(html, /That.*s all for today.*Come back tomorrow\..*href="\/history"/);
+    assert.equal(buttons['Try Again'], undefined);
   });
 }
 

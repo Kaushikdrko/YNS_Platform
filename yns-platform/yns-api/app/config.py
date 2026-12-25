@@ -24,6 +24,8 @@ class Settings:
     resend_api_key: str = os.getenv("RESEND_API_KEY", "")
     otp_from_email: str = os.getenv("OTP_FROM_EMAIL", "YNS <onboarding@resend.dev>")
     voice_bucket: str = os.getenv("VOICE_BUCKET", "")
+    # New interviews a student can start per day (US Central time).
+    daily_session_limit: int = int(os.getenv("DAILY_SESSION_LIMIT", "10"))
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
 
     def __post_init__(self) -> None:

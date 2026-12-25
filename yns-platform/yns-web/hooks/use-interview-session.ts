@@ -148,6 +148,7 @@ export function useInterviewSession(options: Options) {
     session: {
       id: sessionId,
       error: start.error,
+      dailyLimitMessage: start.dailyLimitMessage,
       ended: answers.ended,
       timeSeconds,
       hasStarted,

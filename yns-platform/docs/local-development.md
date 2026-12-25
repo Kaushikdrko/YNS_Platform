@@ -45,6 +45,13 @@ All paths below are relative to `yns-platform/`.
 Resume files are saved in `.local-resumes/` (ignored by git), not Supabase.
 Delete the folder when you delete the local database.
 
+Logs also go to `.local-logs/api.log` (ignored by git, no student text). For AI speed
+and cost per session, run this from `yns-api/`:
+`.venv/bin/python scripts/ai_baseline.py ../.local-logs/api.log`
+
+The script allows 100 interviews a day. To see the daily limit screen, start it with
+`DAILY_SESSION_LIMIT=1 ./scripts/dev-api.sh`.
+
 The database starts empty. Sign in with your usual account, and the app takes you
 through onboarding again, because profiles and sessions made on staging aren't
 copied.

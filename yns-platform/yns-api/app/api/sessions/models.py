@@ -1,8 +1,9 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from app.core.assistants.quotes import check_evaluation_quotes
 from app.core.schemas.evaluation import TurnEvaluation
 from app.core.schemas.session import PlannedQuestion, SessionPlan, SessionType
 
@@ -119,6 +120,13 @@ class SessionTurnDetail(BaseModel):
     answer_version: int
     evaluation_status: Literal["not_needed", "pending", "scored", "failed"]
     evaluation: TurnEvaluation | None
+
+    @model_validator(mode="after")
+    def drop_unmatched_quotes(self):
+        # Answers scored before quotes were checked still hold what the model wrote.
+        if self.evaluation is not None:
+            self.evaluation = check_evaluation_quotes(self.evaluation, self.answer_text)[0]
+        return self
 
 
 class SessionDetailResponse(BaseModel):
