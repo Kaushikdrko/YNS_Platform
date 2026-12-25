@@ -36,15 +36,13 @@ export function FeedbackSummaryCard({ feedback }: FeedbackSummaryCardProps) {
       value: feedback.strongestArea ?? 'Not enough data',
       icon: Trophy,
     },
-    {
-      label: 'Improve next',
-      value: feedback.mainImprovementArea ?? 'Submit more answers',
-      icon: Target,
-    },
+    ...(feedback.mainImprovementArea
+      ? [{ label: 'Improve next', value: feedback.mainImprovementArea, icon: Target }]
+      : []),
   ];
 
   return (
-    <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+    <section className={`grid gap-3 md:grid-cols-2 ${stats.length === 5 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'}`}>
       {stats.map((stat) => (
         <Card key={stat.label} className="rounded-xl border-[#e8ded4]">
           <CardContent className="flex h-full gap-3 p-4">

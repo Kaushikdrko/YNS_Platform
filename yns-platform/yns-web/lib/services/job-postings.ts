@@ -1,4 +1,5 @@
 import { waitForFirebaseUser } from '@/lib/firebase/client';
+import { AI_TIMEOUT_MS, assistantFetch } from '@/lib/services/interview-assistant';
 import { apiFetch } from '@/lib/utils/api-client';
 
 export type JobPostingDraft = {
@@ -67,8 +68,9 @@ export async function saveCurrentJobPosting(draft: JobPostingDraft): Promise<Job
 }
 
 export function importJobPosting(url: string) {
-  return apiFetch<JobPostingDraft>('/api/job-postings/import', {
+  // Reading the page waits on the AI, and its limit replies need their own messages.
+  return assistantFetch<JobPostingDraft>('/api/job-postings/import', {
     method: 'POST',
     body: JSON.stringify({ url: url.trim() }),
-  });
+  }, AI_TIMEOUT_MS);
 }

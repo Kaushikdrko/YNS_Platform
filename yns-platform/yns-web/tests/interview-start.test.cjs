@@ -246,6 +246,7 @@ test('the request deadline includes a stalled token lookup and ignores a late to
   const service = load('lib/services/interview-assistant.ts', {
     '@/lib/firebase/client': { getFirebaseIdToken: () => new Promise((resolve) => lateTokens.push(resolve)) },
     '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
+    '@/lib/services/limit-messages': load('lib/services/limit-messages.ts'),
   }, {
     process: { env: {} },
     AbortController,
@@ -274,6 +275,7 @@ test('the request still times out when a response body stalls after fetch', asyn
   const service = load('lib/services/interview-assistant.ts', {
     '@/lib/firebase/client': { getFirebaseIdToken: async () => 'token' },
     '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
+    '@/lib/services/limit-messages': load('lib/services/limit-messages.ts'),
   }, {
     AbortController,
     setTimeout: (run) => { expire = run; },

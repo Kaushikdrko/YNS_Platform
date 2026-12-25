@@ -1,4 +1,5 @@
 import { getFirebaseIdToken } from '@/lib/firebase/client';
+import { limitMessage, retryAfterSeconds } from '@/lib/services/limit-messages';
 import { API_BASE_URL } from '@/lib/utils/api-client';
 
 export type AssistantSessionType = 'behavioral' | 'technical' | 'mixed' | 'resume' | 'job_posting';
@@ -86,6 +87,12 @@ export type SessionReport = {
 export type GenerateReportResponse = {
   report: SessionReport;
   unscored_turns: number[];
+};
+
+/** Where the job that writes a report has got to. `error_code` is set only when it failed. */
+export type ReportJob = {
+  status: 'none' | 'pending' | 'ready' | 'failed';
+  error_code: string | null;
 };
 
 export type SessionSummary = {
@@ -210,6 +217,17 @@ export function strongestSkill(evaluations: (TurnEvaluation | null)[]) {
   return `${skillName(best.name)} (${Math.floor(best.average * 10) / 10}/5)`;
 }
 
+/**
+ * What to work on next: a gap from the lowest-scored answer. An answer with full
+ * marks is left out, because its notes read as praise.
+ */
+export function improvementTip(evaluations: (TurnEvaluation | null)[]) {
+  return evaluations
+    .filter((evaluation): evaluation is TurnEvaluation =>
+      evaluation !== null && evaluation.overall < 5 && evaluation.notable_gaps.length > 0)
+    .sort((a, b) => a.overall - b.overall)[0]?.notable_gaps[0];
+}
+
 /** Sent so that days and weeks on the dashboard are the student's own. */
 function timeZoneQuery() {
   return `?time_zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')}`;
@@ -221,26 +239,40 @@ const UNREACHABLE_MESSAGE = 'Could not reach the server. Check your connection a
 const TIMEOUT_MESSAGE = 'The server took too long to respond. Please try again.';
 const TIMEOUT_MS = 30_000;
 // Planning an interview and writing a report wait on the AI.
-const AI_TIMEOUT_MS = 180_000;
+export const AI_TIMEOUT_MS = 180_000;
 
 /** A failed API call. `details` holds any extra fields sent with the error code. */
 export class AssistantError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly details: Record<string, unknown>;
+  /** Seconds the server asked us to wait, from `Retry-After`. */
+  readonly retryAfter?: number;
 
-  constructor(status: number, message: string, code?: string, details: Record<string, unknown> = {}) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    details: Record<string, unknown> = {},
+    retryAfter?: number,
+  ) {
     super(message);
     this.name = 'AssistantError';
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfter = retryAfter;
   }
 }
 
 // `detail` is a string, or an object with a code for errors the page can act on.
-function toAssistantError(status: number, body: unknown) {
-  const { detail, error } = (body ?? {}) as { detail?: unknown; error?: unknown };
+function toAssistantError(status: number, body: unknown, retryAfter?: number) {
+  const { detail, error, code: bodyCode } = (body ?? {}) as { detail?: unknown; error?: unknown; code?: unknown };
+
+  const detailCode = detail && typeof detail === 'object' && 'code' in detail ? detail.code : bodyCode;
+  const limitCode = typeof detailCode === 'string' ? detailCode : undefined;
+  const limit = limitMessage(status, limitCode, retryAfter);
+  if (limit) return new AssistantError(status, limit, limitCode, {}, retryAfter);
 
   if (detail && typeof detail === 'object' && 'code' in detail) {
     const { code, message, ...details } = detail as { code: string; message?: string };
@@ -288,7 +320,8 @@ export async function assistantFetch<T>(path: string, init?: Omit<RequestInit, '
     }
     signal.throwIfAborted();
     if (!response.ok) {
-      throw toAssistantError(response.status, await response.json().catch(() => null));
+      const retryAfter = retryAfterSeconds(response.headers?.get('Retry-After'));
+      throw toAssistantError(response.status, await response.json().catch(() => null), retryAfter);
     }
     return (await response.json()) as T;
   };
@@ -382,13 +415,18 @@ export function abandonSession(sessionId: string) {
 }
 
 export function generateAssistantReport(sessionId: string) {
-  return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, {
+  // A 202 reply, with no report yet, means a background job is writing it.
+  return assistantFetch<GenerateReportResponse | ReportJob>(`/api/reports/${sessionId}`, {
     method: 'POST',
   }, AI_TIMEOUT_MS);
 }
 
 export function getAssistantReport(sessionId: string) {
   return assistantFetch<GenerateReportResponse>(`/api/reports/${sessionId}`, undefined, AI_TIMEOUT_MS);
+}
+
+export function getReportStatus(sessionId: string) {
+  return assistantFetch<ReportJob>(`/api/reports/${sessionId}/status`);
 }
 
 export function getSessionHistory(query?: string) {

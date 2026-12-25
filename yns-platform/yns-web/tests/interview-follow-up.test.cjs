@@ -146,6 +146,7 @@ function openPage(server, { localStorage = memoryStorage(), total = 6, auth = as
   const assistant = load('lib/services/interview-assistant.ts', {
     '@/lib/firebase/client': { getFirebaseIdToken: auth },
     '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
+    '@/lib/services/limit-messages': load('lib/services/limit-messages.ts'),
   }, { AbortController, AbortSignal, setTimeout, clearTimeout, fetch: server.fetch });
   const drafts = load('lib/answer-drafts.ts', {}, { window });
   const modules = {
