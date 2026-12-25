@@ -13,6 +13,9 @@ STAGES = {"high_school", "college", "recent_grad"}
 SKILLS = set(get_args(Skill))
 CATEGORIES = set(get_args(QuestionCategory))
 QUALITIES = {"weak", "average", "strong"}
+ORIGINAL_HOLDOUT = set(
+    "a04 a06 a09 a11 a15 a17 a18 a25 a26 a29 a31 a34 a36 a37 a38".split()
+)
 
 
 def load_data(name):
@@ -42,8 +45,8 @@ def assert_balanced(values, expected_groups):
 
 def test_answers_cover_all_stages_and_skills():
     answers = load_data("answers")
-    assert len(answers) == 40
-    assert {answer["id"] for answer in answers} == {f"a{i:02}" for i in range(1, 41)}
+    assert len(answers) >= 40
+    assert {answer["id"] for answer in answers} == {f"a{i:02}" for i in range(1, len(answers) + 1)}
     assert_balanced((answer["stage"] for answer in answers), STAGES)
     assert len({answer["answer"] for answer in answers}) == len(answers)
 
@@ -67,8 +70,10 @@ def test_design_matches_answers_and_split_partitions_them():
 
     assert set(split) == {"tuning", "holdout"}
     tuning, holdout = set(split["tuning"]), set(split["holdout"])
-    assert len(split["tuning"]) == len(tuning) == 25
-    assert len(split["holdout"]) == len(holdout) == 15
+    # The sizes are whatever split.json says. Answers never leave the holdout.
+    assert len(split["tuning"]) == len(tuning)
+    assert len(split["holdout"]) == len(holdout)
+    assert ORIGINAL_HOLDOUT <= holdout
     assert tuning.isdisjoint(holdout)
     assert tuning | holdout == set(stages)
 
