@@ -65,6 +65,9 @@ class StudentProfile(BaseModel):
     target_role: str | None = None
     target_level: TargetLevel | None = None
     major: str | None = None
+    # High school only.
+    interview_type: str | None = None
+    target_colleges: list[str] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list)
     goals: list[str] = Field(default_factory=list)
     resume_facts: ResumeFacts | None = None

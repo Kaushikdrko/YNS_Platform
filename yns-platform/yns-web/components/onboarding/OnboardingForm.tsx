@@ -29,7 +29,7 @@ import { SearchableSelectInput } from '@/components/onboarding/SearchableSelectI
 import { StepHeader } from '@/components/onboarding/StepHeader';
 import { FIELD_OPTIONS, MAJOR_OPTIONS, MAJOR_OR_FIELD_OPTIONS } from '@/lib/onboarding-options';
 import { submitOnboarding } from '@/app/actions/student';
-import { defaultValues, hasValidResumeFile, onboardingSchema, splitList } from '@/lib/validations/onboarding';
+import { defaultValues, hasValidResumeFile, onboardingSchema, purposeError, splitList } from '@/lib/validations/onboarding';
 import type { OnboardingFormValues, OnboardingSubmission, UserType } from '@/types/onboarding';
 
 type FieldName = keyof OnboardingFormValues;
@@ -281,6 +281,11 @@ export function OnboardingForm() {
       if (!values.user_type) {
         errors.push({ name: 'user_type', message: 'Please select who you are.' });
       }
+
+      const tooLong = purposeError(values.problem_to_solve);
+      if (tooLong) {
+        errors.push({ name: 'problem_to_solve', message: tooLong });
+      }
     }
 
     if (isCollegeFlow) {
@@ -392,6 +397,7 @@ export function OnboardingForm() {
     const base = {
       name: values.name.trim(),
       user_type: values.user_type as UserType,
+      problem_to_solve: values.problem_to_solve.trim(),
     };
 
     if (values.user_type === 'high_school') {
@@ -581,6 +587,19 @@ export function OnboardingForm() {
                                   <OptionCard id="recent_grad" title="Recent graduate" description="Job-ready and interview prepping" icon={BriefcaseBusiness} selected={field.value === 'recent_grad'} />
                                 </RadioGroup>
                               </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        </FormField>
+
+                        <FormField control={form.control} name="problem_to_solve">
+                          {({ field }) => (
+                            <FormItem>
+                              <FormLabel>What problem do you want to solve?</FormLabel>
+                              <FormControl>
+                                <Textarea {...field} />
+                              </FormControl>
+                              <FormDescription>Optional. A sentence or two is enough, and it&apos;s fine if you&apos;re still working it out.</FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}

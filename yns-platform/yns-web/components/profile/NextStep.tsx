@@ -60,8 +60,12 @@ export function NextStep() {
             accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             onChange={handleFileChange}
           />
+          <p id="profile-resume-limit" className="text-xs text-[#71645e]">
+            Maximum file size is 5 MB.
+          </p>
           <button
             type="button"
+            aria-describedby="profile-resume-limit"
             disabled={isUploading}
             onClick={() => inputRef.current?.click()}
             className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#e8ded4] bg-white px-4 text-sm font-bold text-[#71645e] shadow-sm transition hover:bg-[#faf7f2] disabled:cursor-not-allowed disabled:opacity-70"

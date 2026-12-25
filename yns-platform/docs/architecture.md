@@ -15,6 +15,7 @@ career_profiles      shared by BOTH career and high-school flows:
                       major/target_field/target_level/skills (career)
                       grade_level/intended_major/colleges_preparing_for/
                         interview_type (high school)
+                      problem_to_solve (optional, both flows)
                       target_level CHECK: internship|entry_level|junior|mid_level|senior
 job_postings         optional, one row per user, filled if prepping for a specific job
 resumes              file metadata + storage_path; extracted_text populated by
@@ -74,13 +75,19 @@ token and calls `POST /api/onboarding/submit`. That endpoint
 (`app/routers/onboarding.py`) upserts `app_users` → upserts
 `career_profiles` → optionally upserts `job_postings` → upserts
 `onboarding_status` → sets `app_users.onboarding_completed = true`, all in
-one transaction. The profile is committed before the resume: if a resume was
+one transaction. The API trims the optional `problem_to_solve` before checking
+its 500-character limit. A blank value keeps the earlier one.
+The profile is committed before the resume: if a resume was
 given, its file is then stored, a `resumes` row is saved, and a
 **best-effort** parse runs. A failed upload saves no row and returns success
 with a `warning`.
 
+Both upload routes refuse a resume over 5 MB, checked while the handler reads it
+(`read_upload` in `app/services/resume_upload.py`). In onboarding the profile is
+still saved and the warning says why.
+
 `lib/services/resumes.ts` (`uploadResume`) calls the equivalent
-`POST /api/resumes` for `components/dashboard/NextStep.tsx` (post-onboarding
+`POST /api/resumes` for `components/profile/NextStep.tsx` (post-onboarding
 resume re-upload widget) — same upload+insert+parse logic, shared
 server-side via `app/services/resume_upload.py`.
 
@@ -129,10 +136,15 @@ data through Cloud SQL (not direct calls between each other).
    rubric_focus). Rules: 1 warmup + 1 stretch + 2-3 YNS values questions
    ("What problem do you want to solve?"), never "tell me about yourself,"
    reference real resume items.
-   - `StudentProfile` assembly: `career_stage` ← `app_users.user_type`;
-     `target_role` ← `career_profiles.target_job_title`/`target_field`;
-     `interests`/`goals` ← `career_profiles.skills`/`major`/`target_level`
-     (or high-school equivalents); `resume_facts` ← `resumes.extracted_text`.
+   - `StudentProfile` assembly (`profile_store.build_student_profile`):
+     career flow: `target_role` ← `target_job_title`/`target_field`, `major`,
+     skills (held in `interests`), `target_level`. High school: `major` ←
+     `intended_major`, `target_colleges`, `interview_type`. Both:
+     `problem_to_solve`, and `resume_facts` ← `resumes.extracted_text`.
+   - The planner, evaluator and report writer describe the student with the
+     same block (`core/prompts/shared.py`), which says the purpose is unknown
+     when blank. Supplied text goes between `<data>` tags and is never treated
+     as instructions.
 
 2. **`interviewer.py` — conversational interviewer.** Not called at the moment:
    its reply was never shown. Item 8 of the plan brings it back. Input: current
@@ -146,13 +158,15 @@ data through Cloud SQL (not direct calls between each other).
 
 3. **`evaluator.py` — scores one answer,** after it is saved (see "Saving and
    scoring answers" below). Output: `TurnEvaluation` (scored
-   rubric dimensions 1-5 w/ rationale + quote, overall, 1-2 notable
-   strengths/gaps). **Never scores delivery/filler words/accent — substance
+   rubric dimensions 1-5 w/ rationale + quote, overall, 0-2 notable
+   strengths, 1-2 gaps). **Never scores delivery/filler words/accent — substance
    only.**
 
 4. **`reporter.py` — full session report,** once at completion. Output:
-   `SessionReport` (overall, category_breakdown, 2-3 strengths, 2-3 growth
-   areas w/ quotes, 3 concrete next steps). 2nd-person, warm-but-direct,
+   `SessionReport` (overall, category_breakdown, 0-3 strengths, 2-3 growth
+   areas w/ quotes, 3 concrete next steps). It is given each whole answer with the evaluator's
+   skill scores, rationales and quotes. Question labels use positions in the original interview.
+   Quotes are not yet checked by code. 2nd-person, warm-but-direct,
    never sycophantic, never vague ("good communication" fails the bar).
 
 **Not one of the four, but also lives here and also calls Gemini:**
@@ -160,8 +174,16 @@ data through Cloud SQL (not direct calls between each other).
 `JobPostingFacts` (required/preferred skills, responsibilities, seniority
 signals). Not called at session-plan build time directly; lazily invoked
 and cached from `sessions/service.py::load_profile` the first time a
-session is created for a profile that has an unparsed job posting, then the
-parsed facts are persisted so it never re-parses.
+session uses an unparsed job posting, then the parsed facts are persisted for
+reuse. A high school profile uses a saved posting only when the request selects
+it by ID. The resume parser treats the attached PDF as supplied data.
+
+**Skills:** seven, defined in `planner_prompt.py` and listed as `Skill` in
+`core/schemas/session.py`. New plans and evaluations use only these. The
+evaluation schema requires one score per attached skill, or one to three
+distinct scores when an older question has no recognized skills. A new plan
+requires at least one question. Stored empty plans and plans or evaluations
+with older skill names still load.
 
 **Shared plumbing:** all Gemini calls go through `call_gemini()` in
 `app/services/gemini_client.py` — never call
