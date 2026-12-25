@@ -471,3 +471,53 @@ def test_the_scenario_works_against_the_real_app(database, monkeypatch, caplog):
     history = get("/api/sessions/", students.browsers[0])
     assert len(history["sessions"]) == scenario.PAST_INTERVIEWS
     assert "quotes_removed" not in caplog.text
+
+
+def test_each_student_sends_through_their_own_client():
+    """One pool for everyone made the client late at 80 students."""
+    used = []
+
+    def client_named(name):
+        def reply(_request):
+            used.append(name)
+            return httpx.Response(200, json={})
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(reply), base_url="http://api")
+
+    async def run():
+        client = scenario.Client(
+            client_named("shared"), {"a": client_named("a"), "b": client_named("b")}
+        )
+        for user_id in ("a", "b", "someone else"):
+            await client.send("save", "/", user_id, 0.0, body={})
+
+    asyncio.run(run())
+
+    assert used == ["a", "b", "shared"]
+
+
+def test_every_student_gets_a_connected_client(monkeypatch):
+    connected = []
+
+    def http_client(_base_url):
+        def reply(request):
+            connected.append(request.url.path)
+            return httpx.Response(404)
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(reply), base_url="http://api")
+
+    monkeypatch.setattr(scenario, "http_client", http_client)
+    interview = scenario.Interview
+    students = scenario.Students([interview("a", "s1")], [interview("b", "s2")], ["c"])
+
+    async def run():
+        async with contextlib.AsyncExitStack() as cleanup:
+            browsers = await scenario.open_browsers("http://api", students, cleanup)
+            assert not any(browser.is_closed for browser in browsers.values())
+        return browsers
+
+    browsers = asyncio.run(run())
+
+    assert set(browsers) == {"a", "b", "c"}
+    assert len(connected) == 3
+    assert all(browser.is_closed for browser in browsers.values())

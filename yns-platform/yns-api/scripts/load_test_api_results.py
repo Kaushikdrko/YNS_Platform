@@ -8,6 +8,10 @@ from scripts.ai_baseline import percentile
 from scripts.load_test_api_scenario import LOCAL_FAILURE, Sample
 
 ENDPOINTS = ("save", "history", "finish", "report")
+# Only queue mode sends these, while it waits for a report.
+WAIT_ENDPOINTS = ("report check", "status", "session", "report read")
+# A reply that is not 200 and is still right: the report is not written yet.
+EXPECTED = {("report check", 404)}
 # Sent at a steady rate, so only those inside the measurement window are counted.
 BACKGROUND = ("save", "history")
 # Above this, the client itself fell behind and the run says nothing about the server.
@@ -23,6 +27,17 @@ NOT_MEASURED = (
     "network costs nothing.",
     "Gemini is simulated: its own limits and latency under load are not measured.",
     "One API process with one worker, direct scoring mode.",
+)
+
+
+QUEUE_NOT_MEASURED = (
+    NOT_MEASURED[0],
+    NOT_MEASURED[1],
+    NOT_MEASURED[2],
+    "Cloud Tasks is a local stand-in (scripts/load_test_api_tasks.py). Adding a task costs "
+    "nothing, so no request waits for Cloud Tasks, and its real delivery is not measured.",
+    "One API process and one worker process, each with one uvicorn worker. Cloud Run may run "
+    "more of each.",
 )
 
 
@@ -44,16 +59,21 @@ def summarize_run(
     *,
     warmup: float,
     window: float,
+    report_ends: list[float] | None = None,
 ) -> dict[str, Any]:
-    """One run. Latencies are kept in milliseconds so they can be pooled later."""
+    """One run. Latencies are kept in milliseconds so they can be pooled later.
+
+    ``report_ends`` is for queue mode, where no single request ends with the report.
+    """
     latencies: dict[str, list[int]] = {name: [] for name in ENDPOINTS}
     errors: dict[str, Counter] = {name: Counter() for name in ENDPOINTS}
     saved_ms: list[int] = []
     for sample in samples:
         if sample.endpoint in BACKGROUND and not warmup <= sample.scheduled < warmup + window:
             continue
-        latencies[sample.endpoint].append(_ms(sample.latency))
-        if sample.status != 200:
+        latencies.setdefault(sample.endpoint, []).append(_ms(sample.latency))
+        errors.setdefault(sample.endpoint, Counter())
+        if sample.status != 200 and (sample.endpoint, sample.status) not in EXPECTED:
             errors[sample.endpoint][str(sample.status or sample.failure or "no reply")] += 1
         elif sample.endpoint == "save":
             saved_ms.append(_ms(sample.latency))
@@ -66,8 +86,9 @@ def summarize_run(
     ended = [
         sample.scheduled + sample.latency
         for sample in samples
-        if sample.endpoint == "report" or (sample.endpoint == "finish" and sample.status != 200)
-    ]
+        if (sample.endpoint == "report" and report_ends is None)
+        or (sample.endpoint == "finish" and sample.status != 200)
+    ] + (report_ends or [])
     seconds = max(ended) - min(started) if started and ended else 0.0
     local = sum(sample.failure == LOCAL_FAILURE for sample in samples)
     reasons = []
@@ -87,6 +108,12 @@ def summarize_run(
         "peaks": peaks,
         "late_p99_ms": _ms(late_p99),
         "late_max_ms": _ms(max(lateness, default=0.0)),
+        # The longest of each part of being late, over all requests.
+        "late_parts_ms": {
+            "waking": _ms(max((s.woke for s in samples), default=0.0)),
+            "connecting": _ms(max((s.connected - s.woke for s in samples), default=0.0)),
+            "writing": _ms(max((s.late - s.connected for s in samples if s.connected), default=0.0)),
+        },
         "local_failures": local,
         "valid": not reasons,
         "invalid_reason": "; ".join(reasons),
@@ -97,13 +124,13 @@ def summarize_level(level: int, runs: list[dict[str, Any]]) -> dict[str, Any]:
     """Every valid run at one level, pooled, with how much the runs differ."""
     valid = [run for run in runs if run["valid"]]
     endpoints = {}
-    for name in ENDPOINTS:
-        pooled = [value for run in valid for value in run["latencies_ms"][name]]
+    for name in (*ENDPOINTS, *WAIT_ENDPOINTS):
+        pooled = [value for run in valid for value in run["latencies_ms"].get(name, [])]
         if not pooled:
             continue
         errors: Counter = Counter()
         for run in valid:
-            errors.update(run["errors"][name])
+            errors.update(run["errors"].get(name, {}))
         endpoints[name] = {
             "samples": len(pooled),
             "p50_ms": percentile(pooled, 50),
@@ -111,7 +138,7 @@ def summarize_level(level: int, runs: list[dict[str, Any]]) -> dict[str, Any]:
             "p99_ms": percentile(pooled, 99),
             "run_p95_ms": _spread([
                 percentile(run["latencies_ms"][name], 95)
-                for run in valid if run["latencies_ms"][name]
+                for run in valid if run["latencies_ms"].get(name)
             ]),
             "errors": dict(errors),
         }
@@ -233,6 +260,50 @@ def _table(header: list[str], rows: list[list[Any]]) -> list[str]:
     return ["| " + " | ".join(str(cell) for cell in line) + " |" for line in lines]
 
 
+def count_provider_calls(subjects: list[str]) -> dict[str, int]:
+    """Calls for answers and reports, and how many went beyond the first for each."""
+    counts = Counter(subjects)
+    found = {}
+    for kind, name in (("score", "answer"), ("report", "report")):
+        calls = [count for subject, count in counts.items() if subject.startswith(f"{kind}:")]
+        found[f"{name}_calls"] = sum(calls)
+        found[f"{name}s_called"] = len(calls)
+        found[f"{name}_repeats"] = sum(calls) - len(calls)
+    found["other_calls"] = len(subjects) - found["answer_calls"] - found["report_calls"]
+    return found
+
+
+def _queue_section(queue: dict[str, Any], runs: list[dict[str, Any]]) -> list[str]:
+    """Every run, the invalid ones too: these are counts, not timings."""
+    lines = [
+        "", "## Queue mode", "",
+        f"Cloud Tasks and Gemini were stand-ins. Queue settings from {queue['source']}. "
+        "A repeat is a provider call after the first for one answer or one report.",
+        "",
+    ]
+    rows = []
+    for run in runs:
+        calls, tasks = run["calls"], run["tasks"]
+        rows.append([
+            run["level"], run["run"],
+            f"{calls['answer_calls']} / {calls['answers_called']} / {calls['answer_repeats']}",
+            f"{calls['report_calls']} / {calls['reports_called']} / {calls['report_repeats']}",
+            f"{run['peaks']['provider_calls']} of {queue['api_cap']}",
+            f"{run['worker_peaks']['provider_calls']} of {queue['worker_cap']}",
+            f"{run['worker_peaks']['threads_in_use']} / {run['worker_peaks']['db_connections']}",
+            f"{tasks['sent']} / {tasks['retried']} / {tasks['dropped']} / "
+            f"{tasks['delivered_twice']} / {tasks['abandoned']}",
+            tasks["swept"],
+            "yes" if run["drained"] else "NO",
+        ])
+    return lines + _table(
+        ["level", "run", "answer calls / answers / repeats", "report calls / reports / repeats",
+         "API calls at once", "worker calls at once", "worker threads / DB connections",
+         "tasks sent / retried / dropped / twice / abandoned", "requeued by sweep", "queue emptied"],
+        rows,
+    )
+
+
 def to_markdown(report: dict[str, Any]) -> str:
     levels = report["levels"]
     lines = [f"# API load test: {report['label']}", ""]
@@ -281,6 +352,8 @@ def to_markdown(report: dict[str, Any]) -> str:
          "DB connections", "provider calls"],
         rows,
     )
+    if "queue" in report:
+        lines += _queue_section(report["queue"], report["runs"])
     invalid = [run for run in report["runs"] if not run["valid"]]
     if invalid:
         listed = ", ".join(f"level {run['level']} ({run['invalid_reason']})" for run in invalid)
@@ -288,5 +361,5 @@ def to_markdown(report: dict[str, Any]) -> str:
     latest = max((run["late_max_ms"] for run in report["runs"]), default=0)
     lines += ["", f"The latest any request had been sent: {latest} ms after its scheduled time.",
               "", "## Not measured", ""]
-    lines += [f"- {note}" for note in NOT_MEASURED]
+    lines += [f"- {note}" for note in (QUEUE_NOT_MEASURED if "queue" in report else NOT_MEASURED)]
     return "\n".join(lines) + "\n"

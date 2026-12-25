@@ -8,8 +8,9 @@ behind cannot hide it.
 import asyncio
 import random
 import uuid
+from contextlib import AsyncExitStack
 from datetime import datetime, timezone
-from typing import Any, NamedTuple
+from typing import Any, Awaitable, Callable, NamedTuple
 
 import httpx
 from sqlalchemy import Engine
@@ -26,6 +27,12 @@ BROWSERS = 10
 PAST_INTERVIEWS = 5
 # How long the browser waits for a report.
 CLIENT_TIMEOUT_SECONDS = 180.0
+# How the web waits for a report: yns-web/hooks/use-report-wait.ts.
+FIRST_CHECK_SECONDS = 1.5
+SLOWEST_CHECK_SECONDS = 10.0
+GIVE_UP_SECONDS = 5 * 60.0
+# Longer than the client's default of 5 s, so a connection opened before the run lasts.
+KEEPALIVE_SECONDS = 60.0
 
 QUESTION = {
     "id": "q1",
@@ -71,6 +78,9 @@ class Sample(NamedTuple):
     status: int  # 0 if there was no reply
     # Why there was none: "local send failure", "timeout" or "no reply".
     failure: str = ""
+    # The parts of ``late``: when this task woke, and when it had a connection.
+    woke: float = 0.0
+    connected: float = 0.0
 
 
 # The client's own side failing, so the server was never properly asked.
@@ -183,8 +193,12 @@ def seed_students(engine: Engine, *, finishers: int, savers: int) -> Students:
 class Client:
     """Sends requests at their scheduled times and records each one."""
 
-    def __init__(self, http: httpx.AsyncClient) -> None:
+    def __init__(
+        self, http: httpx.AsyncClient, browsers: dict[str, httpx.AsyncClient] | None = None
+    ) -> None:
+        """``browsers`` holds a client for each student. ``http`` serves anyone without one."""
         self.http = http
+        self.browsers = browsers or {}
         self.samples: list[Sample] = []
         self.start = asyncio.get_running_loop().time()
 
@@ -199,28 +213,42 @@ class Client:
         self, endpoint: str, path: str, user_id: str, at: float,
         *, method: str = "POST", body: dict[str, Any] | None = None,
     ) -> Sample:
+        sample, _response = await self.fetch(endpoint, path, user_id, at, method=method, body=body)
+        return sample
+
+    async def fetch(
+        self, endpoint: str, path: str, user_id: str, at: float,
+        *, method: str = "POST", body: dict[str, Any] | None = None,
+    ) -> tuple[Sample, httpx.Response | None]:
         await self.wait_until(at)
+        woke = self.now() - at
+        connected = 0.0
         # Replaced once the transport says the request has gone, which is after
         # any wait for a connection. A transport in memory says nothing.
         late = self.now() - at
 
         async def trace(event: str, _info: dict[str, Any]) -> None:
-            nonlocal late
+            nonlocal late, connected
+            if event.endswith(".send_request_headers.started"):
+                connected = self.now() - at
             if event.endswith(".send_request_body.complete"):
                 late = self.now() - at
 
         failure = ""
+        response = None
         try:
-            response = await self.http.request(
+            response = await self.browsers.get(user_id, self.http).request(
                 method, path, json=body, headers={"Authorization": f"Bearer {user_id}"},
                 extensions={"trace": trace},
             )
             status = response.status_code
         except httpx.HTTPError as error:
             status, failure = 0, _describe_failure(error)
-        sample = Sample(endpoint, at, self.now() - at, late, status, failure)
+        sample = Sample(
+            endpoint, at, self.now() - at, late, status, failure, woke, connected or woke
+        )
         self.samples.append(sample)
-        return sample
+        return sample, response
 
 
 async def request_report(client: Client, interview: Interview) -> Sample:
@@ -234,8 +262,94 @@ async def request_report(client: Client, interview: Interview) -> Sample:
     )
 
 
-async def run_schedule(client: Client, events: list[Event], students: Students) -> list[float]:
-    """Send everything. Returns each finish-to-report time."""
+async def report_in_reply(client: Client, interview: Interview) -> float | None:
+    """Direct mode: when the report arrived, or None."""
+    report = await request_report(client, interview)
+    return report.scheduled + report.latency if report.status == 200 else None
+
+
+async def poll_for_report(client: Client, interview: Interview) -> float | None:
+    """Queue mode: when the status first said ``ready``, or None.
+
+    The requests are the web's, in its order. The finish has already created the
+    job, so the report is only asked for if the status says there is none. Not
+    copied: the web also waits out a ``Retry-After``.
+    """
+    session_id, user_id = interview.session_id, interview.user_id
+    report_path = f"/api/reports/{session_id}"
+
+    async def get(endpoint: str, path: str) -> tuple[Sample, httpx.Response | None]:
+        return await client.fetch(endpoint, path, user_id, client.now(), method="GET")
+
+    def read_session() -> Any:
+        return get("session", f"/api/sessions/{session_id}")
+
+    saved, _ = await get("report check", report_path)
+    if saved.status == 200:
+        return saved.scheduled + saved.latency
+    asked = False
+    deadline = delay = None
+    refreshing: asyncio.Task | None = None
+    try:
+        while True:
+            checked, response = await get("status", f"{report_path}/status")
+            status = response.json().get("status") if checked.status == 200 else None
+            if status == "ready":
+                await get("report read", report_path)
+                await read_session()
+                return checked.scheduled + checked.latency
+            if status == "failed":
+                await read_session()
+                return None
+            if status == "none" and not asked:
+                asked = True
+                await client.send("report", report_path, user_id, client.now())
+            if deadline is None:
+                deadline = client.now() + GIVE_UP_SECONDS
+            elif client.now() >= deadline:
+                await read_session()
+                return None
+            delay = min(delay * 1.5, SLOWEST_CHECK_SECONDS) if delay else FIRST_CHECK_SECONDS
+            await asyncio.sleep(max(0.0, min(delay, deadline - client.now())))
+            if refreshing is None or refreshing.done():
+                refreshing = asyncio.create_task(read_session())
+    finally:
+        if refreshing is not None:
+            await refreshing
+
+
+async def open_browsers(
+    base_url: str, students: Students, cleanup: AsyncExitStack
+) -> dict[str, httpx.AsyncClient]:
+    """A client for each student, connected before the run. ``cleanup`` closes them.
+
+    One client for everyone looks through all of its connections on every request, which
+    made it send late once there were about 80 students. The path has no route, so the
+    server answers without taking a thread.
+    """
+    user_ids = {interview.user_id for interview in (*students.finishers, *students.savers)}
+    user_ids.update(students.browsers)
+    browsers = {
+        user_id: await cleanup.enter_async_context(http_client(base_url)) for user_id in user_ids
+    }
+    await asyncio.gather(
+        *(browser.get("/load-test-open-connection") for browser in browsers.values()),
+        return_exceptions=True,
+    )
+    return browsers
+
+
+async def run_schedule(
+    client: Client,
+    events: list[Event],
+    students: Students,
+    report_wait: Callable[[Client, Interview], Awaitable[float | None]] = report_in_reply,
+    ended: list[float] | None = None,
+) -> list[float]:
+    """Send everything. Returns each finish-to-report time.
+
+    ``ended`` receives the time each wait for a report ended, however it ended.
+    """
     finish_to_report: list[float] = []
 
     async def finish(event: Event) -> None:
@@ -245,9 +359,11 @@ async def run_schedule(client: Client, events: list[Event], students: Students) 
         )
         if finished.status != 200:
             return
-        report = await request_report(client, interview)
-        if report.status == 200:
-            finish_to_report.append(report.scheduled + report.latency - event.at)
+        ready = await report_wait(client, interview)
+        if ended is not None:
+            ended.append(client.now() if ready is None else ready)
+        if ready is not None:
+            finish_to_report.append(ready - event.at)
 
     async def one(event: Event) -> None:
         if event.kind == "finish":
@@ -274,7 +390,12 @@ def http_client(base_url: str) -> httpx.AsyncClient:
     return httpx.AsyncClient(
         base_url=base_url,
         timeout=CLIENT_TIMEOUT_SECONDS,
-        limits=httpx.Limits(max_connections=None, max_keepalive_connections=None),
+        limits=httpx.Limits(
+            max_connections=None, max_keepalive_connections=None,
+            keepalive_expiry=KEEPALIVE_SECONDS,
+        ),
         # A proxy from the environment has no business with a local server.
         trust_env=False,
+        # The server speaks plain HTTP. Loading certificates for every student is slow.
+        verify=False,
     )
