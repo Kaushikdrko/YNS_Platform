@@ -25,3 +25,10 @@ def create_tables(connection: Connection) -> None:
         "create table interview_follow_ups (id text primary key, turn_id text, sequence int,"
         " kind text, question text, reply_text text, created_at timestamp, replied_at timestamp)"
     ))
+    connection.execute(text(
+        "create table interview_attempts (id text primary key, turn_id text not null unique,"
+        " answer_text text not null, evaluation_status text not null default 'pending',"
+        " evaluation json, evaluation_source json, scoring_claimed_at timestamp,"
+        " created_at timestamp not null default current_timestamp,"
+        " foreign key (turn_id) references interview_turns (id) on delete cascade)"
+    ))

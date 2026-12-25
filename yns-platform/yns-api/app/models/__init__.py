@@ -1,3 +1,4 @@
+from app.models.attempt import InterviewAttempt
 from app.models.career_profile import CareerProfile
 from app.models.job_posting import JobPosting
 from app.models.onboarding_status import OnboardingStatus
@@ -16,6 +17,7 @@ from app.models.weekly_goal import WeeklyGoal
 __all__ = [
     "AppUser",
     "CareerProfile",
+    "InterviewAttempt",
     "InterviewFollowUp",
     "InterviewSession",
     "InterviewTurn",
