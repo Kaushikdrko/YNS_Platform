@@ -11,9 +11,18 @@ their own name and role in the header.
 ## Authorization
 
 Champion access is an **email allowlist**: `ADMIN_EMAILS` in
-`yns-api/app/admin_emails.py`. Nothing else grants it — not a database column,
-not a token claim — so no one can sign themselves up as a champion. Sign-up
-always creates a plain student account.
+`yns-api/app/admin_emails.py`. The signed-in account must also have that email
+**verified** (`email_verified` is true in the ID token). Nothing else grants
+access — not a database column, not a role claim. Sign-up always creates a plain
+student account.
+
+A listed person whose account is unverified can fix it themselves: sign in as a
+student, choose **Verify email** in Settings, click the emailed link, then sign
+out and back in so the new token carries the change.
+
+Sign-up with `OTP_BYPASS` on still sends and checks a real code for a listed
+email. Other bypass sign-ups are created unverified. The API also refuses to start with the bypass on outside the staging
+project (`app/config.py`).
 
 ```python
 # yns-api/app/admin_emails.py
@@ -39,11 +48,12 @@ the backend does not trust either frontend gate:
 |---|---|---|
 | Frontend hint | `yns-web/middleware.ts` | Redirects signed-out users to `/sign-in`, and to `/dashboard` when the `yns-role` cookie says `student`. The cookie only ever records the API's answer, so it can rule champion access out, never in |
 | Frontend guard | `yns-web/components/champion/ChampionAccessGuard.tsx` | Calls `GET /api/auth/champion-access` before the dashboard shell renders; sends non-champions to `/dashboard`, signed-out users to `/sign-in`, and offers a retry if the check itself fails |
-| Backend | `yns-api/app/dependencies.py` → `require_champion_user` | Rejects every `/api/champion/*` request whose token email is not allowlisted (401 / 403) |
+| Backend | `yns-api/app/dependencies.py` → `require_champion_user` | Rejects every `/api/champion/*` request whose token email is not allowlisted and verified (401 / 403) |
 
-The email always comes from the verified Firebase ID token (`claims_email()`),
-never from the request, so a caller cannot authorize themselves by sending
-somebody else's address. A token carrying no email is unauthorized.
+Both API checks use `is_champion()`. The email is the token's own `email` claim,
+never a value from the request or from `user_metadata`, so a caller cannot
+authorize themselves with somebody else's address. A token with no email, or an
+unverified one, is unauthorized.
 
 ### Choosing an experience
 
@@ -84,7 +94,7 @@ data beyond the API.
 
 ## API
 
-All routes are mounted under `/api/champion` and require an allowlisted email.
+All routes are mounted under `/api/champion` and require an allowlisted, verified email.
 
 ```
 GET /api/champion/me
@@ -191,10 +201,6 @@ The unit and API tests run with no database:
 cd yns-platform/yns-api && python -m pytest -m "not integration"
 ```
 
-The SQL itself is covered by an opt-in suite that needs a real PostgreSQL. It
-builds and drops its own `champion_test` schema and never touches `public`:
-
-```bash
-CHAMPION_TEST_DATABASE_URL=postgresql+psycopg2://... \
-  python -m pytest tests/integration/test_champion_queries.py
-```
+The SQL itself is covered by `tests/integration/test_champion_queries.py`, which
+runs when the local test database is up (see
+[local-development.md](local-development.md#checks)).

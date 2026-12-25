@@ -32,19 +32,19 @@ def _claims_subject(claims: dict[str, Any]) -> str:
     return user_id
 
 
-def claims_email(claims: dict[str, Any]) -> str | None:
-    """The signed-in user's email, taken from the verified token only."""
+def is_champion(claims: dict[str, Any]) -> bool:
+    """Whether a verified token belongs to a Champion.
+
+    The token's own ``email`` must be on the allowlist and marked verified,
+    because anyone can register an address they don't own. ``user_metadata`` is
+    ignored: ``email_verified`` says nothing about an address stored there.
+    """
     email = claims.get("email")
-    if isinstance(email, str):
-        return email
-
-    # Identity Platform users migrated from Supabase can still carry the email
-    # under the old nested shape — the same fallback the champion profile uses.
-    user_metadata = claims.get("user_metadata")
-    if isinstance(user_metadata, dict) and isinstance(user_metadata.get("email"), str):
-        return user_metadata["email"]
-
-    return None
+    return (
+        claims.get("email_verified") is True
+        and isinstance(email, str)
+        and is_admin_email(email)
+    )
 
 
 def get_current_claims(
@@ -72,10 +72,10 @@ def require_admin_user(claims: dict[str, Any] = Depends(get_current_claims)) -> 
 def require_champion_user(claims: dict[str, Any] = Depends(get_current_claims)) -> str:
     """Authorize the Champion Dashboard.
 
-    Access is granted by email address, from the allowlist in
-    ``app/admin_emails.py``. The address comes out of the verified ID token, so a
-    caller cannot authorize themselves by sending someone else's email, and a
-    token carrying no email is never authorized.
+    Access is granted by verified email address, from the allowlist in
+    ``app/admin_emails.py`` (see ``is_champion``). The address comes out of the
+    verified ID token, so a caller cannot authorize themselves by sending
+    someone else's email.
 
     Being on the allowlist does not take the student experience away: the same
     account can use either dashboard, and which one it lands on is the login mode
@@ -85,7 +85,7 @@ def require_champion_user(claims: dict[str, Any] = Depends(get_current_claims)) 
     sees the same organization-wide data, so this returns only the caller's id
     for logging/profile lookups and never filters query results by it.
     """
-    if not is_admin_email(claims_email(claims)):
+    if not is_champion(claims):
         raise HTTPException(status_code=403, detail="Champion access required")
 
     return _claims_subject(claims)

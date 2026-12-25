@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from firebase_admin import auth as firebase_auth
 from sqlalchemy.orm import Session
 
+from app.admin_emails import is_admin_email
 from app.database import get_db
 from app.middleware.auth import get_firebase_app
 from app.models import SignupOtpCode
@@ -28,6 +29,11 @@ _MAX_ATTEMPTS = 5
 
 def _hash_code(code: str) -> str:
     return hashlib.sha256(code.encode("utf-8")).hexdigest()
+
+
+def _bypass_applies(email: str) -> bool:
+    """The bypass never covers a listed email: verifying it grants Champion access."""
+    return settings.otp_bypass and not is_admin_email(email)
 
 
 @router.post("/start", response_model=OtpStartResponse)
@@ -64,7 +70,7 @@ def start_otp(body: OtpStartRequest, db: Session = Depends(get_db)) -> OtpStartR
     )
     db.commit()
 
-    if not settings.otp_bypass:
+    if not _bypass_applies(email):
         try:
             send_otp_email(email, code)
         except Exception as exc:
@@ -78,10 +84,13 @@ def verify_otp(body: OtpVerifyRequest, db: Session = Depends(get_db)) -> OtpVeri
     email = body.email.lower()
     now = datetime.now(timezone.utc)
 
+    # Locked until commit (or the session closes), so parallel guesses take turns
+    # and each one counts.
     record = (
         db.query(SignupOtpCode)
         .filter(SignupOtpCode.email == email)
         .order_by(SignupOtpCode.created_at.desc())
+        .with_for_update()
         .first()
     )
 
@@ -89,11 +98,11 @@ def verify_otp(body: OtpVerifyRequest, db: Session = Depends(get_db)) -> OtpVeri
         return OtpVerifyResponse(success=False, error="Code expired or not found. Request a new one.")
 
     if record.attempts >= _MAX_ATTEMPTS:
-        db.delete(record)
-        db.commit()
+        # The row is kept so /start's resend cooldown still applies.
         return OtpVerifyResponse(success=False, error="Too many incorrect attempts. Request a new code.")
 
-    if not settings.otp_bypass and record.code_hash != _hash_code(body.code):
+    bypassed = _bypass_applies(email)
+    if not bypassed and record.code_hash != _hash_code(body.code):
         record.attempts += 1
         db.commit()
         return OtpVerifyResponse(success=False, error="Incorrect code.")
@@ -106,7 +115,8 @@ def verify_otp(body: OtpVerifyRequest, db: Session = Depends(get_db)) -> OtpVeri
             uid=str(uuid.uuid4()),
             email=email,
             password=body.password,
-            email_verified=True,
+            # A bypass sign-up never proved that they own the address.
+            email_verified=not bypassed,
             app=get_firebase_app(),
         )
     except firebase_auth.EmailAlreadyExistsError:
