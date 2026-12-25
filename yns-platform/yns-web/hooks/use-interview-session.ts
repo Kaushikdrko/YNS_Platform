@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useInterviewAnswers } from '@/hooks/use-interview-answers';
 import { useInterviewFinish } from '@/hooks/use-interview-finish';
+import { useInterviewFollowUp } from '@/hooks/use-interview-follow-up';
 import { useInterviewStart } from '@/hooks/use-interview-start';
 import type { JobPosting } from '@/hooks/use-job-posting';
 import { usePushToTalkTranscription } from '@/hooks/use-push-to-talk-transcription';
@@ -13,6 +14,7 @@ import {
   emptyAnswer,
   firstOpenQuestion,
   getAnswerStatus,
+  lockedDraftText,
 } from '@/lib/interview-answers';
 import type { PracticeMode } from '@/lib/practice-session';
 
@@ -40,19 +42,34 @@ export function useInterviewSession(options: Options) {
     setChosenIndex(sessionId ? firstOpenQuestion(answers.all) : 0);
   }
   const index = Math.max(0, Math.min(chosenIndex ?? 0, questions.length - 1));
-  const indexRef = useRef(index);
-  indexRef.current = index;
-
-  const { appendText } = answers;
-  const appendTranscript = useCallback(
-    (transcript: string) => appendText(indexRef.current, transcript),
-    [appendText],
-  );
+  const [transition, setTransition] = useState<string | null>(null);
+  const [focusAnswerIndex, setFocusAnswerIndex] = useState<number | null>(null);
+  const isLast = index === questions.length - 1;
+  const transcriptTarget = useRef<(transcript: string) => void>(() => {});
+  const appendTranscript = useCallback((transcript: string) => transcriptTarget.current(transcript), []);
   const voice = usePushToTalkTranscription({ sessionId, onTranscript: appendTranscript });
   const isVoiceActive = voice.isRecording || voice.isBusy;
 
+  function advance(link: string | null): void {
+    setTransition(isLast ? null : link);
+    setFocusAnswerIndex(isLast ? null : index + 1);
+    if (isLast) finish.open('finish');
+    else setChosenIndex(index + 1);
+    void voice.cancel();
+  }
+
+  const followUp = useInterviewFollowUp({ sessionId, index, answers, advance });
+  transcriptTarget.current = (transcript) => {
+    if (followUp.open) {
+      followUp.change(`${followUp.value.trimEnd()}${followUp.value.trim() ? ' ' : ''}${transcript}`);
+    } else {
+      answers.appendText(index, transcript);
+    }
+  };
+
   useSignOutDrafts(() => {
     answers.stopDrafts();
+    followUp.stop();
     void voice.cancel();
   });
 
@@ -62,6 +79,7 @@ export function useInterviewSession(options: Options) {
     currentIndex: index,
     cancelTranscription: voice.cancel,
     isVoiceActive,
+    isExchangeBusy: followUp.isBusy,
   });
 
   const isPreparing = !interview && (isResuming || !start.error);
@@ -78,21 +96,22 @@ export function useInterviewSession(options: Options) {
   const answer = answers.all[index] ?? emptyAnswer;
   const status = getAnswerStatus(answer);
   const length = answerLength(answer.text);
-  const isLast = index === questions.length - 1;
-  const isBusy = finish.isCompleting || isPreparing || isVoiceActive || answers.ended !== null;
+  const isBusy = finish.isCompleting || isPreparing || isVoiceActive || answers.ended !== null || followUp.isBusy;
   // Nothing left to send, so the main button moves on.
-  const canMoveOn = status === 'saved' || status === 'skipped';
+  const canMoveOn = !followUp.open && (status === 'saved' || status === 'skipped');
   const canSubmit =
-    !isBusy &&
+    !isBusy && !followUp.open &&
     !answer.isSaving &&
     !answer.conflict &&
     (canMoveOn || (answer.text.trim() !== '' && length <= ANSWER_LIMIT));
 
   const goTo = (target: number) => {
-    if (finish.isCompleting || isVoiceActive) return;
+    if (finish.isCompleting || isVoiceActive || followUp.isBusy) return;
     if (!canOpenQuestion(answers.latest(), target)) return;
 
     setChosenIndex(Math.max(0, Math.min(target, questions.length - 1)));
+    setTransition(null);
+    setFocusAnswerIndex(null);
     void voice.cancel();
   };
 
@@ -101,20 +120,22 @@ export function useInterviewSession(options: Options) {
     finish.close();
     answers.restoreDraft(target);
     setChosenIndex(target);
+    setTransition(null);
+    setFocusAnswerIndex(null);
     void voice.cancel();
   };
 
   // Stops a double click on Submit from also pressing the button that replaces it.
-  const justActedRef = useRef(false);
+  const clickTimer = useRef<number | null>(null);
   const holdClicks = () => {
-    justActedRef.current = true;
-    window.setTimeout(() => {
-      justActedRef.current = false;
+    if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
+    clickTimer.current = window.setTimeout(() => {
+      clickTimer.current = null;
     }, 250);
   };
 
   const submit = async () => {
-    if (justActedRef.current || !canSubmit) return;
+    if (clickTimer.current !== null || !canSubmit) return;
 
     holdClicks();
     if (canMoveOn) {
@@ -123,19 +144,17 @@ export function useInterviewSession(options: Options) {
       return;
     }
 
-    if (await answers.save(index, answer.text)) holdClicks();
+    void voice.cancel();
+    await followUp.submitMain(() => answers.save(index, answer.text));
+    holdClicks();
   };
 
   const skip = async () => {
-    if (justActedRef.current || isBusy || answer.isSaving || answer.saved) return;
+    if (clickTimer.current !== null || isBusy || answer.isSaving || answer.saved) return;
 
     holdClicks();
-    if (!(await answers.save(index, ''))) return;
-    // The student may have gone elsewhere while the skip was saving.
-    if (indexRef.current === index && !isLast) {
-      setChosenIndex(index + 1);
-      void voice.cancel();
-    }
+    await followUp.submitMain(() => answers.save(index, ''));
+    holdClicks();
   };
 
   const toggleRecording = () => {
@@ -160,15 +179,18 @@ export function useInterviewSession(options: Options) {
     },
     question: {
       text: questions[index]?.question ?? '',
+      transition,
+      focusAnswer: focusAnswerIndex === index,
       number: index + 1,
       total: questions.length,
       isLast,
-      canOpen: (target: number) => canOpenQuestion(answers.all, target),
+      canOpen: (target: number) => !followUp.isBusy && canOpenQuestion(answers.all, target),
       statusOf: (target: number) => getAnswerStatus(answers.all[target] ?? emptyAnswer),
       goTo,
     },
     answer: {
-      value: answer.text,
+      value: answer.saved?.follow_up ? answer.saved.answer_text : answer.text,
+      lockedDraft: lockedDraftText(answer),
       length,
       status,
       error: answer.error,
@@ -177,8 +199,29 @@ export function useInterviewSession(options: Options) {
       canMoveOn,
       canSkip: !answer.saved,
       change: (value: string) => answers.changeText(index, value),
-      keepMine: () => answers.keepMine(index),
+      keepMine: () => {
+        if (isBusy) return;
+        void voice.cancel();
+        void followUp.submitMain(() => answers.keepMine(index));
+      },
       takeSaved: () => answers.takeSaved(index),
+    },
+    exchange: {
+      followUp: followUp.followUp,
+      open: followUp.open,
+      activity: followUp.activity,
+      isBusy: followUp.isBusy,
+      value: followUp.value,
+      notice: followUp.notice,
+      change: followUp.change,
+      canReply: !isBusy && Boolean(followUp.value.trim()) && answerLength(followUp.value) <= ANSWER_LIMIT,
+      canSkipReply: !isBusy,
+      sendReply: async (skipReply: boolean) => {
+        if (clickTimer.current !== null || isBusy) return;
+        holdClicks();
+        await followUp.reply(skipReply);
+        holdClicks();
+      },
     },
     voice: {
       phase: voice.phase,

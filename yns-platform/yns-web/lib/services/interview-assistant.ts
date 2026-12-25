@@ -39,6 +39,13 @@ export type CreateAssistantSessionResponse = {
 
 export type EvaluationStatus = 'not_needed' | 'pending' | 'scored' | 'failed';
 
+export type FollowUp = {
+  kind: 'probe' | 'redirect';
+  question: string;
+  /** Null while open, empty when skipped. */
+  reply_text: string | null;
+};
+
 export type Turn = {
   turn_index: number;
   question: PlannedQuestion;
@@ -46,6 +53,7 @@ export type Turn = {
   answer_version: number;
   evaluation_status: EvaluationStatus;
   evaluation: TurnEvaluation | null;
+  follow_up?: FollowUp | null;
 };
 
 export type AnswerSubmission = {
@@ -144,6 +152,7 @@ export type InterviewFeedbackItem = {
   questionNumber: number;
   questionText: string;
   userAnswer: string;
+  followUp?: FollowUp | null;
   dimensions: EvaluationDimension[];
   score?: number;
   strengths: string[];
@@ -257,35 +266,46 @@ async function getAccessToken() {
   return token;
 }
 
-async function assistantFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
-  const token = await getAccessToken();
-  const signal = AbortSignal.timeout(timeoutMs);
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new AssistantError(0, signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE);
-  }
-
-  if (!response.ok) {
-    throw toAssistantError(response.status, await response.json().catch(() => null));
-  }
-
-  try {
+async function assistantFetch<T>(path: string, init?: Omit<RequestInit, 'signal'>, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const request = async () => {
+    const token = await getAccessToken();
+    signal.throwIfAborted();
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...init?.headers,
+        },
+      });
+    } catch {
+      throw new AssistantError(0, UNREACHABLE_MESSAGE);
+    }
+    signal.throwIfAborted();
+    if (!response.ok) {
+      throw toAssistantError(response.status, await response.json().catch(() => null));
+    }
     return (await response.json()) as T;
-  } catch (error) {
-    // The limit also covers reading the body.
-    if (signal.aborted) throw new AssistantError(0, TIMEOUT_MESSAGE);
-    throw error;
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Race authentication, fetch and body reading against the same deadline.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new AssistantError(0, TIMEOUT_MESSAGE));
+      controller.abort();
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([deadline, request()]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -321,6 +341,23 @@ export function saveAnswer(sessionId: string, answer: AnswerSubmission) {
   return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns`, {
     method: 'POST',
     body: JSON.stringify(answer),
+  });
+}
+
+type FollowUpDecision = { turn: Turn; transition: string | null };
+
+/** A missing decision means move on. */
+export function decideFollowUp(sessionId: string, turnIndex: number, answerVersion: number) {
+  return assistantFetch<FollowUpDecision>(`/api/sessions/${sessionId}/turns/${turnIndex}/follow-up`, {
+    method: 'POST',
+    body: JSON.stringify({ answer_version: answerVersion }),
+  }, 10_000).catch(() => null);
+}
+
+export function saveFollowUpReply(sessionId: string, turnIndex: number, text: string, baseVersion: number) {
+  return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns/${turnIndex}/follow-up/reply`, {
+    method: 'POST',
+    body: JSON.stringify({ reply_text: text, base_version: baseVersion }),
   });
 }
 

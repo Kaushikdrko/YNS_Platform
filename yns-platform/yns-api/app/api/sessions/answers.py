@@ -21,11 +21,11 @@ MAX_ANSWER_LENGTH = 10_000
 
 
 def submit_answer(session_id: str, answer: AnswerSubmission) -> dict[str, Any]:
-    text = _clean_text(answer)
+    text = clean_text(answer.answer_text)
     with SessionLocal() as db:
-        session = _lock_session(db, session_id)
+        session = lock_session(db, session_id)
         if session.status != "in_progress":
-            raise _not_in_progress(session)
+            raise not_in_progress(session)
 
         turn = _save_answer(db, session, answer, text)
         saved = turn_to_dict(turn)
@@ -35,9 +35,9 @@ def submit_answer(session_id: str, answer: AnswerSubmission) -> dict[str, Any]:
 
 def finish_session(session_id: str, last_answer: AnswerSubmission | None) -> dict[str, Any]:
     """Finish the interview, saving a last unsaved answer in the same transaction."""
-    text = _clean_text(last_answer) if last_answer else ""
+    text = clean_text(last_answer.answer_text) if last_answer else ""
     with SessionLocal() as db:
-        session = _lock_session(db, session_id)
+        session = lock_session(db, session_id)
         if session.status == "in_progress":
             if last_answer:
                 _save_answer(db, session, last_answer, text)
@@ -47,7 +47,7 @@ def finish_session(session_id: str, last_answer: AnswerSubmission | None) -> dic
             # Refuse a new answer rather than drop it silently.
             last_answer and not _is_saved(db, session_id, last_answer.turn_index, text)
         ):
-            raise _not_in_progress(session)
+            raise not_in_progress(session)
 
         finished = {
             "session_id": session.id,
@@ -60,9 +60,9 @@ def finish_session(session_id: str, last_answer: AnswerSubmission | None) -> dic
 
 def abandon_session(session_id: str) -> None:
     with SessionLocal() as db:
-        session = _lock_session(db, session_id)
+        session = lock_session(db, session_id)
         if session.status == "completed":
-            raise _not_in_progress(session)
+            raise not_in_progress(session)
         session.status = "abandoned"
         db.commit()
 
@@ -91,12 +91,14 @@ def apply_answer(
     if turn is not None and (turn.answer_text or "") == text:
         return turn
 
+    if turn is not None and turn.follow_ups:
+        raise api_error(
+            409, "answer_locked", "This answer can't be changed after a follow-up question."
+        )
+
     current_version = turn.answer_version if turn is not None else 0
     if answer.base_version != current_version:
-        current = SessionTurnDetail(**turn_to_dict(turn)).model_dump(mode="json") if turn else None
-        raise api_error(
-            409, "answer_conflict", "This answer was changed somewhere else.", current=current
-        )
+        raise answer_conflict(turn)
 
     if turn is None:
         turn = InterviewTurn(session_id=session.id, turn_index=index)
@@ -115,21 +117,15 @@ def apply_answer(
 def _save_answer(
     db: Session, session: InterviewSession, answer: AnswerSubmission, text: str
 ) -> InterviewTurn:
-    # The turns are locked too, because saving a score locks only the turn. A
-    # score saved between this read and the write would otherwise survive onto
-    # the new version.
-    turns = db.scalars(
-        select(InterviewTurn).where(InterviewTurn.session_id == session.id).with_for_update()
-    ).all()
-    turn = apply_answer(session, list(turns), answer, text)
+    turn = apply_answer(session, lock_turns(db, session.id), answer, text)
     db.add(turn)
     db.flush()
     return turn
 
 
-def _clean_text(answer: AnswerSubmission) -> str:
+def clean_text(submitted: str) -> str:
     # Postgres text can't hold a NUL character.
-    text = answer.answer_text.replace("\x00", "").strip()
+    text = submitted.replace("\x00", "").strip()
     if len(text) > MAX_ANSWER_LENGTH:
         raise api_error(
             422,
@@ -140,13 +136,23 @@ def _clean_text(answer: AnswerSubmission) -> str:
     return text
 
 
-def _lock_session(db: Session, session_id: str) -> InterviewSession:
+def lock_session(db: Session, session_id: str) -> InterviewSession:
     session = db.scalar(
         select(InterviewSession).where(InterviewSession.id == session_id).with_for_update()
     )
     if session is None:
         raise api_error(404, "session_not_found", "Session not found")
     return session
+
+
+def lock_turns(db: Session, session_id: str) -> list[InterviewTurn]:
+    """Every saved turn, locked. Lock the session first.
+
+    Saving a score locks only the turn. A score saved between this read and a
+    write would otherwise survive onto the new version.
+    """
+    turns = select(InterviewTurn).where(InterviewTurn.session_id == session_id)
+    return list(db.scalars(turns.with_for_update()))
 
 
 def _is_saved(db: Session, session_id: str, turn_index: int, text: str) -> bool:
@@ -158,10 +164,17 @@ def _is_saved(db: Session, session_id: str, turn_index: int, text: str) -> bool:
     return saved is not None and (saved.answer_text or "") == text
 
 
-def _not_in_progress(session: InterviewSession) -> Exception:
+def not_in_progress(session: InterviewSession) -> Exception:
     return api_error(
         409,
         "session_not_in_progress",
         "This interview has ended, so nothing was changed.",
         status=session.status,
+    )
+
+
+def answer_conflict(turn: InterviewTurn | None) -> Exception:
+    current = SessionTurnDetail(**turn_to_dict(turn)).model_dump(mode="json") if turn else None
+    return api_error(
+        409, "answer_conflict", "This answer was changed somewhere else.", current=current
     )

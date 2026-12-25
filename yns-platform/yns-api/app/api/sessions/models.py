@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.core.assistants.quotes import check_evaluation_quotes
 from app.core.schemas.evaluation import TurnEvaluation
-from app.core.schemas.session import PlannedQuestion, SessionPlan, SessionType
+from app.core.schemas.session import FollowUp, PlannedQuestion, SessionPlan, SessionType
 
 
 class CreateSessionRequest(BaseModel):
@@ -27,6 +27,22 @@ class AnswerSubmission(BaseModel):
     answer_text: str
     # The last version the browser saw, or 0 if nothing was saved yet.
     base_version: int = Field(ge=0)
+
+
+class NextStepRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    # The version of the answer the browser saved.
+    answer_version: int = Field(ge=1)
+
+
+class FollowUpReply(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    # Blank means the follow-up was skipped.
+    reply_text: str
+    # The version of the turn the browser last saw.
+    base_version: int = Field(ge=1)
 
 
 class FinishSessionRequest(BaseModel):
@@ -120,13 +136,22 @@ class SessionTurnDetail(BaseModel):
     answer_version: int
     evaluation_status: Literal["not_needed", "pending", "scored", "failed"]
     evaluation: TurnEvaluation | None
+    # None when no follow-up was asked.
+    follow_up: FollowUp | None = None
 
     @model_validator(mode="after")
     def drop_unmatched_quotes(self):
         # Answers scored before quotes were checked still hold what the model wrote.
         if self.evaluation is not None:
-            self.evaluation = check_evaluation_quotes(self.evaluation, self.answer_text)[0]
+            reply = (self.follow_up.reply_text or "") if self.follow_up else ""
+            self.evaluation = check_evaluation_quotes(self.evaluation, self.answer_text, reply)[0]
         return self
+
+
+class NextStepResponse(BaseModel):
+    turn: SessionTurnDetail
+    # A short line leading to the next question. It is not saved.
+    transition: str | None
 
 
 class SessionDetailResponse(BaseModel):

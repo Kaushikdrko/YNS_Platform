@@ -4,9 +4,10 @@ import type { Interview } from '@/hooks/use-interview-session';
 import { formatTime } from '@/lib/practice-session';
 import { cn } from '@/lib/utils';
 
-export function VoicePanel({ interview }: { interview: Interview }) {
+export function VoicePanel({ interview, disabled, isReply }: { interview: Interview; disabled?: boolean; isReply?: boolean }) {
   const { id: assistantSessionId, isPreparingInterview, isCompleting: isCompletingSession, ended } = interview.session;
-  const { value: answer, status } = interview.answer;
+  const { status } = interview.answer;
+  const text = isReply ? interview.exchange.value : interview.answer.value;
   const {
     phase: transcriptionPhase,
     elapsedSeconds: recordingElapsedSeconds,
@@ -35,9 +36,9 @@ export function VoicePanel({ interview }: { interview: Interview }) {
     ? 'Stop and Transcribe'
     : isTranscriptionBusy
       ? 'Cancel Voice Input'
-      : answer.trim()
+      : text.trim()
         ? 'Record More'
-        : 'Record Answer';
+        : isReply ? 'Record Reply' : 'Record Answer';
 
   return (
     <div className={cn(
@@ -71,7 +72,7 @@ export function VoicePanel({ interview }: { interview: Interview }) {
         </p>
         {transcriptionPhase === 'completed' ? (
           <p className="max-w-md text-sm font-semibold text-[#8a7c75]">
-            Review and edit the transcript before submitting your answer.
+            Review and edit the transcript before sending your {isReply ? 'reply' : 'answer'}.
           </p>
         ) : null}
         {!assistantSessionId && !isPreparingInterview ? (
@@ -88,6 +89,7 @@ export function VoicePanel({ interview }: { interview: Interview }) {
         type="button"
         onClick={toggle}
         disabled={
+          disabled ||
           ended !== null ||
           isCompletingSession ||
           status === 'saving' ||

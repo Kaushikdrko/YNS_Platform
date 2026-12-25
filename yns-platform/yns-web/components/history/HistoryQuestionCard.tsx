@@ -1,6 +1,7 @@
 import { Lightbulb, MessageSquareText, Sparkles } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { FollowUpExchange } from '@/components/practice/FollowUpExchange';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -42,6 +43,7 @@ export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
           <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[#71645e]">
             {answerText.trim() || 'Skipped — no answer submitted.'}
           </p>
+          {turn.follow_up ? <FollowUpExchange followUp={turn.follow_up} /> : null}
         </div>
 
         {evaluation ? (

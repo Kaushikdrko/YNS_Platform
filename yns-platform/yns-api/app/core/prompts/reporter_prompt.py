@@ -6,7 +6,7 @@ from app.core.schemas.session import QuestionCategory, QuestionDifficulty, Sessi
 from app.core.schemas.student import StudentProfile
 
 # Change when the prompt text or how it is built changes.
-REPORTER_PROMPT_VERSION = "5"
+REPORTER_PROMPT_VERSION = "6"
 
 REPORTER_SYSTEM = """You are the report writer for Your Next Steps (YNS), a \
 nonprofit career mentorship platform. You synthesize a full mock interview \
@@ -92,13 +92,23 @@ def _format_turn(turn: dict, position: int) -> str:
     notes.append(f"Strengths: {'; '.join(turn.get('notable_strengths', [])) or 'none'}")
     notes.append(f"Gaps: {'; '.join(turn.get('notable_gaps', [])) or 'none'}")
 
+    follow_up = turn.get("follow_up")
+    follow_up_text = (
+        "\nFollow-up question:\n"
+        + data_block("follow_up_question", follow_up.question)
+        + "\nSubmitted reply, which is part of the answer and can be quoted:\n"
+        + data_block("reply", follow_up.reply_text)
+        if follow_up
+        else ""
+    )
+
     return f"""{heading}
 Question:
 {data_block("question", turn.get("question_text") or "")}
 Evaluator's notes:
 {data_block("evaluation", chr(10).join(notes))}
 Submitted answer:
-{data_block("answer", turn.get("answer_text") or "")}"""
+{data_block("answer", turn.get("answer_text") or "")}{follow_up_text}"""
 
 
 def build_reporter_prompt(

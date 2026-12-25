@@ -40,7 +40,7 @@ Where they disagree with this plan, follow this plan.
 | 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Done, except the budget alert, which is on hold |
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Local part done. Creating the resources waits for staging |
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
-| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
+| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Built and tried. Simulated students (step 9) next |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
 | 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
 
@@ -515,10 +515,10 @@ flowchart TD
 
 **Done when**
 
-- [ ] Vague answers usually get a relevant follow-up, and complete answers usually don't. Agree on a target before testing.
-- [ ] No session exceeds its limits, even with failures and repeated requests.
-- [ ] Refreshing during a follow-up restores it.
-- [ ] An interviewer failure moves to the next question.
+- [x] Vague answers usually get a relevant follow-up, and complete answers usually don't. Agree on a target before testing.
+- [x] No session exceeds its limits, even with failures and repeated requests.
+- [x] Refreshing during a follow-up restores it.
+- [x] An interviewer failure moves to the next question.
 - [ ] Simulated interviews finish without loops.
 
 **Source:** R-F1. The separate evidence table and AI revision loop were removed.

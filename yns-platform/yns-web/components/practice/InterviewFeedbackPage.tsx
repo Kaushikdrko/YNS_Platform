@@ -56,6 +56,7 @@ function mapSessionDetailToFeedback(session: SessionDetailResponse): InterviewFe
       questionNumber: turn.turn_index + 1,
       questionText: turn.question.text,
       userAnswer: turn.answer_text,
+      followUp: turn.follow_up,
       dimensions: evaluation?.dimensions ?? [],
       score,
       strengths: evaluation?.notable_strengths ?? [],

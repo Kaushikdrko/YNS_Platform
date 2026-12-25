@@ -20,6 +20,8 @@ OWNED_ROUTES = [
     ("PATCH", "/api/sessions/s1", {"status": "abandoned"}),
     ("POST", "/api/sessions/s1/turns", ANSWER),
     ("POST", "/api/sessions/s1/turns/0/evaluate", None),
+    ("POST", "/api/sessions/s1/turns/0/follow-up", {"answer_version": 1}),
+    ("POST", "/api/sessions/s1/turns/0/follow-up/reply", {"reply_text": "A", "base_version": 1}),
     ("POST", "/api/sessions/s1/finish", None),
     ("GET", "/api/reports/s1", None),
     ("POST", "/api/reports/s1", None),

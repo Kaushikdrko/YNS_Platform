@@ -12,7 +12,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
 
@@ -81,6 +81,40 @@ class InterviewTurn(Base):
     # Which prompt version and model wrote ``evaluation``, and for which answer
     # version. It describes the current evaluation only if the versions match.
     evaluation_source: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # Loaded by a second query, so locking turns doesn't also lock these.
+    follow_ups: Mapped[list["InterviewFollowUp"]] = relationship(
+        lazy="selectin",
+        order_by="InterviewFollowUp.sequence",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
+
+
+class InterviewFollowUp(Base):
+    """A question the interviewer asked about an answer, before moving on."""
+
+    __tablename__ = "interview_follow_ups"
+    __table_args__ = (
+        UniqueConstraint("turn_id", "sequence", name="interview_follow_ups_turn_id_sequence_key"),
+        CheckConstraint("sequence >= 1", name="interview_follow_ups_sequence_check"),
+        CheckConstraint(
+            "kind IN ('probe', 'redirect')", name="interview_follow_ups_kind_check"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    turn_id: Mapped[str] = mapped_column(
+        UUID(as_uuid=False), ForeignKey("interview_turns.id", ondelete="CASCADE"), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    # NULL while it is open, and blank when it was skipped.
+    reply_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class SessionReport(Base):

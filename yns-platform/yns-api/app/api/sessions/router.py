@@ -3,7 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.api.champion.domain import MAX_SESSION_SECONDS
-from app.api.sessions import answers, scoring, service
+from app.api.sessions import answers, follow_ups, scoring, service
 from app.api.sessions.models import (
     AbandonSessionRequest,
     AbandonSessionResponse,
@@ -14,6 +14,9 @@ from app.api.sessions.models import (
     FinishSessionRequest,
     FinishSessionResponse,
     FocusAreaResponse,
+    FollowUpReply,
+    NextStepRequest,
+    NextStepResponse,
     SessionDetailResponse,
     SessionListResponse,
     SessionSummary,
@@ -72,6 +75,9 @@ def _session_matches_query(session: dict, turns: list[dict], query: str) -> bool
             ]
         )
         if answer_text.strip():
+            follow_up = turn.get("follow_up") or {}
+            searchable_values.append(follow_up.get("question") or "")
+            searchable_values.append(follow_up.get("reply_text") or "")
             evaluation = turn.get("evaluation") or {}
             searchable_values.extend(evaluation.get("notable_strengths") or [])
             searchable_values.extend(evaluation.get("notable_gaps") or [])
@@ -244,7 +250,33 @@ def submit_turn(
 ):
     """Save an answer, or a skip when the text is blank. Makes no AI call."""
     service.get_owned_session(session_id, user_id)
-    turn = answers.submit_answer(session_id, body)
+    return answers.submit_answer(session_id, body)
+
+
+@router.post("/{session_id}/turns/{turn_index}/follow-up", response_model=NextStepResponse)
+def choose_next_step(
+    session_id: str,
+    turn_index: int,
+    body: NextStepRequest,
+    user_id: str = Depends(get_current_student),
+):
+    """Decide what follows a saved answer: one follow-up question, or moving on."""
+    service.get_owned_session(session_id, user_id)
+    turn, transition = follow_ups.choose_next_step(session_id, turn_index, body.answer_version)
+    scoring.queue_answer(turn)
+    return NextStepResponse(turn=turn, transition=transition)
+
+
+@router.post("/{session_id}/turns/{turn_index}/follow-up/reply", response_model=SessionTurnDetail)
+def reply_to_follow_up(
+    session_id: str,
+    turn_index: int,
+    body: FollowUpReply,
+    user_id: str = Depends(get_current_student),
+):
+    """Save a reply, or a skip when the text is blank. Makes no AI call."""
+    service.get_owned_session(session_id, user_id)
+    turn = follow_ups.save_reply(session_id, turn_index, body)
     scoring.queue_answer(turn)
     return turn
 

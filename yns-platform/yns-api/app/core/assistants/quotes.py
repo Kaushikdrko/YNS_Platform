@@ -1,4 +1,4 @@
-"""Checking that a quote really is in the student's answer."""
+"""Checking that a quote really is in what the student wrote."""
 
 import logging
 import re
@@ -18,8 +18,11 @@ _ELLIPSIS = r"(?:\[\s*(?:\.{3,}|\u2026)\s*\]|\.{3,}|\u2026)"
 _END_ELLIPSES = re.compile(rf"^(?:\s*{_ELLIPSIS})+|(?:{_ELLIPSIS}\s*)+$")
 
 
-def checked_quote(quote: str | None, answer: str) -> str | None:
-    """``quote`` if the answer contains it, otherwise None.
+def checked_quote(quote: str | None, *answers: str) -> str | None:
+    """``quote`` if one of ``answers`` contains it, otherwise None.
+
+    An answer and the reply to its follow-up are separate texts, so a quote can't
+    run from one into the other.
 
     Spacing, letter case and the style of quotation marks may differ. An
     ellipsis added at either end, marks wrapped around the whole quote, or else
@@ -33,20 +36,21 @@ def checked_quote(quote: str | None, answer: str) -> str | None:
     for candidate in (*exact, *shortened):
         wanted = _normalize(candidate)
         # Whole words only, so a fragment of a longer word doesn't count.
-        if re.search(r"\w", wanted) and re.search(
+        if re.search(r"\w", wanted) and any(
             # A word includes its apostrophes, so "can" is not in "can't".
-            rf"(?<![\w']){re.escape(wanted)}(?![\w'])", _normalize(answer)
+            re.search(rf"(?<![\w']){re.escape(wanted)}(?![\w'])", _normalize(answer))
+            for answer in answers
         ):
             return candidate
     return None
 
 
-def check_evaluation_quotes(evaluation: TurnEvaluation, answer: str) -> tuple[TurnEvaluation, int]:
-    """The evaluation without quotes the answer doesn't contain, and how many went."""
+def check_evaluation_quotes(evaluation: TurnEvaluation, *answers: str) -> tuple[TurnEvaluation, int]:
+    """The evaluation without quotes that are in none of ``answers``, and how many went."""
     dimensions = []
     removed = 0
     for dimension in evaluation.dimensions:
-        quote = checked_quote(dimension.quote, answer)
+        quote = checked_quote(dimension.quote, *answers)
         if quote is None and (dimension.quote or "").strip():
             removed += 1
         dimensions.append(dimension.model_copy(update={"quote": quote}))
@@ -68,9 +72,7 @@ def log_unmatched_prose_quotes(task: str, texts: list[str], answers: list[str]) 
     for text in texts:
         for found in _QUOTED.finditer(text):
             passage = next(group for group in found.groups() if group is not None)
-            if re.search(r"\w", passage) and not any(
-                checked_quote(passage, answer) for answer in answers
-            ):
+            if re.search(r"\w", passage) and not checked_quote(passage, *answers):
                 count += 1
     if count:
         logger.warning("unmatched_prose_quotes", extra={"data": {"task": task, "count": count}})

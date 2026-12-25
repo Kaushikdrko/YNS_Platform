@@ -12,7 +12,7 @@ import {
   type UnsavedText,
 } from '@/lib/interview-answers';
 import { feedbackPath } from '@/lib/practice-session';
-import { finishSession } from '@/lib/services/interview-assistant';
+import { AssistantError, finishSession } from '@/lib/services/interview-assistant';
 
 type Options = {
   sessionId: string | null;
@@ -20,10 +20,11 @@ type Options = {
   currentIndex: number;
   cancelTranscription: () => Promise<void>;
   isVoiceActive: boolean;
+  isExchangeBusy: boolean;
 };
 
 /** The dialog behind "Finish interview" and "End Session". */
-export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTranscription, isVoiceActive }: Options) {
+export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTranscription, isVoiceActive, isExchangeBusy }: Options) {
   const router = useRouter();
   const [reason, setReason] = useState<'finish' | 'end' | null>(null);
   const [error, setError] = useState('');
@@ -44,7 +45,7 @@ export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTra
   const close = () => setReason(null);
 
   const confirm = async () => {
-    if (inFlightRef.current || isSaving || isVoiceActive) return;
+    if (inFlightRef.current || isSaving || isVoiceActive || isExchangeBusy) return;
 
     // Another tab may have written a draft since the dialog opened.
     const found = findUnsaved();
@@ -80,6 +81,13 @@ export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTra
       setIsCompleting(false);
       answers.setLocked(false);
       // A conflict is settled on the question itself, so the dialog gets out of the way.
+      if (finishError instanceof AssistantError && finishError.code === 'answer_locked') {
+        const saved = await answers.refreshTurn(currentIndex);
+        if (saved?.follow_up) {
+          close();
+          return;
+        }
+      }
       if (answers.handleRefusal(currentIndex, finishError) && answers.latest()[currentIndex].conflict) {
         close();
         return;
@@ -92,7 +100,8 @@ export function useInterviewFinish({ sessionId, answers, currentIndex, cancelTra
     reason,
     error,
     isCompleting,
-    isBlocked: isSaving || isVoiceActive,
+    isBlocked: isSaving || isVoiceActive || isExchangeBusy,
+    hasOpenFollowUp: answers.all.some((answer) => answer.saved?.follow_up?.reply_text === null),
     unsavedQuestions: Array.from(new Set(warnings.map((warning) => warning.index))),
     open,
     close,

@@ -15,7 +15,7 @@
 -- Everything else (columns, constraints, indexes, triggers) is unchanged
 -- from what was live in Supabase at migration time.
 --
--- Migrations 0002 and 0003 (yns-api/migrations/) are included below. The
+-- Migrations 0002 to 0006 (yns-api/migrations/) are included below. The
 -- schema before them is yns-api/migrations/versions/0001_baseline.sql.
 
 CREATE FUNCTION public.set_updated_at() RETURNS trigger
@@ -299,3 +299,27 @@ CREATE INDEX speech_transcription_jobs_user_session_idx
 
 CREATE INDEX speech_transcription_jobs_status_expires_idx
     ON public.speech_transcription_jobs USING btree (status, expires_at);
+
+-- Added for follow-up questions (migration 0006).
+CREATE TABLE public.interview_follow_ups (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    turn_id uuid NOT NULL,
+    sequence integer NOT NULL,
+    kind text NOT NULL,
+    question text NOT NULL,
+    reply_text text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    replied_at timestamp with time zone,
+    CONSTRAINT interview_follow_ups_sequence_check CHECK ((sequence >= 1)),
+    CONSTRAINT interview_follow_ups_kind_check CHECK ((kind = ANY (ARRAY['probe'::text, 'redirect'::text])))
+);
+
+ALTER TABLE ONLY public.interview_follow_ups
+    ADD CONSTRAINT interview_follow_ups_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.interview_follow_ups
+    ADD CONSTRAINT interview_follow_ups_turn_id_sequence_key UNIQUE (turn_id, sequence);
+
+ALTER TABLE ONLY public.interview_follow_ups
+    ADD CONSTRAINT interview_follow_ups_turn_id_fkey
+    FOREIGN KEY (turn_id) REFERENCES public.interview_turns(id) ON DELETE CASCADE;
