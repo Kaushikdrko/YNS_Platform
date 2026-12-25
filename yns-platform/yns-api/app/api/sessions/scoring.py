@@ -213,11 +213,24 @@ def _evaluate(
 
 
 def _save(turn: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
-    save_score(
-        turn,
-        evaluation,
-        prompt_version=evaluator_prompt_version(_follow_up(turn)),
-        model=settings.gemini_model,
+    save_score(turn, evaluation, **evaluation_provenance(_follow_up(turn)))
+
+
+def evaluation_provenance(follow_up: FollowUp | None) -> dict[str, str]:
+    return {
+        "prompt_version": evaluator_prompt_version(follow_up),
+        "model": settings.gemini_model,
+    }
+
+
+def evaluate_standalone_answer(
+    session: dict[str, Any], question: dict[str, Any], answer_text: str, *, retry_temporary: bool
+) -> dict[str, Any]:
+    """Score the main question without an original answer or follow-up."""
+    return _evaluate(
+        {"question": question, "answer_text": answer_text},
+        _scoring_profile(session),
+        retry_temporary=retry_temporary,
     )
 
 

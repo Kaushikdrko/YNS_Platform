@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 
@@ -8,6 +9,11 @@ load_dotenv()
 # The only project where OTP_BYPASS may be on. Naming the one safe project,
 # rather than production, means an unexpected project ID is refused too.
 _OTP_BYPASS_PROJECT_ID = "yns-interview-staging"
+
+
+def _attempt_score_variation() -> float | None:
+    value = os.getenv("ATTEMPT_SCORE_VARIATION", "").strip()
+    return float(value) if value else None
 
 
 @dataclass(frozen=True)
@@ -36,8 +42,13 @@ class Settings:
     scoring_worker_url: str = os.getenv("SCORING_WORKER_URL", "")
     # The service account Cloud Tasks signs in to the worker as.
     scoring_caller_account: str = os.getenv("SCORING_CALLER_ACCOUNT", "")
+    # Until normal score variation is measured, comparisons show feedback only.
+    attempt_score_variation: float | None = _attempt_score_variation()
 
     def __post_init__(self) -> None:
+        variation = self.attempt_score_variation
+        if variation is not None and (not math.isfinite(variation) or variation < 0):
+            raise RuntimeError("ATTEMPT_SCORE_VARIATION must be finite and nonnegative.")
         if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
             raise RuntimeError(
                 f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "

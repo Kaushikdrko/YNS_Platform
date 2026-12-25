@@ -33,31 +33,41 @@ def add_task(turn: dict[str, Any]) -> None:
 
     Call it only after the answer is committed, with no transaction open.
     """
+    body = {
+        "session_id": turn["session_id"],
+        "turn_index": turn["turn_index"],
+        "answer_version": turn["answer_version"],
+    }
+    _enqueue("/tasks/score", body, {"session_id": turn["session_id"], "turn_index": turn["turn_index"]})
+
+
+def add_attempt_task(attempt_id: str) -> None:
+    """Queue the immutable revision by ID after committing its answer."""
+    body = {"attempt_id": attempt_id}
+    _enqueue("/tasks/score-attempt", body, body)
+
+
+def _enqueue(path: str, body: dict[str, Any], log_data: dict[str, Any]) -> None:
     try:
         response = _get_session().post(
             f"https://cloudtasks.googleapis.com/v2/{settings.scoring_queue}/tasks",
-            json={"task": _task(turn)},
+            json={"task": _task(path, body)},
             timeout=_TIMEOUT_SECONDS,
             # Covers renewing the token as well.
             max_allowed_time=_TIMEOUT_SECONDS,
         )
         # The reply's text is left out of the log. The status is enough to act on.
         if not response.ok:
-            _log_failure(turn, status_code=response.status_code)
+            _log_failure(log_data, status_code=response.status_code)
     except Exception as exc:
-        _log_failure(turn, exc)
+        _log_failure(log_data, exc)
 
 
-def _task(turn: dict[str, Any]) -> dict[str, Any]:
-    body = {
-        "session_id": turn["session_id"],
-        "turn_index": turn["turn_index"],
-        "answer_version": turn["answer_version"],
-    }
+def _task(path: str, body: dict[str, Any]) -> dict[str, Any]:
     return {
         "httpRequest": {
             "httpMethod": "POST",
-            "url": f"{settings.scoring_worker_url.rstrip('/')}/tasks/score",
+            "url": f"{settings.scoring_worker_url.rstrip('/')}{path}",
             "headers": {"Content-Type": "application/json"},
             "body": base64.b64encode(json.dumps(body).encode()).decode(),
             "oidcToken": {
@@ -80,16 +90,10 @@ def _get_session() -> AuthorizedSession:
 
 
 def _log_failure(
-    turn: dict[str, Any], error: Exception | None = None, status_code: int | None = None
+    log_data: dict[str, Any], error: Exception | None = None, status_code: int | None = None
 ) -> None:
     logger.error(
         "scoring_not_queued",
         exc_info=error,
-        extra={
-            "data": {
-                "session_id": turn["session_id"],
-                "turn_index": turn["turn_index"],
-                "status_code": status_code,
-            }
-        },
+        extra={"data": {**log_data, "status_code": status_code}},
     )

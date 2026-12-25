@@ -68,9 +68,10 @@ def rate_limited():
 
 
 def test_the_worker_has_none_of_the_apis_routes():
-    assert {route.path for route in worker.app.routes} == {"/health", "/tasks/score"}
+    assert {route.path for route in worker.app.routes} == {"/health", "/tasks/score", "/tasks/score-attempt"}
     assert TestClient(worker.app).get("/health").status_code == 200
     assert "/tasks/score" not in {route.path for route in app.routes}
+    assert "/tasks/score-attempt" not in {route.path for route in app.routes}
 
 
 def test_delivering_a_task_twice_saves_one_score(client, session_id, ai):

@@ -41,7 +41,7 @@ Where they disagree with this plan, follow this plan.
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Local part done. Creating the resources waits for staging |
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Done |
-| 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
+| 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Built locally. Score-variation calibration awaits item 7 |
 | 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
 
 ### Staging and deployment are on hold
@@ -547,9 +547,9 @@ flowchart TD
 
 **Done when**
 
-- [ ] A student can retry from the feedback page and compare both attempts.
-- [ ] The original session and report never change.
-- [ ] Small score differences aren't shown as progress.
+- [x] A student can retry from the feedback page and compare both attempts.
+- [x] The original session and report never change.
+- [ ] Small score differences aren't shown as progress. The comparison withholds numeric changes until `ATTEMPT_SCORE_VARIATION` is set from item 7. Tests cover the cutoff with a configured value.
 
 **Source:** R-F4.
 

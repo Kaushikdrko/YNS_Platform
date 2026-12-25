@@ -266,7 +266,7 @@ async function getAccessToken() {
   return token;
 }
 
-async function assistantFetch<T>(path: string, init?: Omit<RequestInit, 'signal'>, timeoutMs = TIMEOUT_MS): Promise<T> {
+export async function assistantFetch<T>(path: string, init?: Omit<RequestInit, 'signal'>, timeoutMs = TIMEOUT_MS): Promise<T> {
   const controller = new AbortController();
   const { signal } = controller;
   const request = async () => {

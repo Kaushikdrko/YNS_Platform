@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.api.attempts.router import router as attempts_router
 from app.api.champion.router import router as champion_router
 from app.api.profile.router import router as profile_router
 from app.api.reports.router import router as reports_router
@@ -73,6 +74,7 @@ app.include_router(job_postings.router, prefix="/api")
 app.include_router(onboarding_summary.router, prefix="/api")
 
 app.include_router(sessions_router, prefix="/api/sessions", tags=["sessions"])
+app.include_router(attempts_router, prefix="/api/sessions", tags=["sessions"])
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"])
 app.include_router(resume_router, prefix="/api/resume", tags=["resume"])
 app.include_router(speech_router, prefix="/api")

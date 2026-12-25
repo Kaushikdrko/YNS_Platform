@@ -253,8 +253,8 @@ Blank text is a skip. It follows the same rules.
 
 **Follow-up questions.** After saving an answer, the browser asks for the next step
 (`POST .../follow-up`). The interviewer suggests one and `interview_controller.py`,
-plain code with no database or network, decides: ask one follow-up, or move on with an
-optional `transition` line. There is at most one follow-up per question and three per
+plain code with no database or network, decides whether to ask one follow-up or move
+directly to the next question. There is at most one follow-up per question and three per
 interview, and none for a skipped, edited or already scored answer, an interview that has
 ended, or a question the student has moved past. When none is allowed, no AI call is made.
 
@@ -290,10 +290,10 @@ Who asks for the score depends on `SCORING_MODE`:
 app does not start without them. The browser behaves the same in both modes.
 
 **Scoring worker** (`app/worker.py`). The API's image, started as `app.worker:app`,
-with only `POST /tasks/score` and `GET /health`. Cloud Run refuses every caller but
-the Cloud Tasks account before our code runs, so the worker has no check of its own
-and must stay private. A task holds the session ID, question index and answer version,
-never the answer. The worker skips the AI call if the turn is gone, empty, scored or at
+serves `POST /tasks/score`, `POST /tasks/score-attempt` and `GET /health`. Cloud Run admits
+only the Cloud Tasks account before our code runs, so the worker must stay private. An
+original-answer task holds the session ID, question index and answer version. The worker
+skips the AI call if the turn is gone, empty, scored or at
 another version, or if the report is already saved. It tries once on a temporary failure
 and leaves the retries to Cloud Tasks. A temporary failure (rate limit, provider down, time limit, database)
 returns 503. A permanent one marks the answer `failed` and returns 200. Tasks can arrive
@@ -316,6 +316,21 @@ and `answer_version`. It describes the current evaluation only when that version
 equals the turn's (an edit or a reply clears the evaluation but leaves this). A score that
 includes a reply has `-follow-up` added to its prompt version. Rows scored
 before migration 0005 have none.
+
+**Answer revisions** (`app/api/attempts/`) belong to an original scored turn from a
+completed interview. The feedback page lists them with `GET /api/sessions/{session_id}/attempts`.
+`POST /api/sessions/{session_id}/turns/{turn_index}/attempts` saves one revision and starts
+scoring. Sending the same cleaned text again returns the saved revision. `/attempts/score`
+retries scoring. The worker receives just the revision ID. Revision writes go to
+`interview_attempts`, so the original report and dashboard queries keep using the original turns.
+Scoring claims the revision for up to 60 seconds before calling the evaluator. The claim
+is saved before the call. An expired claim can be replaced, and only the current claim
+holder can save the result.
+
+The revision is scored as an answer to the main question. The comparison can show a numeric
+skill difference when both answers used the same model and prompt version and the difference is
+at least `ATTEMPT_SCORE_VARIATION` on the five-point scale. The setting stays unset until
+the normal variation is measured. Feedback and grounded quotes are available without it.
 
 **Daily limit.** A student can start `DAILY_SESSION_LIMIT` interviews (default 10)
 per day, counted from midnight US Central time; abandoned ones count. It is
