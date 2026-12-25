@@ -1,0 +1,166 @@
+# The whole app on this machine, with no accounts, keys or cost. From yns-platform/:
+#   docker compose -f docker-compose.demo.yml up --build
+#   docker compose -f docker-compose.demo.yml down -v
+# Then open http://localhost:3000. The README's "Try the demo" has the sign-in details.
+#
+# The passwords here are public on purpose: every port is on this machine only, and the
+# data is synthetic and kept in memory. Settings are written out, never read from .env.
+name: yns-demo
+
+x-python: &python
+  image: yns-demo-api
+  build:
+    context: .
+    dockerfile: yns-api/demo/Dockerfile
+  init: true
+
+x-app-environment: &app-environment
+  # Refused unless the project, database and emulator are the demo's: app/demo_mode.py.
+  DEMO_MODE: "true"
+  GCP_PROJECT_ID: demo-yns
+  DATABASE_URL: postgresql+psycopg2://postgres:postgres@demo-db:5432/postgres
+  FIREBASE_AUTH_EMULATOR_HOST: demo-auth:9099
+  FRONTEND_URL: http://localhost:3000
+  # Saved with each score, so the data says where it came from.
+  GEMINI_MODEL: simulated
+  RESUME_STORAGE_DIR: /resumes
+  DAILY_SESSION_LIMIT: "100"
+  SCORING_MODE: queue
+  # Checked at startup, but demo/setup.py sends the tasks to demo-queue.
+  SCORING_QUEUE: projects/demo-yns/locations/local/queues/scoring
+  SCORING_WORKER_URL: http://demo-worker:8080
+  SCORING_CALLER_ACCOUNT: demo@example.com
+  TRACING: file
+
+services:
+  demo-db:
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    environment: &postgres
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    # In memory, like the emulator's accounts, so both start again together.
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during first start the server answers on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  demo-auth:
+    image: yns-demo-auth
+    build: yns-api/demo/auth
+    init: true
+    ports:
+      # The browser signs in here. lib/firebase/client.ts names this port.
+      - "127.0.0.1:9099:9099"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9099/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  # Runs once: migrations, accounts and past interviews.
+  demo-seed:
+    <<: *python
+    command: ["python", "-m", "demo.seed"]
+    environment:
+      <<: *app-environment
+      TRACING: "off"
+    depends_on:
+      demo-db: { condition: service_healthy }
+      demo-auth: { condition: service_healthy }
+
+  demo-queue:
+    <<: *python
+    command: ["uvicorn", "demo.queue:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]
+    healthcheck: &task-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  demo-worker:
+    <<: *python
+    command: ["uvicorn", "demo.worker:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]
+    environment:
+      <<: *app-environment
+      TRACE_FILE: /traces/worker.jsonl
+    volumes:
+      - traces:/traces
+    healthcheck: *task-health
+    depends_on:
+      demo-seed: { condition: service_completed_successfully }
+
+  demo-api:
+    <<: *python
+    command: ["uvicorn", "demo.api:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]
+    environment:
+      <<: *app-environment
+      TRACE_FILE: /traces/api.jsonl
+    volumes:
+      - traces:/traces
+    tmpfs:
+      - /resumes
+    ports:
+      - "127.0.0.1:8000:8080"
+    depends_on:
+      demo-seed: { condition: service_completed_successfully }
+      demo-queue: { condition: service_healthy }
+      demo-worker: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health')"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+  demo-web:
+    image: yns-demo-web
+    build:
+      context: yns-web
+      # Pins the base image that yns-web/Dockerfile names only by its major version.
+      additional_contexts:
+        "node:20-alpine": docker-image://node:20.20.2-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+      # Built into the pages. A demo- project makes them use the emulator (lib/demo.ts).
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+        NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-yns
+        NEXT_PUBLIC_FIREBASE_API_KEY: demo
+        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: localhost
+    init: true
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      demo-api: { condition: service_healthy }
+
+  # The rest only runs when asked for: docker compose ... run --rm load-test
+  load-test-db:
+    profiles: [load-test]
+    image: postgres:17.12@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+    # The load test only accepts 127.0.0.1:55432, which it reaches by sharing this
+    # container's network.
+    command: ["postgres", "-p", "55432"]
+    environment: *postgres
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-p", "55432", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  load-test:
+    <<: *python
+    profiles: [load-test]
+    network_mode: service:load-test-db
+    entrypoint: ["python", "-m", "scripts.load_test_api"]
+    command: ["--mode", "queue", "--label", "demo", "--levels", "10", "30", "--runs", "1"]
+    volumes:
+      # Ignored by git.
+      - ./.local-logs/load-test:/srv/docs/benchmarks
+    depends_on:
+      load-test-db: { condition: service_healthy }
+
+volumes:
+  traces:
