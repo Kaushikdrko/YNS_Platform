@@ -2,6 +2,7 @@ fastapi==0.117.1
 python-multipart==0.0.20
 uvicorn[standard]==0.35.0
 sqlalchemy==2.0.48
+alembic==1.20.1
 psycopg2-binary==2.9.12
 python-dotenv==1.1.1
 pydantic==2.11.7

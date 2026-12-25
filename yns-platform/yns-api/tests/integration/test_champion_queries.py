@@ -1,78 +1,29 @@
 """Champion Dashboard SQL against a real PostgreSQL.
 
-Skipped unless CHAMPION_TEST_DATABASE_URL points at a database you are happy for
-the test to write to. Everything is created inside a dedicated ``champion_test``
-schema and dropped afterwards, so it never touches ``public``.
-
-    CHAMPION_TEST_DATABASE_URL=postgresql+psycopg2://... python -m pytest \
-        tests/integration/test_champion_queries.py
-
-CI does not run this: the pipeline has no database service.
+Runs against a clean, migrated database from the ``database`` fixture, and is
+skipped when the local test database is not running (see ``local_db.py``).
 """
 
 import json
-import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.api.champion import service
 
-DATABASE_URL = os.getenv("CHAMPION_TEST_DATABASE_URL")
-
-pytestmark = [
-    pytest.mark.database,
-    pytest.mark.skipif(not DATABASE_URL, reason="CHAMPION_TEST_DATABASE_URL is not set"),
-]
+pytestmark = pytest.mark.database
 
 NOW = datetime.now(timezone.utc)
 PLAN = json.dumps({"session_type": "behavioral", "target_minutes": 20, "questions": []})
 QUESTION = json.dumps({"id": "q", "category": "behavioral", "difficulty": "warmup", "text": "?"})
 
-SCHEMA = """
-create table app_users (
-    id uuid primary key default gen_random_uuid(),
-    email text not null unique,
-    name text,
-    user_type text not null,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-create table career_profiles (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null references app_users(id) on delete cascade,
-    grade_level text,
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-);
-create table interview_sessions (
-    id uuid primary key default gen_random_uuid(),
-    user_id uuid not null references app_users(id) on delete cascade,
-    session_type text not null,
-    status text not null,
-    session_plan jsonb not null,
-    started_at timestamptz not null default now(),
-    completed_at timestamptz,
-    created_at timestamptz not null default now()
-);
-create table interview_turns (
-    id uuid primary key default gen_random_uuid(),
-    session_id uuid not null references interview_sessions(id) on delete cascade,
-    turn_index int not null,
-    question jsonb not null,
-    answer_text text,
-    created_at timestamptz not null default now(),
-    unique (session_id, turn_index)
-);
-"""
-
-
 def add_student(conn, name, *, user_type="high_school", grade=None,
                 questions=0, interviews=0, seconds=0, days_ago=2):
     user_id = conn.execute(
-        text("insert into app_users (email, name, user_type) values (:e, :n, :t) returning id"),
+        text("insert into app_users (id, email, name, user_type) "
+             "values (gen_random_uuid(), :e, :n, :t) returning id"),
         {"e": f"{name.lower().replace(' ', '.')}@example.org", "n": name, "t": user_type},
     ).scalar_one()
 
@@ -101,31 +52,16 @@ def add_student(conn, name, *, user_type="high_school", grade=None,
 
 
 @pytest.fixture
-def db():
-    engine = create_engine(DATABASE_URL)
-    connection = engine.connect()
-    connection.execute(text("drop schema if exists champion_test cascade"))
-    connection.execute(text("create schema champion_test"))
-    connection.execute(text("set search_path to champion_test"))
-    for statement in filter(str.strip, SCHEMA.split(";")):
-        connection.execute(text(statement))
-
-    add_student(connection, "Aaliyah Thompson", grade="11th Grade",
-                questions=186, interviews=6, seconds=4 * 3600 + 12 * 60)
-    add_student(connection, "Brandon Lee", user_type="college_student",
-                questions=142, interviews=4, seconds=3 * 3600 + 28 * 60)
-    add_student(connection, "Marcus Webb", user_type="college_student",
-                questions=64, interviews=2, seconds=3100, days_ago=200)
-    add_student(connection, "Noah Bennett", grade="9th Grade")
-
-    session = Session(bind=connection)
-    yield session
-
-    session.close()
-    connection.execute(text("drop schema if exists champion_test cascade"))
-    connection.commit()
-    connection.close()
-    engine.dispose()
+def db(database):
+    with database.connect() as connection, Session(bind=connection) as session:
+        add_student(connection, "Aaliyah Thompson", grade="11th Grade",
+                    questions=186, interviews=6, seconds=4 * 3600 + 12 * 60)
+        add_student(connection, "Brandon Lee", user_type="college_student",
+                    questions=142, interviews=4, seconds=3 * 3600 + 28 * 60)
+        add_student(connection, "Marcus Webb", user_type="college_student",
+                    questions=64, interviews=2, seconds=3100, days_ago=200)
+        add_student(connection, "Noah Bennett", grade="9th Grade")
+        yield session
 
 
 def names(result):
