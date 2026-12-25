@@ -1,7 +1,8 @@
 # Local development
 
-How to start and stop the app on your machine, using the staging Cloud SQL
-database only while you need it.
+How to start and stop the app on your machine. Use the local database for
+everyday work, and the staging Cloud SQL database only to check the Google Cloud
+setup.
 
 All paths below are relative to `yns-platform/`.
 
@@ -17,15 +18,39 @@ All paths below are relative to `yns-platform/`.
    ```
    CI and Docker use Python 3.11 and Node 20.
 2. Create `yns-api/.env` and `yns-web/.env.local` (see the `.example` files).
-   For the proxy below, `DATABASE_URL` must point to `127.0.0.1:5433`.
-   Never commit these files.
-3. Install the Cloud SQL proxy and log in to Google Cloud:
+   `DATABASE_URL` is only used with staging, where it must point to
+   `127.0.0.1:5433`. Voice input needs `VOICE_BUCKET`, normally
+   `yns-interview-staging-voice-temp`. Never commit these files.
+3. Log in to Google Cloud. Firebase sign-in and Gemini need this with either
+   database. Firebase also needs the second command, or sign-up and sign-in fail:
    ```bash
-   brew install cloud-sql-proxy
    gcloud auth application-default login
+   gcloud auth application-default set-quota-project yns-interview-staging
    ```
+4. Install Docker. To use staging as well: `brew install cloud-sql-proxy`.
 
-## Start
+## Run with the local database
+
+1. Terminal 1. This starts Postgres, applies the migrations and runs the API:
+   ```bash
+   ./scripts/dev-api.sh
+   ```
+2. Terminal 2, the web app:
+   ```bash
+   cd yns-web
+   npm run dev
+   ```
+3. Open http://localhost:3000.
+
+The database starts empty. Sign in with your usual account, and the app takes you
+through onboarding again, because profiles and sessions made on staging aren't
+copied.
+
+To stop, press `Ctrl+C` in both terminals, then run
+`docker compose -f docker-compose.dev.yml down`. Your data is kept. Add `-v` to
+delete it and start again.
+
+## Run with the staging database
 
 1. Turn the database on, and wait for the command to finish:
    ```bash
@@ -48,7 +73,7 @@ All paths below are relative to `yns-platform/`.
    ```
 5. Open http://localhost:3000.
 
-## Stop
+### Stop staging
 
 1. Press `Ctrl+C` in the web, API and proxy terminals.
 2. Turn the database off:
@@ -67,8 +92,9 @@ instance charges. Storage and backups are still billed while it is off.
 
 - **The deployed staging app uses the same database.** It cannot read or save
   data while the instance is off, so check that nobody else needs it first.
-- **Local runs use real staging services.** Accounts are created in staging
-  Firebase, data is written to the staging database, and Gemini calls are billed.
+- **Local runs still use other real services,** whichever database you choose:
+  staging Firebase for accounts, Supabase for resume files, Google Cloud for voice
+  recordings, and Gemini. Gemini and voice calls are billed.
 - **`OTP_BYPASS=true`** in `yns-api/.env` accepts any signup code, except for
   Champion-listed emails, which still need the real code. Accounts made with the
   bypass are unverified. The API only starts with it on when `GCP_PROJECT_ID` is
