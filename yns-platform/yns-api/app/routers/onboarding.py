@@ -9,7 +9,12 @@ from app.database import get_db
 from app.dependencies import get_current_claims
 from app.models import AppUser, CareerProfile, JobPosting, OnboardingStatus
 from app.schemas.onboarding import OnboardingSubmitRequest, OnboardingSubmitResponse
-from app.services.resume_upload import try_parse_resume, upload_and_store_resume
+from app.services.resume_upload import (
+    ResumeTooLarge,
+    read_upload,
+    try_parse_resume,
+    upload_and_store_resume,
+)
 
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 logger = logging.getLogger(__name__)
@@ -19,6 +24,11 @@ _PROFILE_NOT_SAVED = "We couldn't save your profile. Please try again."
 _RESUME_NOT_SAVED = (
     "Your profile is saved, but we couldn't save your resume. "
     "You can add it later from Resume in the sidebar, on your Profile page."
+)
+
+_RESUME_TOO_LARGE = (
+    "Your profile is saved, but your resume is larger than 5 MB, so we didn't save it. "
+    "You can add a smaller one from Resume in the sidebar, on your Profile page."
 )
 
 _DB_USER_TYPE = {
@@ -96,6 +106,9 @@ def submit_onboarding(
         career_profile.grade_level = high_school.grade if high_school else None
         career_profile.intended_major = high_school.interested_major_or_field if high_school else None
         career_profile.colleges_preparing_for = high_school.target_colleges if high_school else []
+        # Optional, and the form starts empty, so a blank keeps the earlier answer.
+        if data.problem_to_solve:
+            career_profile.problem_to_solve = data.problem_to_solve
         career_profile.updated_at = now
 
         db.flush()
@@ -153,9 +166,11 @@ def _save_resume(db: Session, user_id: str, resume_file: UploadFile) -> str | No
             db,
             user_id=user_id,
             file_name=resume_file.filename or "resume",
-            content=resume_file.file.read(),
+            content=read_upload(resume_file.file),
             mime_type=resume_file.content_type,
         )
+    except ResumeTooLarge:
+        return _RESUME_TOO_LARGE
     except Exception as exc:
         db.rollback()
         logger.error("resume_upload_failed", exc_info=exc)

@@ -1,9 +1,15 @@
+from app.core.assistants.quotes import (
+    checked_quote,
+    log_removed_quotes,
+    log_unmatched_prose_quotes,
+)
 from app.core.prompts.reporter_prompt import (
     REPORTER_PROMPT_VERSION,
     REPORTER_SYSTEM,
     build_reporter_prompt,
+    question_number,
 )
-from app.core.schemas.report import SessionReport
+from app.core.schemas.report import NewSessionReport, SessionReport
 from app.core.schemas.student import StudentProfile
 from app.services.gemini_client import call_gemini
 
@@ -13,10 +19,12 @@ def _flatten_turn(turn: dict) -> dict:
     evaluation = turn.get("evaluation", {}) or {}
 
     return {
-        "id": question.get("id"),
+        "turn_index": turn.get("turn_index"),
         "category": question.get("category"),
         "difficulty": question.get("difficulty"),
+        "question_text": question.get("text"),
         "overall": evaluation.get("overall"),
+        "dimensions": evaluation.get("dimensions", []),
         "answer_text": turn.get("answer_text"),
         "notable_strengths": evaluation.get("notable_strengths", []),
         "notable_gaps": evaluation.get("notable_gaps", []),
@@ -40,7 +48,7 @@ def generate_report(
         raise ValueError("Answer at least one question before generating a report.")
 
     prompt = build_reporter_prompt(
-        student_profile=student_profile.model_dump(),
+        profile=student_profile,
         session_plan=session_plan,
         turn_evaluations=turn_evaluations,
     )
@@ -48,9 +56,31 @@ def generate_report(
     raw = call_gemini(
         contents=prompt,
         system=REPORTER_SYSTEM,
-        response_model=SessionReport,
+        response_model=NewSessionReport,
         task="write_report",
         prompt_version=REPORTER_PROMPT_VERSION,
     )
 
-    return SessionReport(**raw)
+    answers = {
+        question_number(turn, position): turn["answer_text"]
+        for position, turn in enumerate(turn_evaluations, start=1)
+    }
+    report = NewSessionReport(**raw).model_dump()
+    removed = 0
+    for point in report["strengths"] + report["growth_areas"]:
+        answer = answers.get(point["question_id"])
+        if answer is None:
+            point["question_id"] = None
+        quote = checked_quote(point["quote"], answer or "")
+        if quote is None and (point["quote"] or "").strip():
+            removed += 1
+        point["quote"] = quote
+    log_removed_quotes("write_report", removed)
+    prose = [
+        *(point["text"] for point in report["strengths"] + report["growth_areas"]),
+        *(category["notes"] for category in report["category_breakdown"]),
+        *report["recommended_next_steps"],
+    ]
+    log_unmatched_prose_quotes("write_report", prose, list(answers.values()))
+
+    return SessionReport(**report)

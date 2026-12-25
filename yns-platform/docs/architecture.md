@@ -15,6 +15,7 @@ career_profiles      shared by BOTH career and high-school flows:
                       major/target_field/target_level/skills (career)
                       grade_level/intended_major/colleges_preparing_for/
                         interview_type (high school)
+                      problem_to_solve (optional, both flows)
                       target_level CHECK: internship|entry_level|junior|mid_level|senior
 job_postings         optional, one row per user, filled if prepping for a specific job
 resumes              file metadata + storage_path; extracted_text populated by
@@ -28,6 +29,7 @@ interview_sessions   user_id, session_type, status, session_plan (jsonb SessionP
                       started_at, completed_at, creation_key (unique per user)
 interview_turns      session_id, turn_index, question (jsonb), answer_text,
                       answer_version, evaluation_status, evaluation (jsonb),
+                      evaluation_source (jsonb),
                       unique(session_id, turn_index)
 session_reports      session_id (PK), overall, category_breakdown, strengths,
                       growth_areas, recommended_next_steps, unscored_turns
@@ -74,13 +76,19 @@ token and calls `POST /api/onboarding/submit`. That endpoint
 (`app/routers/onboarding.py`) upserts `app_users` → upserts
 `career_profiles` → optionally upserts `job_postings` → upserts
 `onboarding_status` → sets `app_users.onboarding_completed = true`, all in
-one transaction. The profile is committed before the resume: if a resume was
+one transaction. The API trims the optional `problem_to_solve` before checking
+its 500-character limit. A blank value keeps the earlier one.
+The profile is committed before the resume: if a resume was
 given, its file is then stored, a `resumes` row is saved, and a
 **best-effort** parse runs. A failed upload saves no row and returns success
 with a `warning`.
 
+Both upload routes refuse a resume over 5 MB, checked while the handler reads it
+(`read_upload` in `app/services/resume_upload.py`). In onboarding the profile is
+still saved and the warning says why.
+
 `lib/services/resumes.ts` (`uploadResume`) calls the equivalent
-`POST /api/resumes` for `components/dashboard/NextStep.tsx` (post-onboarding
+`POST /api/resumes` for `components/profile/NextStep.tsx` (post-onboarding
 resume re-upload widget) — same upload+insert+parse logic, shared
 server-side via `app/services/resume_upload.py`.
 
@@ -129,10 +137,15 @@ data through Cloud SQL (not direct calls between each other).
    rubric_focus). Rules: 1 warmup + 1 stretch + 2-3 YNS values questions
    ("What problem do you want to solve?"), never "tell me about yourself,"
    reference real resume items.
-   - `StudentProfile` assembly: `career_stage` ← `app_users.user_type`;
-     `target_role` ← `career_profiles.target_job_title`/`target_field`;
-     `interests`/`goals` ← `career_profiles.skills`/`major`/`target_level`
-     (or high-school equivalents); `resume_facts` ← `resumes.extracted_text`.
+   - `StudentProfile` assembly (`profile_store.build_student_profile`):
+     career flow: `target_role` ← `target_job_title`/`target_field`, `major`,
+     skills (held in `interests`), `target_level`. High school: `major` ←
+     `intended_major`, `target_colleges`, `interview_type`. Both:
+     `problem_to_solve`, and `resume_facts` ← `resumes.extracted_text`.
+   - The planner, evaluator and report writer describe the student with the
+     same block (`core/prompts/shared.py`), which says the purpose is unknown
+     when blank. Supplied text goes between `<data>` tags and is never treated
+     as instructions.
 
 2. **`interviewer.py` — conversational interviewer.** Not called at the moment:
    its reply was never shown. Item 8 of the plan brings it back. Input: current
@@ -146,13 +159,22 @@ data through Cloud SQL (not direct calls between each other).
 
 3. **`evaluator.py` — scores one answer,** after it is saved (see "Saving and
    scoring answers" below). Output: `TurnEvaluation` (scored
-   rubric dimensions 1-5 w/ rationale + quote, overall, 1-2 notable
-   strengths/gaps). **Never scores delivery/filler words/accent — substance
+   rubric dimensions 1-5 w/ rationale + quote, overall, 0-2 notable
+   strengths, 1-2 gaps). **Never scores delivery/filler words/accent — substance
    only.**
 
 4. **`reporter.py` — full session report,** once at completion. Output:
-   `SessionReport` (overall, category_breakdown, 2-3 strengths, 2-3 growth
-   areas w/ quotes, 3 concrete next steps). 2nd-person, warm-but-direct,
+   `SessionReport` (overall, category_breakdown, 0-3 strengths, 2-3 growth
+   areas, 3 concrete next steps). Each strength and growth area is `text`,
+   `quote` and `question_id` (the question's number, from 1). It is given each whole answer with the evaluator's
+   skill scores, rationales and quotes. Question labels use positions in the original interview.
+   Code checks every evaluation and report quote against the answer before
+   saving (`core/assistants/quotes.py`); spacing, case, quotation-mark style and
+   an ellipsis at either end and added
+   end punctuation are allowed, and anything else is removed, keeping
+   the text. Saved evaluations are checked again when read. Quoted
+   passages inside feedback prose are only counted in the log. Old reports store
+   strengths and growth areas as plain text and still load. 2nd-person, warm-but-direct,
    never sycophantic, never vague ("good communication" fails the bar).
 
 **Not one of the four, but also lives here and also calls Gemini:**
@@ -160,8 +182,16 @@ data through Cloud SQL (not direct calls between each other).
 `JobPostingFacts` (required/preferred skills, responsibilities, seniority
 signals). Not called at session-plan build time directly; lazily invoked
 and cached from `sessions/service.py::load_profile` the first time a
-session is created for a profile that has an unparsed job posting, then the
-parsed facts are persisted so it never re-parses.
+session uses an unparsed job posting, then the parsed facts are persisted for
+reuse. A high school profile uses a saved posting only when the request selects
+it by ID. The resume parser treats the attached PDF as supplied data.
+
+**Skills:** seven, defined in `planner_prompt.py` and listed as `Skill` in
+`core/schemas/session.py`. New plans and evaluations use only these. The
+evaluation schema requires one score per attached skill, or one to three
+distinct scores when an older question has no recognized skills. A new plan
+requires at least one question. Stored empty plans and plans or evaluations
+with older skill names still load.
 
 **Shared plumbing:** all Gemini calls go through `call_gemini()` in
 `app/services/gemini_client.py` — never call
@@ -177,9 +207,9 @@ on repeated-prefix tokens above ~2048 tokens) covers what the old
 ### AI time limits, retries and errors
 
 Each call names a task. `app/services/ai_limits.py` gives each task a total
-time limit (15 to 60 seconds) covering every attempt and wait. The limits are
-estimates until real calls are measured, and they apply per task: one request
-that runs several tasks can take their sum.
+time limit (15 to 60 seconds) covering every attempt and wait. They apply per
+task: one request that runs several tasks can take their sum. Scoring, planning
+and reports also have a limit per attempt, so a stalled call leaves time to retry.
 
 | Failure | Attempts | Then the caller gets | HTTP response |
 |---|---|---|---|
@@ -188,6 +218,7 @@ that runs several tasks can take their sum.
 | Output does not match the schema | 2, with a fixed message added | `AIOutputError` | 502 |
 | Other API status (400, 403, 404...) | 1 | `APIError` | 502 |
 | Google credentials | 1 | `GoogleAuthError` | 502 |
+| Attempt limit reached, with time left | up to 3, backoff with jitter | `AITimeoutError` | 504 |
 | Time limit reached | no more | `AITimeoutError` | 504 |
 | Anything else | 1 | the exception | 500 |
 
@@ -229,6 +260,19 @@ question does not finish the interview. Finishing twice returns the same result.
 that still fail are listed in `unscored_turns`, which is saved with the report. If
 none could be scored, no report is saved. A session keeps its first report.
 
+**Where a score came from.** `evaluation_source` holds `prompt_version`, `model`
+and `answer_version`. It describes the current evaluation only when that version
+equals the turn's (an edit clears the evaluation but leaves this). Rows scored
+before migration 0005 have none.
+
+**Daily limit.** A student can start `DAILY_SESSION_LIMIT` interviews (default 10)
+per day, counted from midnight US Central time; abandoned ones count. It is
+checked before any AI call and again when saving, under a per-student advisory
+lock that is never held during a call. Over it, `POST /sessions/` returns 429 with
+code `daily_limit_reached`. A repeated `Idempotency-Key` returns its session.
+Starts sent at the same moment may each pay for a plan, though only the allowed
+number is saved. Failed starts don't count.
+
 A turn's `created_at` is when the question was first answered (or skipped, until it
 is answered). Activity counts use it, and edits don't move it.
 
@@ -239,13 +283,18 @@ header is ignored), returns it as `X-Request-ID` and as `request_id` in error
 bodies, and answers unhandled errors. Logs from `app.*` are one JSON object per
 line (`app/log_config.py`), which replaces uvicorn's access log:
 
-- `ai_attempt`: task, prompt version, model, duration, tokens, attempt number,
-  result, whether it will retry, error type and status code.
+- `ai_attempt`: task, prompt version, model, duration, time since the call began,
+  tokens, attempt number, result, whether it will retry, error type and status code.
+- `session_created`, `session_request`: the session ID, so that a request's AI
+  calls can be counted toward a session.
 - `request`: method, route pattern, status, duration.
 
 Logs never hold prompts, answers, resume text, emails, tokens or exception
 messages. Exceptions appear as their types and code locations. Each prompt has a
 `*_PROMPT_VERSION` constant beside it; change it when the prompt changes.
+
+`yns-api/scripts/ai_baseline.py` reads these lines and prints p50 and p95 time and
+tokens per task, and cost per session. It holds the prices and their date.
 
 ---
 
@@ -273,6 +322,8 @@ GET/DELETE /api/sessions/{id}/transcriptions/{job_id}
 GET    /api/users, /api/users/{id}
 POST   /api/onboarding/submit         → full onboarding write (Phase 3, was direct-to-Supabase)
 GET    /api/career-profiles(/user/{id})
+GET    /api/profile/purpose           → {"problem_to_solve": string | null}, the caller's own
+PUT    /api/profile/purpose           → blank clears it; 404 if onboarding isn't done
 GET    /api/job-postings/user/{id}
 POST   /api/job-postings              → upsert current user's job posting (Phase 3)
 GET    /api/resumes/user/{id}
@@ -340,7 +391,10 @@ report with `generateAssistantReport(id)`.
 
 **Dashboard** (`app/dashboard/page.tsx`): stats, weekly progress, weekly goal
 and focus area come from `/api/sessions/stats`, `/weekly-progress`,
-`/weekly-goal` (GET and PUT) and `/focus-area`.
+`/weekly-goal` (GET and PUT) and `/focus-area`. The focus area is the skill with the
+lowest average over the last 12 completed sessions (at least two scores).
+`/stats` and `/weekly-progress` take `?time_zone=` (IANA name, UTC if unknown)
+for the streak and the chart, and `/weekly-goal` takes it for its week.
 
 **Two API-calling conventions in active use, both authenticated:**
 - `lib/utils/api-client.ts` — `apiFetch`, attaches `Authorization: Bearer

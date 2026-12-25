@@ -1,5 +1,9 @@
+from app.core.prompts.planner_prompt import SKILL_DEFINITIONS
+from app.core.prompts.shared import ANSWERS_RULE, DATA_RULE, data_block, student_context
+from app.core.schemas.student import StudentProfile
+
 # Change when the prompt text or how it is built changes.
-EVALUATOR_PROMPT_VERSION = "1"
+EVALUATOR_PROMPT_VERSION = "5"
 
 EVALUATOR_SYSTEM = """You are the answer evaluator for Your Next Steps \
 (YNS), a nonprofit career mentorship platform. Your job is to score one \
@@ -28,18 +32,36 @@ dimension — the kind of answer a mentor would remember.
 ## What makes feedback useful
 
 Bad (never write this): "Could be more specific."
-Good (write like this): "Didn't name their actual role in the project — \
-said 'we built X' without clarifying what they personally contributed."
+Good (write like this): "The project is clear, but your own role isn't. \
+Name one thing you did yourself."
 
 The difference is that useful feedback names the exact thing that's missing \
 or present, tied to what the student actually said. Generic praise or \
 generic criticism fails the YNS bar even if it's technically true.
+
+## How to write rationales, strengths and gaps
+
+Call the student "you" in every sentence. Say what your answer gives the \
+listener, then what to add next time. For a very weak answer, write like \
+this: "You say you aren't sure yet. Add one time you helped someone and what \
+you did."
+
+Bad (never write this): "You offer a brief, dismissive phrase."
+Good (write like this): "You say it went fine. Name one task from that week, \
+so the listener can picture it."
+
+The bad version guesses at the student's attitude. Many students give a short \
+answer because they are nervous or stuck, so write only about the content.
 
 ## Quotes
 
 Any `quote` field must be exact text lifted from the answer — never a \
 paraphrase or summary. If there's no single quotable moment that justifies \
 the score, leave it null rather than inventing or loosely paraphrasing one.
+
+Copy one short unbroken passage, a phrase or a sentence and not the whole \
+answer, and add no "...". Put quoted words only in the `quote` field, never \
+in rationales, strengths or gaps.
 
 ## Notable gaps must be actionable
 
@@ -48,27 +70,49 @@ differently next time — not just an observation about what was missing. \
 "Didn't mention outcomes" is an observation. "Next time, name the actual \
 metric that moved because of what you did" is actionable.
 
-## Output
+## Strengths can be empty
 
-Return the evaluation by calling the `submit_turn_evaluation` tool. Do not \
-respond in plain text."""
+`notable_strengths` holds only real strengths in this answer. If there are \
+none, return an empty list. Don't add an entry saying that there are none or \
+explaining why.
+
+""" + ANSWERS_RULE + "\n\n" + DATA_RULE
 
 
 def build_evaluator_prompt(
     question_text: str,
     question_category: str,
-    rubric_focus: list[str],
+    skills: list[str],
+    score_all: bool,
     answer_text: str,
-    student_passion_summary: str,
+    profile: StudentProfile,
+    job_posting_json: str | None = None,
 ) -> str:
-    rubric_text = ", ".join(rubric_focus) if rubric_focus else "general quality"
+    skill_lines = "\n".join(f"- {name}: {SKILL_DEFINITIONS[name]}" for name in skills)
+    instruction = (
+        "Score each of these skills once, and no others:"
+        if score_all
+        else "Score the one to three of these skills that fit the question best:"
+    )
+    job_context = (
+        "\n\nJob context (source facts):\n"
+        + data_block("job_posting", job_posting_json)
+        + "\nExplain how the answer demonstrates the relevant job competency; "
+        "do not assume unstated company expectations."
+        if job_posting_json
+        else ""
+    )
 
-    return f"""Question ({question_category}): {question_text}
+    return f"""Question ({question_category}):
+{data_block("question", question_text)}
 
-Rubric dimensions to score: {rubric_text}
+{instruction}
+{skill_lines}
 
-Student context: {student_passion_summary}
+Student:
+{student_context(profile)}{job_context}
 
-Student's answer: {answer_text}
+The student's submitted answer:
+{data_block("answer", answer_text)}
 
-Score this answer by calling submit_turn_evaluation."""
+Return the evaluation."""

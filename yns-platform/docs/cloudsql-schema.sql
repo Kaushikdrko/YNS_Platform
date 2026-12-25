@@ -52,6 +52,7 @@ CREATE TABLE public.career_profiles (
     colleges_preparing_for text[] DEFAULT '{}'::text[],
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    problem_to_solve text,
     CONSTRAINT career_profiles_target_level_check CHECK (((target_level IS NULL) OR (target_level = ANY (ARRAY['internship'::text, 'entry_level'::text, 'junior'::text, 'mid_level'::text, 'senior'::text]))))
 );
 
@@ -79,6 +80,7 @@ CREATE TABLE public.interview_turns (
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     answer_version integer DEFAULT 1 NOT NULL,
     evaluation_status text DEFAULT 'pending'::text NOT NULL,
+    evaluation_source jsonb,
     CONSTRAINT interview_turns_answer_version_check CHECK ((answer_version >= 1)),
     CONSTRAINT interview_turns_evaluation_status_check CHECK ((evaluation_status = ANY (ARRAY['not_needed'::text, 'pending'::text, 'scored'::text, 'failed'::text])))
 );

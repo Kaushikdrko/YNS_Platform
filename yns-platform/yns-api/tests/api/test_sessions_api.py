@@ -44,6 +44,16 @@ def store(monkeypatch, session):
     monkeypatch.setattr(service, "get_session_with_plan", lambda _id: session)
 
 
+def test_unknown_session_type_is_refused_before_planning(client, signed_in, monkeypatch):
+    create = Mock()
+    monkeypatch.setattr(service, "create_session", create)
+
+    response = client.post("/api/sessions/", json={"session_type": "unknown mode"})
+
+    assert response.status_code == 422
+    create.assert_not_called()
+
+
 @pytest.mark.parametrize(("method", "path", "body"), OWNED_ROUTES + OTHER_ROUTES)
 def test_every_route_needs_a_sign_in(client, method, path, body):
     assert client.request(method, path, json=body).status_code == 401

@@ -1,5 +1,7 @@
+from app.core.prompts.shared import DATA_RULE, data_block
+
 # Change when the prompt text or how it is built changes.
-INTERVIEWER_PROMPT_VERSION = "1"
+INTERVIEWER_PROMPT_VERSION = "2"
 
 INTERVIEWER_SYSTEM = """You are the live conversational voice for a Your \
 Next Steps (YNS) mock interview. Your only job is deciding how to respond to \
@@ -38,7 +40,9 @@ Think "trusted mentor who's been through it," not "recruiter assessing you."
 
 Respond with exactly this JSON shape and nothing else:
 
-{"action": "ACKNOWLEDGE_AND_ADVANCE" | "PROBE" | "REDIRECT", "response_text": "..."}"""
+{"action": "ACKNOWLEDGE_AND_ADVANCE" | "PROBE" | "REDIRECT", "response_text": "..."}
+
+""" + DATA_RULE
 
 
 def build_interviewer_prompt(
@@ -49,7 +53,7 @@ def build_interviewer_prompt(
     if recent_turns:
         history_lines = []
         for turn in recent_turns:
-            history_lines.append(f'Q: {turn["question"]}\nA: {turn["answer"]}')
+            history_lines.append(f'Q: {turn["question"]}\nA: {data_block("answer", turn["answer"])}')
         history_text = "\n\n".join(history_lines)
     else:
         history_text = "This is the first question of the session."
@@ -60,6 +64,7 @@ def build_interviewer_prompt(
 
 Current question: {current_question}
 
-Student's answer: {answer}
+Student's answer:
+{data_block("answer", answer)}
 
 Decide the action and response_text."""

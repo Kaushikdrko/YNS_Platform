@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.schemas.student import JobPostingFacts, ResumeFacts, StudentProfile
+from app.core.schemas.student import JobPostingFacts, PassionProfile, ResumeFacts, StudentProfile
 from app.database import SessionLocal
 from app.models import AppUser, CareerProfile, JobPosting, Resume
 from app.services.resume_storage import read_resume
@@ -53,6 +53,8 @@ def get_student_profile(user_id: str, job_posting_id: str | None = None) -> dict
             "grade_level": career.grade_level,
             "intended_major": career.intended_major,
             "colleges_preparing_for": career.colleges_preparing_for or [],
+            "interview_type": career.interview_type,
+            "problem_to_solve": career.problem_to_solve,
             "extracted_text": resume.extracted_text if resume else None,
             "job_posting_id": job_posting.id if job_posting else None,
             "job_posting_company": job_posting.company if job_posting else None,
@@ -63,9 +65,10 @@ def get_student_profile(user_id: str, job_posting_id: str | None = None) -> dict
 
 
 def build_student_profile(raw: dict[str, Any]) -> StudentProfile:
-    if raw["user_type"] == "high_school":
-        target_role = raw.get("intended_major")
-        interests = raw.get("colleges_preparing_for") or []
+    high_school = raw["user_type"] == "high_school"
+    if high_school:
+        target_role = None
+        interests = []
         major = raw.get("intended_major")
     else:
         target_role = raw.get("target_job_title") or raw.get("target_field")
@@ -86,7 +89,10 @@ def build_student_profile(raw: dict[str, Any]) -> StudentProfile:
         target_role=target_role,
         target_level=raw.get("target_level"),
         major=major,
+        interview_type=raw.get("interview_type") if high_school else None,
+        target_colleges=(raw.get("colleges_preparing_for") or []) if high_school else [],
         interests=interests,
+        passion_profile=PassionProfile(problem_to_solve=raw.get("problem_to_solve")),
         resume_facts=resume_facts,
         job_posting_facts=job_posting_facts,
     )

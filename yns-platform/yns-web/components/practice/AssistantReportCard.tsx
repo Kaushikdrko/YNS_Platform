@@ -3,7 +3,7 @@ import { BarChart3, CheckCircle2, ListChecks, Target } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
-import type { SessionReport } from '@/lib/services/interview-assistant';
+import type { ReportPoint, SessionReport } from '@/lib/services/interview-assistant';
 
 type AssistantReportCardProps = {
   report: SessionReport;
@@ -14,6 +14,29 @@ function formatCategory(value: string) {
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
+}
+
+function ReportPoints({ points, dotClass }: { points: ReportPoint[]; dotClass: string }) {
+  return (
+    <ul className="mt-3 space-y-3 text-sm font-semibold leading-6 text-[#71645e]">
+      {points.map((point, index) => (
+        <li key={index} className="flex gap-2">
+          <span className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${dotClass}`} />
+          <div>
+            <p>{point.text}</p>
+            {point.quote ? (
+              <blockquote className="mt-1 border-l-2 border-[#e8ded4] pl-3 text-[#443730]">
+                “{point.quote}”
+                {point.question_id ? (
+                  <span className="text-[#8a7c75]"> — Question {point.question_id}</span>
+                ) : null}
+              </blockquote>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function AssistantReportCard({ report }: AssistantReportCardProps) {
@@ -55,14 +78,13 @@ export function AssistantReportCard({ report }: AssistantReportCardProps) {
               <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               Strengths
             </h3>
-            <ul className="mt-3 space-y-2 text-sm font-semibold leading-6 text-[#71645e]">
-              {report.strengths.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            {report.strengths.length > 0 ? (
+              <ReportPoints points={report.strengths} dotClass="bg-emerald-500" />
+            ) : (
+              <p className="mt-3 text-sm font-semibold leading-6 text-[#71645e]">
+                No clear strength stood out this time. The growth areas and next steps show what to add.
+              </p>
+            )}
           </section>
 
           <section>
@@ -70,14 +92,7 @@ export function AssistantReportCard({ report }: AssistantReportCardProps) {
               <Target className="h-4 w-4 text-amber-500" aria-hidden="true" />
               Growth Areas
             </h3>
-            <ul className="mt-3 space-y-2 text-sm font-semibold leading-6 text-[#71645e]">
-              {report.growth_areas.map((item) => (
-                <li key={item} className="flex gap-2">
-                  <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
+            <ReportPoints points={report.growth_areas} dotClass="bg-amber-400" />
           </section>
 
           <section>

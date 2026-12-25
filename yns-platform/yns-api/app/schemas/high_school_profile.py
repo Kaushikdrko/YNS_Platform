@@ -1,9 +1,6 @@
 from datetime import datetime
-from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
-InterviewType = Literal["admissions", "alumni", "scholarship", "honors", "program", "general"]
 
 
 class HighSchoolProfileResponse(BaseModel):
@@ -14,7 +11,7 @@ class HighSchoolProfileResponse(BaseModel):
     grade: str | None = None
     colleges: list[str] = Field(default_factory=list)
     intended_major: str | None = None
-    interview_type: InterviewType | None = None
+    interview_type: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

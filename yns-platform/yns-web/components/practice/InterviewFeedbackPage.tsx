@@ -17,6 +17,7 @@ import {
   generateAssistantReport,
   getAssistantReport,
   getSessionDetail,
+  strongestSkill,
   type InterviewFeedbackItem,
   type InterviewFeedbackSession,
   type SessionDetailResponse,
@@ -55,17 +56,13 @@ function mapSessionDetailToFeedback(session: SessionDetailResponse): InterviewFe
   const items = session.turns.map<InterviewFeedbackItem>((turn) => {
     const evaluation = turn.evaluation;
     const score = evaluation ? Math.round((evaluation.overall / 5) * 100) : undefined;
-    const dimensionFeedback =
-      evaluation?.dimensions.map((dimension) => `${dimension.name}: ${dimension.rationale}`) ?? [];
 
     return {
       questionId: turn.question.id,
       questionNumber: turn.turn_index + 1,
       questionText: turn.question.text,
       userAnswer: turn.answer_text,
-      aiFeedback: evaluation
-        ? [`Overall score: ${evaluation.overall}/5.`, ...dimensionFeedback].join(' ')
-        : 'No AI feedback was saved for this answer.',
+      dimensions: evaluation?.dimensions ?? [],
       score,
       strengths: evaluation?.notable_strengths ?? [],
       improvements: evaluation?.notable_gaps ?? [],
@@ -85,7 +82,7 @@ function mapSessionDetailToFeedback(session: SessionDetailResponse): InterviewFe
       scoredItems.length > 0
         ? Math.round(scoredItems.reduce((total, item) => total + (item.score ?? 0), 0) / scoredItems.length)
         : undefined,
-    strongestArea: getMostCommon(items.flatMap((item) => item.strengths)),
+    strongestArea: strongestSkill(session.turns.map((turn) => turn.evaluation)),
     mainImprovementArea: getMostCommon(items.flatMap((item) => item.improvements)),
     items,
   };
@@ -352,7 +349,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
             </div>
 
             {feedback.items.map((item) => (
-              <FeedbackQuestionCard key={item.questionId} item={item} isScoring={isScoring} />
+              <FeedbackQuestionCard key={item.questionNumber} item={item} isScoring={isScoring} />
             ))}
           </section>
 

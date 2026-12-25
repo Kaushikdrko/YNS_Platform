@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from app.config import settings
 from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
-from app.services.ai_limits import TASK_TIME_LIMITS
+from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
 
 logger = logging.getLogger(__name__)
 
@@ -83,13 +83,15 @@ def call_gemini(
     contents_list: list[Any] = contents if isinstance(contents, list) else [contents]
     deadline = time.monotonic() + TASK_TIME_LIMITS[task]
     schema_retried = False
+    call_start = time.monotonic()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         start = time.monotonic()
         response = None
         error: Exception | None = None
         try:
-            response = _generate(model, contents_list, config_kwargs, deadline - start)
+            seconds = min(deadline - start, ATTEMPT_TIME_LIMITS.get(task, float("inf")))
+            response = _generate(model, contents_list, config_kwargs, seconds)
             result = _read_result(response, response_model)
         except Exception as exc:
             error = exc
@@ -102,7 +104,7 @@ def call_gemini(
 
         delay = None
         if attempt < MAX_ATTEMPTS:
-            if outcome in ("rate_limited", "unavailable"):
+            if outcome in ("rate_limited", "unavailable", "timeout"):
                 delay = FIRST_RETRY_DELAY * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
             elif outcome == "schema_mismatch" and not schema_retried:
                 delay = 0.0
@@ -115,6 +117,8 @@ def call_gemini(
             model=model,
             attempt=attempt,
             duration_ms=int((now - start) * 1000),
+            # Since the call began, so the last line of a call includes retries and waits.
+            elapsed_ms=int((now - call_start) * 1000),
             result=outcome,
             will_retry=delay is not None,
             error=error,

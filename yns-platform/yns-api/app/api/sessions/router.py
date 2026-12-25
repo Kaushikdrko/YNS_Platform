@@ -142,17 +142,13 @@ def list_sessions(
 ):
     sessions = get_sessions_for_user(user_id)
     turns_by_session: dict[str, list[dict]] = {}
-    has_query = bool(q and q.strip())
-
-    if has_query:
-        all_turns = get_turns_for_sessions([session["id"] for session in sessions])
-        for turn in all_turns:
-            turns_by_session.setdefault(turn["session_id"], []).append(turn)
+    for turn in get_turns_for_sessions([session["id"] for session in sessions]):
+        turns_by_session.setdefault(turn["session_id"], []).append(turn)
 
     summaries = []
     for session in sessions:
-        turns = turns_by_session.get(session["id"], []) if has_query else get_turns_for_session(session["id"])
-        if has_query and not _session_matches_query(session, turns, q or ""):
+        turns = turns_by_session.get(session["id"], [])
+        if q and not _session_matches_query(session, turns, q):
             continue
 
         summaries.append(_session_summary(session, turns))
@@ -161,27 +157,37 @@ def list_sessions(
 
 
 @router.get("/stats", response_model=DashboardStatsResponse)
-def get_dashboard_stats(user_id: str = Depends(get_current_student)):
-    return DashboardStatsResponse(**get_dashboard_stats_for_user(user_id))
+def get_dashboard_stats(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return DashboardStatsResponse(**get_dashboard_stats_for_user(user_id, time_zone))
 
 
 @router.get("/weekly-progress", response_model=WeeklyProgressResponse)
-def get_weekly_progress(user_id: str = Depends(get_current_student)):
-    return WeeklyProgressResponse(items=get_weekly_progress_for_user(user_id))
+def get_weekly_progress(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return WeeklyProgressResponse(items=get_weekly_progress_for_user(user_id, time_zone))
 
 
 @router.get("/weekly-goal", response_model=WeeklyGoalResponse)
-def get_weekly_goal(user_id: str = Depends(get_current_student)):
-    return WeeklyGoalResponse(**get_weekly_goal_for_user(user_id))
+def get_weekly_goal(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return WeeklyGoalResponse(**get_weekly_goal_for_user(user_id, time_zone))
 
 
 @router.put("/weekly-goal", response_model=WeeklyGoalResponse)
 def update_weekly_goal(
     request: WeeklyGoalUpdateRequest,
+    time_zone: str | None = None,
     user_id: str = Depends(get_current_student),
 ):
     try:
-        return WeeklyGoalResponse(**update_weekly_goal_for_user(user_id, request.target_sessions))
+        return WeeklyGoalResponse(**update_weekly_goal_for_user(user_id, request.target_sessions, time_zone))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

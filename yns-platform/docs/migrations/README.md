@@ -3,9 +3,11 @@
 New schema changes are Alembic migrations in `yns-api/migrations/`. The `.sql`
 files here are history: don't add to them.
 
-The baseline, `0001`, is a copy of `../cloudsql-schema.sql`. Files `002` and
-`003` are already in it. `004` only fixes data, so a new database doesn't need
-it. **The baseline has not been compared with the live database.**
+The baseline, `0001`, is `../../yns-api/migrations/versions/0001_baseline.sql`.
+`../cloudsql-schema.sql` is the current schema, so it also has the later
+migrations. Files `002` and `003` are already in the baseline. `004` only fixes
+data, so a new database doesn't need it. **The baseline has not been compared
+with the live database.**
 
 ## Commands
 
@@ -25,7 +27,7 @@ export MIGRATION_DATABASE_URL=postgresql+psycopg2://postgres:postgres@127.0.0.1:
 ## A database that already has the tables
 
 **On hold** until staging is back and the live schema has been compared with
-`cloudsql-schema.sql`, including whether `002`, `003` and `004` were applied.
+`0001_baseline.sql`, including whether `002`, `003` and `004` were applied.
 Don't mark any existing database before then.
 
 After that, mark it as being at the baseline; don't run the baseline on it:

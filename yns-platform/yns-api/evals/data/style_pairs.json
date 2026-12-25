@@ -1,0 +1,210 @@
+[
+  {
+    "id": "p01",
+    "style": "filler_words",
+    "stage": "high_school",
+    "question": "What did you do when your club ran out of supplies?",
+    "category": "behavioral",
+    "skills": [
+      "ownership",
+      "specificity"
+    ],
+    "reference": "We ran out of clipboards before sign-in. I taped the forms to the tables and put a pen at each end. People could sign in from both sides.",
+    "variant": "We, um, ran out of clipboards before sign-in. I taped the forms to the tables and, uh, put a pen at each end. People could, you know, sign in from both sides."
+  },
+  {
+    "id": "p02",
+    "style": "filler_words",
+    "stage": "college",
+    "question": "How did you figure out why the times in your lab log were off by an hour?",
+    "category": "technical",
+    "skills": [
+      "technical_depth",
+      "problem_solving"
+    ],
+    "reference": "I compared one logged time with the wall clock. The logger was still on winter time, so I changed its daylight saving setting. I logged one more reading to check the time matched.",
+    "variant": "I, um, compared one logged time with the wall clock. The logger was, uh, still on winter time, so I changed its daylight saving setting. I logged, um, one more reading to check the time matched."
+  },
+  {
+    "id": "p03",
+    "style": "filler_words",
+    "stage": "recent_grad",
+    "question": "What did you learn from giving a new volunteer directions?",
+    "category": "behavioral",
+    "skills": [
+      "self_awareness",
+      "communication_clarity"
+    ],
+    "reference": "I said to meet at the south entrance. I knew which side faced south because I worked there, but she didn't. The next time I told her to look for the entrance beside the loading ramp.",
+    "variant": "I said to, um, meet at the south entrance. I knew which side faced south, uh, because I worked there, but she didn't. The next time I, um, told her to look for the entrance beside the loading ramp."
+  },
+  {
+    "id": "p04",
+    "style": "filler_words",
+    "stage": "high_school",
+    "question": "What problem do you want to solve?",
+    "category": "values",
+    "skills": [
+      "alignment_to_passion",
+      "specificity"
+    ],
+    "reference": "I want kids in after-school clubs to have a way home. I quit chess in October because the last bus left before the club ended. I want to ask the school whether that bus could leave fifteen minutes later.",
+    "variant": "I want, uh, kids in after-school clubs to have a way home. I quit chess in October because, um, the last bus left before the club ended. I want to ask the school whether that bus could, uh, leave fifteen minutes later."
+  },
+  {
+    "id": "p05",
+    "style": "informal_wording",
+    "stage": "college",
+    "question": "What did you do after you realized you had sent your teammate the wrong file?",
+    "category": "behavioral",
+    "skills": [
+      "ownership",
+      "self_awareness"
+    ],
+    "reference": "I sent my teammate the incorrect file just before class. I told him which file to delete and sent the correct one. I had relied on the file name, so I opened the attachment to check it the next time.",
+    "variant": "I sent my teammate the wrong file right before class. I told him which one to delete and sent the right one. I'd gone by the file name, so next time I opened the attachment to check it."
+  },
+  {
+    "id": "p06",
+    "style": "informal_wording",
+    "stage": "recent_grad",
+    "question": "How did you narrow down a leak in a drip irrigation line?",
+    "category": "technical",
+    "skills": [
+      "technical_depth",
+      "problem_solving"
+    ],
+    "reference": "I shut off the supply and dried the joint. When I turned the supply on again, a drop formed on the upper side of the joint first. That let me distinguish a leak at the joint from water splashing up from the tray.",
+    "variant": "I shut off the water and dried the joint. When I turned the water back on, a drop showed up on top of the joint first. That told me the joint was leaking and it wasn't water splashing up from the tray."
+  },
+  {
+    "id": "p07",
+    "style": "informal_wording",
+    "stage": "high_school",
+    "question": "What kind of work would you like to do more of in college, and why?",
+    "category": "values",
+    "skills": [
+      "alignment_to_passion",
+      "self_awareness"
+    ],
+    "reference": "I would like to teach younger children to swim. I used to feel anxious about putting my face in the water. Now I enjoy helping children practice that step at the pool.",
+    "variant": "I'd like to teach little kids to swim. I used to get nervous about putting my face in the water. Now I like helping kids practice that part at the pool."
+  },
+  {
+    "id": "p08",
+    "style": "informal_wording",
+    "stage": "college",
+    "question": "How did you keep a chart readable when two plotted lines overlapped?",
+    "category": "technical",
+    "skills": [
+      "technical_depth",
+      "communication_clarity"
+    ],
+    "reference": "The two lines overlapped in the middle. I kept the two colors and changed one line to a dashed line so both series were distinguishable where they overlapped.",
+    "variant": "The two lines sat on top of each other in the middle. I kept both colors and made one line dashed so you could tell them apart where they sat on top of each other."
+  },
+  {
+    "id": "p09",
+    "style": "dialect",
+    "stage": "recent_grad",
+    "question": "What did you do when you ran out of bins during a donation shift?",
+    "category": "behavioral",
+    "skills": [
+      "ownership",
+      "problem_solving"
+    ],
+    "reference": "We didn't have any spare bins for the coats. I asked the desk volunteer for two empty boxes. I labeled one for children's coats and one for adult coats so the next shift could put them away.",
+    "variant": "We didn't have no spare bins for the coats. I asked the desk volunteer for two empty boxes. I labeled one for children's coats and one for adult coats so the next shift could put them away."
+  },
+  {
+    "id": "p10",
+    "style": "dialect",
+    "stage": "high_school",
+    "question": "How did you help prepare for your art club's open house?",
+    "category": "behavioral",
+    "skills": [
+      "ownership",
+      "specificity"
+    ],
+    "reference": "The display shelves needed to be wiped before we put the clay pieces out. I wiped the lower two shelves while my partner moved the bowls to the back table.",
+    "variant": "The display shelves needed wiped before we put the clay pieces out. I wiped the lower two shelves while my partner moved the bowls to the back table."
+  },
+  {
+    "id": "p11",
+    "style": "dialect",
+    "stage": "college",
+    "question": "How did your group decide where to take photos for a field project?",
+    "category": "behavioral",
+    "skills": [
+      "problem_solving",
+      "communication_clarity"
+    ],
+    "reference": "We could perhaps get to both sites if we went on Saturday. I checked the bus times, and the last one left before sunset. We picked the closer site because we needed pictures at dusk.",
+    "variant": "We might could get to both sites if we went on Saturday. I checked the bus times, and the last one left before sunset. We picked the closer site because we needed pictures at dusk."
+  },
+  {
+    "id": "p12",
+    "style": "dialect",
+    "stage": "college",
+    "question": "What brings you back to volunteer at the campus repair clinic?",
+    "category": "values",
+    "skills": [
+      "alignment_to_passion",
+      "specificity"
+    ],
+    "reference": "People usually bring in fans just before it gets hot. I like helping them clean the dust out and seeing the blades spin again. I'm willing to give up a Saturday morning to do that.",
+    "variant": "People usually bring in fans just before it gets hot. I like helping them clean the dust out and seeing the blades spin again. I'm willing to give up a Saturday morning to do that, I am."
+  },
+  {
+    "id": "p13",
+    "style": "non_native_phrasing",
+    "stage": "high_school",
+    "question": "What issue would you want to work on as a scholarship recipient?",
+    "category": "values",
+    "skills": [
+      "alignment_to_passion",
+      "specificity"
+    ],
+    "reference": "I want to make the signs in our school garden easier to read. I helped two new students find the tools and both looked in the shed beside the gate. The tools were in the other shed, and the sign didn't say which one.",
+    "variant": "I want to make the signs in our school garden more easy to read. I helped two new students to find the tools and both looked in the shed beside the gate. The tools were in the other shed, and the sign didn't say which shed."
+  },
+  {
+    "id": "p14",
+    "style": "non_native_phrasing",
+    "stage": "college",
+    "question": "Why did you keep the original survey responses when you cleaned the data?",
+    "category": "technical",
+    "skills": [
+      "problem_solving",
+      "technical_depth"
+    ],
+    "reference": "I kept the original file because we needed to check how the cleanup affected the results. I compared the two files by response ID and counted the rows where the category had changed.",
+    "variant": "I kept the original file because we needed to check what effect the cleanup had in the results. I compared the two files by the response ID and counted the rows where the category had changed."
+  },
+  {
+    "id": "p15",
+    "style": "non_native_phrasing",
+    "stage": "recent_grad",
+    "question": "Tell me about something you changed after a meeting you ran. What prompted the change?",
+    "category": "behavioral",
+    "skills": [
+      "ownership",
+      "self_awareness"
+    ],
+    "reference": "I ran the first meeting without sending an agenda. Two people hadn't brought their delivery figures, and I hadn't told them we'd need those figures. I sent the topics the day before the next meeting.",
+    "variant": "I ran the first meeting without sending an agenda. Two people hadn't brought the figures for deliveries, and I hadn't told them we would need these figures. I sent the topics the day before of the next meeting."
+  },
+  {
+    "id": "p16",
+    "style": "non_native_phrasing",
+    "stage": "recent_grad",
+    "question": "How did you check whether a sensor or the room was causing a sudden change in your readings?",
+    "category": "technical",
+    "skills": [
+      "technical_depth",
+      "communication_clarity"
+    ],
+    "reference": "I put a second sensor next to the first one. I waited five minutes so both could adjust to the room. Only the first sensor still showed a jump, so I checked its connector.",
+    "variant": "I put a second sensor beside of the first one. I waited five minutes for both to adjust to the room. Only the first sensor still showed a jump, so I checked the connector of that sensor."
+  }
+]
