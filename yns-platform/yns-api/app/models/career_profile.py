@@ -26,5 +26,6 @@ class CareerProfile(Base):
     grade_level: Mapped[str | None] = mapped_column(String, nullable=True)
     intended_major: Mapped[str | None] = mapped_column(String, nullable=True)
     colleges_preparing_for: Mapped[list[str] | None] = mapped_column(ARRAY(String), nullable=True)
+    problem_to_solve: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

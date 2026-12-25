@@ -13,10 +13,12 @@ def _flatten_turn(turn: dict) -> dict:
     evaluation = turn.get("evaluation", {}) or {}
 
     return {
-        "id": question.get("id"),
+        "turn_index": turn.get("turn_index"),
         "category": question.get("category"),
         "difficulty": question.get("difficulty"),
+        "question_text": question.get("text"),
         "overall": evaluation.get("overall"),
+        "dimensions": evaluation.get("dimensions", []),
         "answer_text": turn.get("answer_text"),
         "notable_strengths": evaluation.get("notable_strengths", []),
         "notable_gaps": evaluation.get("notable_gaps", []),
@@ -40,7 +42,7 @@ def generate_report(
         raise ValueError("Answer at least one question before generating a report.")
 
     prompt = build_reporter_prompt(
-        student_profile=student_profile.model_dump(),
+        profile=student_profile,
         session_plan=session_plan,
         turn_evaluations=turn_evaluations,
     )

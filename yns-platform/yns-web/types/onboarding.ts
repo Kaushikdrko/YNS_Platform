@@ -27,6 +27,7 @@ export interface HighSchoolProfileDraft {
 export interface OnboardingSubmission {
   name: string;
   user_type: UserType;
+  problem_to_solve?: string;
   career_profile?: CareerProfileDraft;
   high_school_profile?: HighSchoolProfileDraft;
 }
@@ -36,6 +37,7 @@ export type FinalOnboardingPayload = OnboardingSubmission;
 export interface OnboardingFormValues {
   name: string;
   user_type: UserType | '';
+  problem_to_solve: string;
   major: string;
   target_field: string;
   target_level: string;

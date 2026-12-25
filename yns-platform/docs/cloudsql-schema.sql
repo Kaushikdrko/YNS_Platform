@@ -52,6 +52,7 @@ CREATE TABLE public.career_profiles (
     colleges_preparing_for text[] DEFAULT '{}'::text[],
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    problem_to_solve text,
     CONSTRAINT career_profiles_target_level_check CHECK (((target_level IS NULL) OR (target_level = ANY (ARRAY['internship'::text, 'entry_level'::text, 'junior'::text, 'mid_level'::text, 'senior'::text]))))
 );
 
