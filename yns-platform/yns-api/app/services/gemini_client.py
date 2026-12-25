@@ -4,6 +4,10 @@ google-genai 2.8.0 retries nothing unless ``retry_options`` asks for it, and we
 ask for one attempt so its retries never multiply with ours. Its ``timeout``
 limits each network read or write, not the whole call, so each attempt also
 runs in a thread that we stop waiting for when the task's time is up.
+
+Each process makes at most ``settings.gemini_max_concurrent`` calls at once. A
+call holds its place until the provider call really ends, which for a call we
+stopped waiting for is later than the caller's error.
 """
 
 import logging
@@ -11,7 +15,7 @@ import queue
 import random
 import threading
 import time
-from contextvars import copy_context
+from contextvars import ContextVar, copy_context
 from typing import Any, Callable
 
 import httpx
@@ -24,7 +28,7 @@ from pydantic import BaseModel
 
 from app import tracing
 from app.config import settings
-from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
+from app.services.ai_errors import AIBusyError, AIOutputError, AITimeoutError, AIUnavailableError
 from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
 
 logger = logging.getLogger(__name__)
@@ -34,6 +38,8 @@ MAX_ATTEMPTS = 3
 FIRST_RETRY_DELAY = 1.0
 # A retry with less time than this left is very unlikely to finish.
 MIN_ATTEMPT_SECONDS = 3.0
+# How long a call waits for one of the process's places before it is refused.
+PLACE_WAIT_SECONDS = 1.0
 # Timers are coarse: a network timeout can fire just short of the deadline.
 TIMER_TOLERANCE = 0.05
 TEMPORARY_STATUS_CODES = {408, 429, 500, 502, 503, 504}
@@ -49,6 +55,9 @@ SCHEMA_RETRY_MESSAGE = (
 )
 
 _client: genai.Client | None = None
+_places = threading.BoundedSemaphore(settings.gemini_max_concurrent)
+# How long the current attempt waited for its place, for its log line.
+_place_wait_ms: ContextVar[int | None] = ContextVar("place_wait_ms", default=None)
 
 
 def get_genai_client() -> genai.Client:
@@ -86,8 +95,8 @@ def call_gemini(
     A caller can shorten the task deadline with `timeout_seconds`.
     `include_usage` returns the result and the SDK's usage metadata as a pair.
 
-    Raises AITimeoutError, AIOutputError or AIUnavailableError, or the
-    provider's APIError or GoogleAuthError.
+    Raises AIBusyError (no free place), AITimeoutError, AIOutputError or
+    AIUnavailableError, or the provider's APIError or GoogleAuthError.
     """
     config_kwargs: dict[str, Any] = {"system_instruction": system}
     if max_output_tokens is not None:
@@ -112,6 +121,7 @@ def call_gemini(
             start = time.monotonic()
             response = None
             error: Exception | None = None
+            _place_wait_ms.set(None)
             try:
                 seconds = min(deadline - start, ATTEMPT_TIME_LIMITS.get(task, float("inf")))
                 response = _generate(model, contents_list, config_kwargs, seconds)
@@ -147,6 +157,7 @@ def call_gemini(
                 will_retry=delay is not None,
                 error=error,
                 response=response,
+                place_wait_ms=_place_wait_ms.get(),
             )
 
         if error is None:
@@ -169,41 +180,76 @@ def call_gemini(
 
 
 def _generate(model: str, contents: list[Any], config_kwargs: dict, seconds: float) -> Any:
-    """One request to the provider, given at most ``seconds``."""
+    """One request to the provider, once a place is free.
+
+    ``seconds`` covers both the wait for a place and the request.
+    """
     if seconds <= 0:
         raise AITimeoutError()
-    config = types.GenerateContentConfig(
-        **config_kwargs,
-        http_options=types.HttpOptions(
-            # Milliseconds. Zero would mean no timeout.
-            timeout=max(1, int(seconds * 1000)),
-            retry_options=types.HttpRetryOptions(attempts=1),
-        ),
-    )
-    return wait_for_provider_call(
-        lambda: get_genai_client().models.generate_content(
-            model=model, contents=contents, config=config
-        ),
-        seconds,
-    )
+    # The semaphore this place came from, so that it goes back to the same one.
+    places = _places
+    start = time.monotonic()
+    taken = places.acquire(timeout=min(PLACE_WAIT_SECONDS, seconds))
+    waited = time.monotonic() - start
+    _place_wait_ms.set(int(waited * 1000))
+    if not taken:
+        raise AIBusyError()
+
+    handed_over = False
+    try:
+        seconds -= waited
+        if seconds <= 0:
+            raise AITimeoutError()
+        config = types.GenerateContentConfig(
+            **config_kwargs,
+            http_options=types.HttpOptions(
+                # Milliseconds. Zero would mean no timeout.
+                timeout=max(1, int(seconds * 1000)),
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
+        )
+        handed_over = True
+        return wait_for_provider_call(
+            lambda: get_genai_client().models.generate_content(
+                model=model, contents=contents, config=config
+            ),
+            seconds,
+            on_end=places.release,
+        )
+    finally:
+        if not handed_over:
+            places.release()
 
 
-def wait_for_provider_call(call: Callable[[], Any], seconds: float) -> Any:
+def wait_for_provider_call(
+    call: Callable[[], Any], seconds: float, *, on_end: Callable[[], None] | None = None
+) -> Any:
     """Return ``call()``, or raise AITimeoutError after ``seconds``.
 
     A thread cannot be stopped, so an abandoned request runs on until the SDK's
     own timeout ends it. The provider may still charge for it.
-    """
-    finished: queue.Queue = queue.Queue(maxsize=1)
-    context = copy_context()
 
+    ``on_end`` runs exactly once, when ``call`` itself has ended, however late
+    that is, or at once if its thread could not be started.
+    """
     def run() -> None:
         try:
-            finished.put((context.run(call), None))
+            outcome = (context.run(call), None)
         except BaseException as exc:
-            finished.put((None, exc))
+            outcome = (None, exc)
+        # Before the caller hears, so that its next call finds the place free.
+        if on_end is not None:
+            on_end()
+        finished.put(outcome)
 
-    threading.Thread(target=run, daemon=True).start()
+    try:
+        finished: queue.Queue = queue.Queue(maxsize=1)
+        context = copy_context()
+        threading.Thread(target=run, daemon=True).start()
+    except BaseException:
+        if on_end is not None:
+            on_end()
+        raise
     try:
         result, error = finished.get(timeout=seconds)
     except queue.Empty:
@@ -223,6 +269,8 @@ def _read_result(response: Any, response_model: type[BaseModel] | None) -> dict:
 
 
 def _classify(error: Exception) -> str:
+    if isinstance(error, AIBusyError):
+        return "busy"
     if isinstance(error, AITimeoutError):
         return "timeout"
     if isinstance(error, AIOutputError):

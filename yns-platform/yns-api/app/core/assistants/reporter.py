@@ -46,6 +46,8 @@ def generate_report(
     session: dict,
     all_turns: list[dict],
     student_profile: StudentProfile,
+    *,
+    retry_temporary: bool = True,
 ) -> SessionReport:
     session_plan = session.get("session_plan") or session
     turn_evaluations = [
@@ -70,6 +72,7 @@ def generate_report(
         response_model=NewSessionReport,
         task="write_report",
         prompt_version=REPORTER_PROMPT_VERSION,
+        retry_temporary=retry_temporary,
     )
 
     answers = {

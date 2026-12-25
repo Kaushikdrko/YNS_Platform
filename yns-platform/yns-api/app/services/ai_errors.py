@@ -26,3 +26,13 @@ class AIUnavailableError(AIError):
 
     def __init__(self) -> None:
         super().__init__("The AI service could not be reached.")
+
+
+class AIBusyError(AIUnavailableError):
+    """This process already has as many Gemini calls in flight as it may.
+
+    A kind of "unavailable", so whoever retries those later retries this too.
+    """
+
+    def __init__(self) -> None:
+        AIError.__init__(self, "The AI service is busy.")

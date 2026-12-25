@@ -223,6 +223,9 @@ def test_each_gemini_attempt_has_a_span(traced, provider):
 
     first, second = traced.spans()
     assert (first["name"], first["status"]) == ("gemini.attempt", "ERROR")
+    for span in (first, second):
+        # How long the attempt waited for a place under the cap.
+        assert span["attributes"].pop("yns.ai.place_wait_ms") >= 0
     assert first["attributes"] == {
         "yns.ai.task": "evaluate_answer", "yns.ai.model": "a-model",
         "yns.ai.prompt_version": "v1", "yns.ai.attempt": 1, "yns.ai.result": "rate_limited",

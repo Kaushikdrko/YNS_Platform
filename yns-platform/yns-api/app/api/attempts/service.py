@@ -1,10 +1,10 @@
 """Save and score revisions without changing interview turns."""
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -19,11 +19,9 @@ from app.core.schemas.evaluation import TurnEvaluation
 from app.database import SessionLocal
 from app.models import InterviewAttempt, InterviewSession, InterviewTurn
 from app.services import scoring_queue
+from app.services.session_store import SCORING_LEASE, lease_is_free, log_repeated_work
 
 logger = logging.getLogger(__name__)
-
-# The evaluator has a 30-second total budget. Leave time for the surrounding DB reads.
-_SCORING_LEASE = timedelta(seconds=60)
 
 
 def _view(attempt: InterviewAttempt, turn: InterviewTurn) -> Attempt:
@@ -118,7 +116,7 @@ def retry_scoring(session: dict[str, Any], turn_index: int) -> Attempt:
             db.execute(
                 update(InterviewAttempt)
                 .where(InterviewAttempt.id == attempt_id, InterviewAttempt.evaluation_status == "failed")
-                .values(evaluation_status="pending")
+                .values(evaluation_status="pending", scoring_requeues=0)
             )
 
     return _dispatch_scoring(attempt_id)
@@ -126,6 +124,13 @@ def retry_scoring(session: dict[str, Any], turn_index: int) -> Attempt:
 
 def _dispatch_scoring(attempt_id: str) -> Attempt:
     if scoring_queue.is_on():
+        with SessionLocal.begin() as db:
+            # Before sending, so the sweep doesn't queue the same revision too.
+            db.execute(
+                update(InterviewAttempt)
+                .where(InterviewAttempt.id == attempt_id)
+                .values(scoring_queued_at=datetime.now(timezone.utc))
+            )
         scoring_queue.add_attempt_task(attempt_id)
     else:
         _score_attempt(attempt_id, queued=False)
@@ -158,16 +163,14 @@ def _score_attempt(attempt_id: str, *, queued: bool) -> str:
         attempt, turn, session = row
         if session.status != "completed" or not _eligible(turn):
             return "skipped"
+        is_repeat = attempt.scoring_claimed_at is not None
         claimed_at = datetime.now(timezone.utc)
         claimed = db.scalar(
             update(InterviewAttempt)
             .where(
                 InterviewAttempt.id == attempt_id,
                 InterviewAttempt.evaluation_status == "pending",
-                or_(
-                    InterviewAttempt.scoring_claimed_at.is_(None),
-                    InterviewAttempt.scoring_claimed_at <= claimed_at - _SCORING_LEASE,
-                ),
+                lease_is_free(InterviewAttempt.scoring_claimed_at, claimed_at, SCORING_LEASE),
             )
             .values(scoring_claimed_at=claimed_at)
             .execution_options(synchronize_session=False)
@@ -178,6 +181,8 @@ def _score_attempt(attempt_id: str, *, queued: bool) -> str:
         context = {"user_id": session.user_id, "session_plan": session.session_plan}
         question, text = turn.question, attempt.answer_text
 
+    if is_repeat:
+        log_repeated_work("revision", attempt_id=attempt_id)
     try:
         evaluation = scoring.evaluate_standalone_answer(
             context, question, text, retry_temporary=not queued,

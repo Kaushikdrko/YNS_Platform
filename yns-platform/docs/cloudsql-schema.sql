@@ -81,6 +81,9 @@ CREATE TABLE public.interview_turns (
     answer_version integer DEFAULT 1 NOT NULL,
     evaluation_status text DEFAULT 'pending'::text NOT NULL,
     evaluation_source jsonb,
+    scoring_claimed_at timestamp with time zone,
+    scoring_queued_at timestamp with time zone,
+    scoring_requeues integer DEFAULT 0 NOT NULL,
     CONSTRAINT interview_turns_answer_version_check CHECK ((answer_version >= 1)),
     CONSTRAINT interview_turns_evaluation_status_check CHECK ((evaluation_status = ANY (ARRAY['not_needed'::text, 'pending'::text, 'scored'::text, 'failed'::text])))
 );
@@ -323,3 +326,59 @@ ALTER TABLE ONLY public.interview_follow_ups
 ALTER TABLE ONLY public.interview_follow_ups
     ADD CONSTRAINT interview_follow_ups_turn_id_fkey
     FOREIGN KEY (turn_id) REFERENCES public.interview_turns(id) ON DELETE CASCADE;
+
+-- Added for revisions (migration 0007). The last two columns came with 0008.
+CREATE TABLE public.interview_attempts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    turn_id uuid NOT NULL,
+    answer_text text NOT NULL,
+    evaluation_status text DEFAULT 'pending'::text NOT NULL,
+    evaluation jsonb,
+    evaluation_source jsonb,
+    scoring_claimed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    scoring_queued_at timestamp with time zone,
+    scoring_requeues integer DEFAULT 0 NOT NULL,
+    CONSTRAINT interview_attempts_evaluation_status_check CHECK ((evaluation_status = ANY (ARRAY['pending'::text, 'scored'::text, 'failed'::text])))
+);
+
+ALTER TABLE ONLY public.interview_attempts
+    ADD CONSTRAINT interview_attempts_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.interview_attempts
+    ADD CONSTRAINT interview_attempts_turn_id_key UNIQUE (turn_id);
+
+ALTER TABLE ONLY public.interview_attempts
+    ADD CONSTRAINT interview_attempts_turn_id_fkey
+    FOREIGN KEY (turn_id) REFERENCES public.interview_turns(id) ON DELETE CASCADE;
+
+-- Added for reports written by the worker (migration 0008).
+CREATE TABLE public.report_jobs (
+    session_id uuid NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    claimed_at timestamp with time zone,
+    queued_at timestamp with time zone,
+    requeues integer DEFAULT 0 NOT NULL,
+    error_code text,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT report_jobs_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'failed'::text])))
+);
+
+ALTER TABLE ONLY public.report_jobs
+    ADD CONSTRAINT report_jobs_pkey PRIMARY KEY (session_id);
+
+ALTER TABLE ONLY public.report_jobs
+    ADD CONSTRAINT report_jobs_session_id_fkey
+    FOREIGN KEY (session_id) REFERENCES public.interview_sessions(id) ON DELETE CASCADE;
+
+-- Added for per-student hourly limits (migration 0009).
+CREATE TABLE public.usage_counts (
+    user_id uuid NOT NULL,
+    action text NOT NULL,
+    window_start timestamp with time zone NOT NULL,
+    used integer NOT NULL
+);
+
+ALTER TABLE ONLY public.usage_counts
+    ADD CONSTRAINT usage_counts_pkey PRIMARY KEY (user_id, action);

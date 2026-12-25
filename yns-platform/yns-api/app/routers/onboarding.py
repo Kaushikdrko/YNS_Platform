@@ -9,6 +9,7 @@ from app.database import get_db
 from app.dependencies import get_current_claims
 from app.models import AppUser, CareerProfile, JobPosting, OnboardingStatus
 from app.schemas.onboarding import OnboardingSubmitRequest, OnboardingSubmitResponse
+from app.services import rate_limits
 from app.services.resume_upload import (
     ResumeTooLarge,
     read_upload,
@@ -29,6 +30,12 @@ _RESUME_NOT_SAVED = (
 _RESUME_TOO_LARGE = (
     "Your profile is saved, but your resume is larger than 5 MB, so we didn't save it. "
     "You can add a smaller one from Resume in the sidebar, on your Profile page."
+)
+
+_RESUME_NOT_ANALYZED = (
+    "Your profile and resume are saved, but you've reached the hourly limit for resume "
+    "analysis, so we didn't analyze this one. You can add it again later from Resume in the "
+    "sidebar, on your Profile page."
 )
 
 _DB_USER_TYPE = {
@@ -161,12 +168,18 @@ def submit_onboarding(
 
 def _save_resume(db: Session, user_id: str, resume_file: UploadFile) -> str | None:
     """Upload and analyze the resume. Returns a warning if it wasn't saved."""
+    analyze = True
     try:
+        content = read_upload(resume_file.file)
+        try:
+            rate_limits.use(db, user_id, rate_limits.RESUME)
+        except rate_limits.LimitReachedError:
+            analyze = False
         resume = upload_and_store_resume(
             db,
             user_id=user_id,
             file_name=resume_file.filename or "resume",
-            content=read_upload(resume_file.file),
+            content=content,
             mime_type=resume_file.content_type,
         )
     except ResumeTooLarge:
@@ -176,6 +189,8 @@ def _save_resume(db: Session, user_id: str, resume_file: UploadFile) -> str | No
         logger.error("resume_upload_failed", exc_info=exc)
         return _RESUME_NOT_SAVED
 
+    if not analyze:
+        return _RESUME_NOT_ANALYZED
     # A failed analysis is logged there; the file itself is saved.
     try_parse_resume(resume)
     return None

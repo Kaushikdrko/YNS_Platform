@@ -44,7 +44,7 @@ GEMINI_ATTRIBUTES = {
     field: f"yns.ai.{field}"
     for field in (
         "task", "model", "prompt_version", "attempt", "result", "error_type", "status_code",
-        "input_tokens", "cached_tokens", "output_tokens", "thought_tokens",
+        "input_tokens", "cached_tokens", "output_tokens", "thought_tokens", "place_wait_ms",
     )
 }
 

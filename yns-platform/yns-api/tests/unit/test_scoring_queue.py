@@ -106,6 +106,17 @@ def test_a_task_names_the_answer_and_never_holds_its_text(connect, lines):
     assert lines() == []
 
 
+def test_a_report_task_names_only_the_session(connect):
+    cloud = connect()
+
+    scoring_queue.add_report_task("s1")
+
+    ((request, _timeout),) = cloud.sent
+    sent = json.loads(request.body)["task"]["httpRequest"]
+    assert sent["url"] == "https://worker.example.org/tasks/write-report"
+    assert json.loads(base64.b64decode(sent["body"])) == {"session_id": "s1"}
+
+
 @pytest.mark.parametrize(
     "reply", [{"status": 403}, {"status": 500}, {"error": requests.ConnectionError(MARKER)}]
 )

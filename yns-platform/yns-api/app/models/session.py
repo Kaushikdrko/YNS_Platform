@@ -81,6 +81,11 @@ class InterviewTurn(Base):
     # Which prompt version and model wrote ``evaluation``, and for which answer
     # version. It describes the current evaluation only if the versions match.
     evaluation_source: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # Queue mode only: when a worker took this answer, when its task was last added,
+    # and how often the sweep has added it again.
+    scoring_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scoring_queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scoring_requeues: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     # Loaded by a second query, so locking turns doesn't also lock these.
     follow_ups: Mapped[list["InterviewFollowUp"]] = relationship(
         lazy="selectin",

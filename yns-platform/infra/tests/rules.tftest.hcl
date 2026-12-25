@@ -134,6 +134,14 @@ run "the_worker_can_queue_tasks" {
     ])
     error_message = "The worker needs the settings for queueing tasks."
   }
+
+  assert {
+    condition = contains(
+      [for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : "${env.name}=${env.value}" if env.name == "GEMINI_MAX_CONCURRENT"],
+      "GEMINI_MAX_CONCURRENT=${var.worker_concurrency}",
+    )
+    error_message = "The worker's Gemini cap must match its concurrency."
+  }
 }
 
 run "timeout_fits_the_report" {

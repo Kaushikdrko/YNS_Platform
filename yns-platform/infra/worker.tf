@@ -71,6 +71,11 @@ resource "google_cloud_run_v2_service" "worker" {
         name  = "GEMINI_MODEL"
         value = var.gemini_model
       }
+      # One Gemini call for each request the instance takes at once.
+      env {
+        name  = "GEMINI_MAX_CONCURRENT"
+        value = tostring(var.worker_concurrency)
+      }
       # The worker queues tasks too: a report after the last score, and lost
       # work found by the sweep. A service can't refer to its own `uri`, so this
       # is Cloud Run's other URL for it, which is known in advance.

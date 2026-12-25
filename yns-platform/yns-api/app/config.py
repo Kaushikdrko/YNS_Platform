@@ -32,6 +32,14 @@ class Settings:
     voice_bucket: str = os.getenv("VOICE_BUCKET", "")
     # New interviews a student can start per day (US Central time).
     daily_session_limit: int = int(os.getenv("DAILY_SESSION_LIMIT", "10"))
+    # Gemini calls in flight at once in this process. Half of the API's 40 threads.
+    gemini_max_concurrent: int = int(os.getenv("GEMINI_MAX_CONCURRENT", "20"))
+    # Per student, per hour. See app/services/rate_limits.py.
+    job_import_hourly_limit: int = int(os.getenv("JOB_IMPORT_HOURLY_LIMIT", "20"))
+    resume_hourly_limit: int = int(os.getenv("RESUME_HOURLY_LIMIT", "10"))
+    # Database connections each process keeps, and how many more it may open.
+    db_pool_size: int = int(os.getenv("DB_POOL_SIZE", "5"))
+    db_max_overflow: int = int(os.getenv("DB_MAX_OVERFLOW", "10"))
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
     # "direct" scores answers in the API. "queue" hands them to app/worker.py
     # through Cloud Tasks, and needs the three settings below it.
@@ -49,6 +57,17 @@ class Settings:
         variation = self.attempt_score_variation
         if variation is not None and (not math.isfinite(variation) or variation < 0):
             raise RuntimeError("ATTEMPT_SCORE_VARIATION must be finite and nonnegative.")
+        for name, value in (
+            ("GEMINI_MAX_CONCURRENT", self.gemini_max_concurrent),
+            ("JOB_IMPORT_HOURLY_LIMIT", self.job_import_hourly_limit),
+            ("RESUME_HOURLY_LIMIT", self.resume_hourly_limit),
+            # SQLAlchemy reads a size of 0 as no limit at all.
+            ("DB_POOL_SIZE", self.db_pool_size),
+        ):
+            if value < 1:
+                raise RuntimeError(f"{name} must be at least 1.")
+        if self.db_max_overflow < 0:
+            raise RuntimeError("DB_MAX_OVERFLOW must be 0 or more.")
         if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
             raise RuntimeError(
                 f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "

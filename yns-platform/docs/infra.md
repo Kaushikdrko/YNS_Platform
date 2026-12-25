@@ -1,9 +1,9 @@
 # Infrastructure for the scoring worker
 
 Terraform in `infra/` describes what items 6 and 12 add. **Nothing has been applied.**
-Item 6's `terraform validate` and `terraform test` passed on 24 December 2026. The
-item 12 changes (the sweep, the timeout, a third alert) **have not been validated or
-tested yet**. Run both before the first plan.
+`terraform test` passed on 24 December 2026 for item 6, and on 25 December for item 12's sweep,
+timeout and third alert. Run `terraform validate` and `terraform test` again after any
+change, and before the first plan.
 
 ## What is managed
 
@@ -178,8 +178,24 @@ These are estimates, not measurements. Check current prices before a session.
 
 ## Gemini limit for the whole platform
 
-To be filled in by item 12b: the most Gemini calls in flight at once, from the limit for
-each API instance, the largest number of API instances, and the queue's limit.
+Each process makes at most `GEMINI_MAX_CONCURRENT` calls at once (default 20). A call waits
+up to 1 second for a place, then is refused as busy (503). A call that was given up on keeps
+its place until it really ends. The limit is per process, and each instance runs one.
+
+Most calls in flight across the platform:
+
+    API cap × most API instances + worker cap × most worker instances
+
+| Part | Cap | Most instances | Calls |
+|---|---|---|---|
+| API | 20 | **Not set.** `deploy.yml` passes no `--max-instances` | 20 × that number |
+| Worker | `worker_concurrency` (10) | 2 | 20 |
+
+- Terraform sets the worker's `GEMINI_MAX_CONCURRENT` from `worker_concurrency`.
+- The queue sends at most 10 tasks at once, so new worker calls are normally 10 or fewer.
+  Calls that were given up on can add to that, up to the worker's cap.
+- Item 13 sets the number of API instances, and so the total.
+- While a new revision replaces an old one, both can be calling.
 
 ## Limits and timeouts
 
