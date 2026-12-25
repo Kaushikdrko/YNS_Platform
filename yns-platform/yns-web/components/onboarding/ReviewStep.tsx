@@ -54,6 +54,7 @@ export function ReviewStep({ submission, onEdit }: ReviewStepProps) {
               <DetailItem label="Name" value={submission.name} />
               <DetailItem label="Profile" value={profileLabels[submission.user_type]} />
             </div>
+            <DetailItem label="Problem you want to solve" value={submission.problem_to_solve || 'Not added'} muted={!submission.problem_to_solve} />
           </section>
 
           <Separator />

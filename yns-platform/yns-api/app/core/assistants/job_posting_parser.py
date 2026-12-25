@@ -1,13 +1,14 @@
+from app.core.prompts.shared import DATA_RULE, data_block
 from app.core.schemas.student import JobPostingFacts
 from app.services.gemini_client import call_gemini
 
 # Change when the prompt text or how it is built changes.
-JOB_POSTING_PARSER_PROMPT_VERSION = "1"
+JOB_POSTING_PARSER_PROMPT_VERSION = "2"
 
 JOB_POSTING_PARSER_SYSTEM = (
     "Extract structured information from this job posting. If a field has no "
     "information available, return an empty list or None. Do not invent "
-    "information that isn't in the posting."
+    "information that isn't in the posting.\n\n" + DATA_RULE
 )
 
 
@@ -24,7 +25,7 @@ def parse_job_posting_text(
     header = "\n".join(header_lines)
 
     text = f"{header}\n\n{posting_text}" if header else posting_text
-    prompt = f"{text}\n\nExtract the job posting information."
+    prompt = f"{data_block('job_posting', text)}\n\nExtract the job posting information."
 
     raw = call_gemini(
         contents=prompt,

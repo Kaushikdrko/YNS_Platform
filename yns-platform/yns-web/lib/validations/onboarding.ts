@@ -9,6 +9,20 @@ export const allowedResumeMimeTypes = [
 
 export const allowedResumeExtensions = ['.pdf', '.doc', '.docx'];
 
+// Mirrors yns-api/app/schemas/onboarding.py.
+export const MAX_PROBLEM_LENGTH = 500;
+
+const purposeSchema = z
+  .string()
+  .trim()
+  .max(MAX_PROBLEM_LENGTH, `Use ${MAX_PROBLEM_LENGTH} characters or fewer.`);
+
+/** Lets the first step show the error. Later steps would hide it. */
+export function purposeError(value: string) {
+  const result = purposeSchema.safeParse(value);
+  return result.success ? null : result.error.issues[0].message;
+}
+
 export const hasValidResumeFile = (file: File | null) => {
   if (!file) return true;
 
@@ -25,6 +39,7 @@ export const onboardingSchema = z
     user_type: z.enum(['high_school', 'college', 'recent_grad'], {
       required_error: 'Please select who you are.',
     }),
+    problem_to_solve: purposeSchema.default(''),
     major: z.string().trim().default(''),
     target_field: z.string().trim().default(''),
     target_level: z.string().default(''),
@@ -120,6 +135,7 @@ export const onboardingSchema = z
 export const defaultValues = {
   name: '',
   user_type: '' as const,
+  problem_to_solve: '',
   major: '',
   target_field: '',
   target_level: '',

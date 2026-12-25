@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from app.database import get_db
 from app.dependencies import get_current_claims
 from app.main import app
-from app.models import Resume
+from app.models import CareerProfile, Resume
 from app.services import resume_upload
 
 USER_ID = "22222222-2222-4222-8222-222222222222"
@@ -120,17 +120,17 @@ def storage(db, monkeypatch):
     assert inside_transaction == []
 
 
-def submit(payload=None):
+def submit(payload=None, content=b"%PDF-1.4"):
     return TestClient(app).post(
         "/api/onboarding/submit",
         data={"payload": payload or json.dumps(PAYLOAD)},
-        files={"resume_file": ("cv.pdf", b"%PDF-1.4", "application/pdf")},
+        files={"resume_file": ("cv.pdf", content, "application/pdf")},
     ).json()
 
 
-def upload():
+def upload(content=b"%PDF-1.4"):
     return TestClient(app).post(
-        "/api/resumes", files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")}
+        "/api/resumes", files={"file": ("cv.pdf", content, "application/pdf")}
     ).json()
 
 
@@ -218,3 +218,92 @@ def test_a_failed_resume_upload_has_a_fixed_message(db, storage, monkeypatch, ca
     assert result["success"] is False
     assert result["error"] == "We couldn't save your resume. Please try again."
     assert any(record.message == "resume_upload_failed" for record in caplog.records)
+
+
+TOO_LARGE = b"x" * (resume_upload.MAX_RESUME_BYTES + 1)
+
+
+def test_an_oversized_resume_keeps_the_profile_and_warns(db, storage):
+    purpose = "Improve park access."
+    result = submit(json.dumps({**PAYLOAD, "problem_to_solve": purpose}), content=TOO_LARGE)
+
+    assert result["success"] is True
+    assert "larger than 5 MB" in result["warning"]
+    profile = saved_profile(db)
+    assert profile.user_id == USER_ID
+    assert profile.major == PAYLOAD["career_profile"]["major"]
+    assert profile.target_field == PAYLOAD["career_profile"]["target_field"]
+    assert profile.problem_to_solve == purpose
+    assert not resumes(db)
+    assert storage == {}
+
+
+def test_the_upload_route_refuses_an_oversized_resume(db, storage):
+    result = upload(TOO_LARGE)
+
+    assert result["success"] is False
+    assert result["error"] == "Resume must be 5 MB or smaller."
+    assert storage == {} and not resumes(db)
+
+
+def test_a_resume_of_exactly_the_limit_is_saved(db, storage):
+    assert upload(TOO_LARGE[:-1])["success"] is True
+    assert len(resumes(db)) == 1
+
+
+def test_reading_stops_once_the_limit_is_passed():
+    class Endless:
+        read_bytes = 0
+
+        def read(self, size):
+            self.read_bytes += size
+            return b"x" * size
+
+    file = Endless()
+    with pytest.raises(resume_upload.ResumeTooLarge):
+        resume_upload.read_upload(file)
+
+    assert file.read_bytes <= resume_upload.MAX_RESUME_BYTES + 64 * 1024
+
+
+def saved_profile(db):
+    return next(row for row in db.committed if isinstance(row, CareerProfile))
+
+
+def test_the_problem_to_solve_is_saved(db, storage):
+    assert submit(json.dumps({**PAYLOAD, "problem_to_solve": "  Cleaner water.  "}))["success"]
+
+    assert saved_profile(db).problem_to_solve == "Cleaner water."
+
+
+@pytest.mark.parametrize("payload", [PAYLOAD, {**PAYLOAD, "problem_to_solve": " "}])
+def test_resubmitting_without_an_answer_keeps_the_old_one(db, storage, monkeypatch, payload):
+    existing = CareerProfile(id="p1", user_id=USER_ID, problem_to_solve="Cleaner water.")
+
+    class Found(FakeQuery):
+        def first(self):
+            return existing
+
+    real_query = db.query
+    monkeypatch.setattr(
+        db, "query", lambda model: Found() if model is CareerProfile else real_query(model)
+    )
+
+    assert submit(json.dumps(payload))["success"]
+
+    assert existing.problem_to_solve == "Cleaner water."
+
+
+def test_an_overlong_problem_is_refused(db, storage):
+    result = submit(json.dumps({**PAYLOAD, "problem_to_solve": "x" * 501}))
+
+    assert result["success"] is False
+    assert not db.committed
+
+
+def test_the_problem_is_trimmed_before_checking_the_limit(db, storage):
+    purpose = "x" * 500
+    payload = {**PAYLOAD, "problem_to_solve": f"  {purpose}\n"}
+
+    assert submit(json.dumps(payload))["success"] is True
+    assert saved_profile(db).problem_to_solve == purpose

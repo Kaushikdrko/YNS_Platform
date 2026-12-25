@@ -4,11 +4,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from app.core.schemas.evaluation import TurnEvaluation
-from app.core.schemas.session import PlannedQuestion, SessionPlan
+from app.core.schemas.session import PlannedQuestion, SessionPlan, SessionType
 
 
 class CreateSessionRequest(BaseModel):
-    session_type: str
+    session_type: SessionType
     use_job_posting: bool = True
     job_posting_id: str | None = None
 

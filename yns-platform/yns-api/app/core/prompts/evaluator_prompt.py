@@ -1,5 +1,9 @@
+from app.core.prompts.planner_prompt import SKILL_DEFINITIONS
+from app.core.prompts.shared import ANSWERS_RULE, DATA_RULE, data_block, student_context
+from app.core.schemas.student import StudentProfile
+
 # Change when the prompt text or how it is built changes.
-EVALUATOR_PROMPT_VERSION = "1"
+EVALUATOR_PROMPT_VERSION = "2"
 
 EVALUATOR_SYSTEM = """You are the answer evaluator for Your Next Steps \
 (YNS), a nonprofit career mentorship platform. Your job is to score one \
@@ -48,27 +52,49 @@ differently next time — not just an observation about what was missing. \
 "Didn't mention outcomes" is an observation. "Next time, name the actual \
 metric that moved because of what you did" is actionable.
 
-## Output
+## Strengths can be empty
 
-Return the evaluation by calling the `submit_turn_evaluation` tool. Do not \
-respond in plain text."""
+`notable_strengths` holds only real strengths in this answer. If there are \
+none, return an empty list. Don't add an entry saying that there are none or \
+explaining why.
+
+""" + ANSWERS_RULE + "\n\n" + DATA_RULE
 
 
 def build_evaluator_prompt(
     question_text: str,
     question_category: str,
-    rubric_focus: list[str],
+    skills: list[str],
+    score_all: bool,
     answer_text: str,
-    student_passion_summary: str,
+    profile: StudentProfile,
+    job_posting_json: str | None = None,
 ) -> str:
-    rubric_text = ", ".join(rubric_focus) if rubric_focus else "general quality"
+    skill_lines = "\n".join(f"- {name}: {SKILL_DEFINITIONS[name]}" for name in skills)
+    instruction = (
+        "Score each of these skills once, and no others:"
+        if score_all
+        else "Score the one to three of these skills that fit the question best:"
+    )
+    job_context = (
+        "\n\nJob context (source facts):\n"
+        + data_block("job_posting", job_posting_json)
+        + "\nExplain how the answer demonstrates the relevant job competency; "
+        "do not assume unstated company expectations."
+        if job_posting_json
+        else ""
+    )
 
-    return f"""Question ({question_category}): {question_text}
+    return f"""Question ({question_category}):
+{data_block("question", question_text)}
 
-Rubric dimensions to score: {rubric_text}
+{instruction}
+{skill_lines}
 
-Student context: {student_passion_summary}
+Student:
+{student_context(profile)}{job_context}
 
-Student's answer: {answer_text}
+The student's submitted answer:
+{data_block("answer", answer_text)}
 
-Score this answer by calling submit_turn_evaluation."""
+Return the evaluation."""

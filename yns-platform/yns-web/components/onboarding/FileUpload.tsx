@@ -32,7 +32,7 @@ export function FileUpload<TFieldValues extends FieldValues>({ control, name, la
           <UploadCloud className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="text-base font-bold text-slate-900">Choose a resume file</span>
-        <span className="mt-1 text-xs text-slate-500">PDF, DOC, or DOCX. It is uploaded when you submit onboarding.</span>
+        <span className="mt-1 text-xs text-slate-500">PDF, DOC, or DOCX, up to 5 MB. It is uploaded when you submit onboarding.</span>
         <Input
           type="file"
           className="sr-only"

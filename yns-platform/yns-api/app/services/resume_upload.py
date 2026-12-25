@@ -1,6 +1,7 @@
 import logging
 import time
 from datetime import datetime, timezone
+from typing import BinaryIO
 
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,24 @@ from app.services.resume_storage import delete_resume, read_resume, save_resume
 """
 
 logger = logging.getLogger(__name__)
+
+# Stated beside the file picker in yns-web/components/onboarding/FileUpload.tsx.
+MAX_RESUME_BYTES = 5 * 1024 * 1024
+_CHUNK_BYTES = 64 * 1024
+
+
+class ResumeTooLarge(Exception):
+    pass
+
+
+def read_upload(file: BinaryIO) -> bytes:
+    """Read a resume, stopping as soon as it is over the size limit."""
+    content = bytearray()
+    while chunk := file.read(_CHUNK_BYTES):
+        content += chunk
+        if len(content) > MAX_RESUME_BYTES:
+            raise ResumeTooLarge
+    return bytes(content)
 
 
 def _safe_file_name(file_name: str) -> str:

@@ -37,7 +37,7 @@ def load_profile(
 
     if job_posting_id and not raw.get("job_posting_id"):
         raise HTTPException(status_code=404, detail="Job posting not found")
-    if not use_job_posting:
+    if not use_job_posting or (not job_posting_id and raw["user_type"] == "high_school"):
         raw = {**raw, "job_posting_id": None, "job_posting_parsed_facts": None}
 
     if (
