@@ -1,3 +1,6 @@
+# Change when the prompt text or how it is built changes.
+PLANNER_PROMPT_VERSION = "1"
+
 PLANNER_SYSTEM = """You are the session planner for Your Next Steps (YNS), a \
 nonprofit career mentorship platform founded by Dr. Klyne Smith. Your job is \
 not to "generate interview questions" — it is to design a YNS session that \

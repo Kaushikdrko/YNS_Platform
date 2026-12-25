@@ -164,13 +164,50 @@ parsed facts are persisted so it never re-parses.
 `client.models.generate_content()` elsewhere. Structured output passes the
 assistant's Pydantic `response_model` directly as `response_schema`
 (`response_mime_type="application/json"`) — no hand-written JSON-schema
-tool definitions, unlike the old Anthropic tool-use approach. One retry on
-validation failure (error appended to `contents`, re-raises on second
-failure → clean 502/500 from the global error handler). No manual prompt-
+tool definitions, unlike the old Anthropic tool-use approach. No manual prompt-
 caching code — Vertex AI's implicit caching (on by default, ~90% discount
 on repeated-prefix tokens above ~2048 tokens) covers what the old
 `cache_control: ephemeral` breakpoint did, with no code required;
 `usage_metadata.cached_content_token_count` is logged for visibility.
+
+### AI time limits, retries and errors
+
+Each call names a task. `app/services/ai_limits.py` gives each task a total
+time limit (15 to 60 seconds) covering every attempt and wait. The limits are
+estimates until real calls are measured, and they apply per task: one request
+that runs several tasks can take their sum.
+
+| Failure | Attempts | Then the caller gets | HTTP response |
+|---|---|---|---|
+| 429, 408, 500, 502, 503, 504 | up to 3, backoff with jitter | `APIError` | 502 |
+| Network error | up to 3, backoff with jitter | `AIUnavailableError` | 502 |
+| Output does not match the schema | 2, with a fixed message added | `AIOutputError` | 502 |
+| Other API status (400, 403, 404...) | 1 | `APIError` | 502 |
+| Google credentials | 1 | `GoogleAuthError` | 502 |
+| Time limit reached | no more | `AITimeoutError` | 504 |
+| Anything else | 1 | the exception | 500 |
+
+A retry is skipped when less than 3 seconds would be left for it. Some routers
+catch exceptions broadly and answer with their own status instead.
+
+The SDK is pinned (`google-genai==2.8.0`) and told to make one attempt. Its
+timeout covers each network read, not the whole call, so each attempt also runs
+in a thread that is abandoned at the deadline.
+
+### Request IDs and logs
+
+`app/middleware/request_context.py` gives every request a new ID (a caller's
+header is ignored), returns it as `X-Request-ID` and as `request_id` in error
+bodies, and answers unhandled errors. Logs from `app.*` are one JSON object per
+line (`app/log_config.py`), which replaces uvicorn's access log:
+
+- `ai_attempt`: task, prompt version, model, duration, tokens, attempt number,
+  result, whether it will retry, error type and status code.
+- `request`: method, route pattern, status, duration.
+
+Logs never hold prompts, answers, resume text, emails, tokens or exception
+messages. Exceptions appear as their types and code locations. Each prompt has a
+`*_PROMPT_VERSION` constant beside it; change it when the prompt changes.
 
 ---
 

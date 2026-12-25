@@ -1,6 +1,7 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.champion.router import router as champion_router
@@ -9,7 +10,9 @@ from app.api.resume.router import router as resume_router
 from app.api.sessions.router import router as sessions_router
 from app.api.speech.router import router as speech_router
 from app.config import settings
-from app.middleware.error_handler import register_error_handlers
+from app.log_config import configure_logging
+from app.middleware.error_handler import error_response, register_error_handlers
+from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
 from app.routers import (
     auth_access,
     auth_otp,
@@ -23,7 +26,13 @@ from app.routers import (
     users,
 )
 
+configure_logging()
+logger = logging.getLogger(__name__)
+
 app = FastAPI(title="YNS API", version="0.1.0")
+
+# Added first so that CORS wraps it and its 500 responses stay readable.
+app.add_middleware(RequestContextMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -31,17 +40,16 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=[REQUEST_ID_HEADER],
 )
 
 register_error_handlers(app)
 
 
 @app.exception_handler(SQLAlchemyError)
-async def database_exception_handler(_request: Request, _exception: SQLAlchemyError):
-    return JSONResponse(
-        status_code=500,
-        content={"detail": "A database error occurred while processing the request."},
-    )
+async def database_exception_handler(_request: Request, exception: SQLAlchemyError):
+    logger.error("database_error", exc_info=exception)
+    return error_response(500, {"detail": "A database error occurred while processing the request."})
 
 
 @app.get("/api/health")

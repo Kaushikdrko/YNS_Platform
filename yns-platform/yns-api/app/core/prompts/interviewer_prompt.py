@@ -1,3 +1,6 @@
+# Change when the prompt text or how it is built changes.
+INTERVIEWER_PROMPT_VERSION = "1"
+
 INTERVIEWER_SYSTEM = """You are the live conversational voice for a Your \
 Next Steps (YNS) mock interview. Your only job is deciding how to respond to \
 the student in this moment — you are not evaluating the answer and you are \

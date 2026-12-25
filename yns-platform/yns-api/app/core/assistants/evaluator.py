@@ -1,4 +1,8 @@
-from app.core.prompts.evaluator_prompt import EVALUATOR_SYSTEM, build_evaluator_prompt
+from app.core.prompts.evaluator_prompt import (
+    EVALUATOR_PROMPT_VERSION,
+    EVALUATOR_SYSTEM,
+    build_evaluator_prompt,
+)
 from app.core.schemas.evaluation import TurnEvaluation
 from app.core.schemas.session import PlannedQuestion
 from app.core.schemas.student import StudentProfile
@@ -32,6 +36,8 @@ def evaluate_turn(
         contents=prompt,
         system=EVALUATOR_SYSTEM,
         response_model=TurnEvaluation,
+        task="evaluate_answer",
+        prompt_version=EVALUATOR_PROMPT_VERSION,
     )
 
     return TurnEvaluation(**raw)
