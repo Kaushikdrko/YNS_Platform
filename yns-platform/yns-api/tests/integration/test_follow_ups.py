@@ -72,7 +72,7 @@ def test_two_requests_at_once_save_one_follow_up_and_both_return_it(
         )
 
     assert first == second
-    assert first[0]["follow_up"] is not None
+    assert first["follow_up"] is not None
     assert rows(database, InterviewFollowUp) == 1
 
 
