@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { AlertCircle, BriefcaseBusiness, Building2, CheckCircle2, Clock3, FileText, Lightbulb, LinkIcon, Loader2, Send, ShieldCheck, Sparkles } from 'lucide-react';
 
+import { CompanyResearchPanel } from '@/components/practice/CompanyResearchPanel';
 import { Alert } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
+import { useCompanyResearchAvailability } from '@/hooks/use-company-research';
 import type { JobPosting } from '@/hooks/use-job-posting';
 import type { PracticeMode } from '@/lib/practice-session';
 import { cn } from '@/lib/utils';
@@ -24,6 +26,7 @@ export function JobPostingSetup({ selectedMode, jobPosting, onStart }: JobPostin
     setBehavioralStyle,
     isImportingPosting,
     jobPostingId,
+    savedPosting,
     jobCompany,
     setJobCompany,
     jobTitle,
@@ -35,9 +38,18 @@ export function JobPostingSetup({ selectedMode, jobPosting, onStart }: JobPostin
     isLoadingJobPosting,
     isSavingJobPosting,
     jobPostingMessage,
+    setJobPostingMessage,
     jobPostingError,
     handleImportPosting,
+    savePosting,
   } = jobPosting;
+  const researchTarget = selectedMode === 'job_posting' && !isLoadingJobPosting && savedPosting?.id &&
+    savedPosting.company.trim() && savedPosting.job_title.trim() ? savedPosting : null;
+  const matchesResearchTarget = Boolean(researchTarget &&
+    jobCompany.trim() === researchTarget.company.trim() && jobTitle.trim() === researchTarget.job_title.trim());
+  const checkResearchAvailability = selectedMode === 'job_posting' && !isLoadingJobPosting &&
+    Boolean(jobCompany.trim() && jobTitle.trim()) && !matchesResearchTarget;
+  const canSaveForResearch = useCompanyResearchAvailability(checkResearchAvailability);
 
   return (
     <div className="min-h-[calc(100svh-4rem)] bg-[linear-gradient(180deg,#fbfaf7_0%,#fff4ef_100%)] px-4 py-5 sm:px-6 lg:min-h-screen lg:pl-[220px]">
@@ -168,6 +180,24 @@ export function JobPostingSetup({ selectedMode, jobPosting, onStart }: JobPostin
                 />
                 <p className="text-sm font-semibold leading-6 text-[#8a7c75]">Paste the full job description so the AI can generate more accurate questions.</p>
               </div>
+              {canSaveForResearch ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-3 rounded-xl"
+                  onClick={() => void savePosting(() => setJobPostingMessage('Your job posting is ready for practice.'))}
+                  disabled={!jobDescription.trim() || isSavingJobPosting || isImportingPosting}
+                >
+                  {isSavingJobPosting ? 'Saving posting…' : 'Save job posting'}
+                </Button>
+              ) : null}
+              {researchTarget?.id ? (
+                <CompanyResearchPanel
+                  key={JSON.stringify([researchTarget.id, researchTarget.company, researchTarget.job_title])}
+                  postingId={researchTarget.id}
+                  matchesDraft={matchesResearchTarget}
+                />
+              ) : null}
 
               </> : null}
               <Separator className="my-6" />

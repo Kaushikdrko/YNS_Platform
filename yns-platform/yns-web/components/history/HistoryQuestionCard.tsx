@@ -1,10 +1,11 @@
 import { Lightbulb, MessageSquareText, Sparkles } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { FollowUpExchange } from '@/components/practice/FollowUpExchange';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import type { Turn } from '@/lib/services/interview-assistant';
+import { skillName, type Turn } from '@/lib/services/interview-assistant';
 
 function getRatingClasses(rating?: number) {
   if (typeof rating !== 'number') return 'bg-[#f5efe8] text-[#71645e]';
@@ -42,6 +43,7 @@ export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
           <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[#71645e]">
             {answerText.trim() || 'Skipped — no answer submitted.'}
           </p>
+          {turn.follow_up ? <FollowUpExchange followUp={turn.follow_up} /> : null}
         </div>
 
         {evaluation ? (
@@ -54,7 +56,12 @@ export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
               <ul className="mt-3 space-y-2">
                 {evaluation.dimensions.map((dimension) => (
                   <li key={dimension.name} className="text-sm font-semibold leading-6 text-[#443730]">
-                    <span className="font-extrabold">{dimension.name} ({dimension.score}/5):</span> {dimension.rationale}
+                    <span className="font-extrabold">{skillName(dimension.name)} ({dimension.score}/5):</span> {dimension.rationale}
+                    {dimension.quote ? (
+                      <blockquote className="mt-1 border-l-2 border-[#ad2d1f]/40 pl-3 text-[#71645e]">
+                        “{dimension.quote}”
+                      </blockquote>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -73,7 +80,7 @@ export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-sm font-semibold text-[#8a7c75]">No notable strengths recorded.</span>
+                    <span className="text-sm font-semibold text-[#8a7c75]">No clear strength in this answer yet.</span>
                   )}
                 </div>
               </div>

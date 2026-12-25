@@ -3,7 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.api.champion.domain import MAX_SESSION_SECONDS
-from app.api.sessions import answers, scoring, service
+from app.api.sessions import answers, follow_ups, scoring, service
 from app.api.sessions.models import (
     AbandonSessionRequest,
     AbandonSessionResponse,
@@ -14,6 +14,9 @@ from app.api.sessions.models import (
     FinishSessionRequest,
     FinishSessionResponse,
     FocusAreaResponse,
+    FollowUpReply,
+    NextStepRequest,
+    NextStepResponse,
     SessionDetailResponse,
     SessionListResponse,
     SessionSummary,
@@ -72,6 +75,9 @@ def _session_matches_query(session: dict, turns: list[dict], query: str) -> bool
             ]
         )
         if answer_text.strip():
+            follow_up = turn.get("follow_up") or {}
+            searchable_values.append(follow_up.get("question") or "")
+            searchable_values.append(follow_up.get("reply_text") or "")
             evaluation = turn.get("evaluation") or {}
             searchable_values.extend(evaluation.get("notable_strengths") or [])
             searchable_values.extend(evaluation.get("notable_gaps") or [])
@@ -142,17 +148,13 @@ def list_sessions(
 ):
     sessions = get_sessions_for_user(user_id)
     turns_by_session: dict[str, list[dict]] = {}
-    has_query = bool(q and q.strip())
-
-    if has_query:
-        all_turns = get_turns_for_sessions([session["id"] for session in sessions])
-        for turn in all_turns:
-            turns_by_session.setdefault(turn["session_id"], []).append(turn)
+    for turn in get_turns_for_sessions([session["id"] for session in sessions]):
+        turns_by_session.setdefault(turn["session_id"], []).append(turn)
 
     summaries = []
     for session in sessions:
-        turns = turns_by_session.get(session["id"], []) if has_query else get_turns_for_session(session["id"])
-        if has_query and not _session_matches_query(session, turns, q or ""):
+        turns = turns_by_session.get(session["id"], [])
+        if q and not _session_matches_query(session, turns, q):
             continue
 
         summaries.append(_session_summary(session, turns))
@@ -161,27 +163,37 @@ def list_sessions(
 
 
 @router.get("/stats", response_model=DashboardStatsResponse)
-def get_dashboard_stats(user_id: str = Depends(get_current_student)):
-    return DashboardStatsResponse(**get_dashboard_stats_for_user(user_id))
+def get_dashboard_stats(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return DashboardStatsResponse(**get_dashboard_stats_for_user(user_id, time_zone))
 
 
 @router.get("/weekly-progress", response_model=WeeklyProgressResponse)
-def get_weekly_progress(user_id: str = Depends(get_current_student)):
-    return WeeklyProgressResponse(items=get_weekly_progress_for_user(user_id))
+def get_weekly_progress(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return WeeklyProgressResponse(items=get_weekly_progress_for_user(user_id, time_zone))
 
 
 @router.get("/weekly-goal", response_model=WeeklyGoalResponse)
-def get_weekly_goal(user_id: str = Depends(get_current_student)):
-    return WeeklyGoalResponse(**get_weekly_goal_for_user(user_id))
+def get_weekly_goal(
+    time_zone: str | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    return WeeklyGoalResponse(**get_weekly_goal_for_user(user_id, time_zone))
 
 
 @router.put("/weekly-goal", response_model=WeeklyGoalResponse)
 def update_weekly_goal(
     request: WeeklyGoalUpdateRequest,
+    time_zone: str | None = None,
     user_id: str = Depends(get_current_student),
 ):
     try:
-        return WeeklyGoalResponse(**update_weekly_goal_for_user(user_id, request.target_sessions))
+        return WeeklyGoalResponse(**update_weekly_goal_for_user(user_id, request.target_sessions, time_zone))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -241,12 +253,41 @@ def submit_turn(
     return answers.submit_answer(session_id, body)
 
 
+@router.post("/{session_id}/turns/{turn_index}/follow-up", response_model=NextStepResponse)
+def choose_next_step(
+    session_id: str,
+    turn_index: int,
+    body: NextStepRequest,
+    user_id: str = Depends(get_current_student),
+):
+    """Decide what follows a saved answer: one follow-up question, or moving on."""
+    service.get_owned_session(session_id, user_id)
+    turn = follow_ups.choose_next_step(session_id, turn_index, body.answer_version)
+    scoring.queue_answer(turn)
+    return NextStepResponse(turn=turn)
+
+
+@router.post("/{session_id}/turns/{turn_index}/follow-up/reply", response_model=SessionTurnDetail)
+def reply_to_follow_up(
+    session_id: str,
+    turn_index: int,
+    body: FollowUpReply,
+    user_id: str = Depends(get_current_student),
+):
+    """Save a reply, or a skip when the text is blank. Makes no AI call."""
+    service.get_owned_session(session_id, user_id)
+    turn = follow_ups.save_reply(session_id, turn_index, body)
+    scoring.queue_answer(turn)
+    return turn
+
+
 @router.post("/{session_id}/turns/{turn_index}/evaluate", response_model=SessionTurnDetail)
 def evaluate_saved_turn(
     session_id: str,
     turn_index: int,
     user_id: str = Depends(get_current_student),
 ):
+    """Score a saved answer. In queue mode the worker does that, so this only reads it."""
     return scoring.score_turn(service.get_owned_session(session_id, user_id), turn_index)
 
 
@@ -257,7 +298,9 @@ def finish_session(
     user_id: str = Depends(get_current_student),
 ):
     service.get_owned_session(session_id, user_id)
-    return answers.finish_session(session_id, body.answer if body else None)
+    finished = answers.finish_session(session_id, body.answer if body else None)
+    scoring.queue_remaining_answers(session_id)
+    return finished
 
 
 @router.patch("/{session_id}", response_model=AbandonSessionResponse)

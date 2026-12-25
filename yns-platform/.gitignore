@@ -29,6 +29,7 @@ docs/build-notes/
 
 # resumes saved by local runs
 .local-resumes/
+.local-logs/
 
 # local tooling downloads
 cloud-sql-proxy

@@ -94,12 +94,12 @@ REPORT_DICT = {
         {"category": "values", "score": 4, "notes": "Clear, personal connection to the mission."},
     ],
     "strengths": [
-        "Named the exact number of students impacted by the scheduling app.",
-        "Tied the values answer to a specific personal experience.",
+        {"text": "You named who used your app.", "quote": "used by 200 students", "question_id": 1},
+        {"text": "You tied it to a goal.", "quote": "education more accessible", "question_id": 3},
     ],
     "growth_areas": [
-        "Didn't explain design tradeoffs in the ETL pipeline answer.",
-        "Could describe the technical challenge in the first answer more.",
+        {"text": "Explain a tradeoff.", "quote": "Python and Airflow", "question_id": 2},
+        {"text": "Describe the challenge.", "quote": None, "question_id": 1},
     ],
     "recommended_next_steps": [
         "Rewrite the ETL answer explaining why Airflow was chosen over alternatives.",

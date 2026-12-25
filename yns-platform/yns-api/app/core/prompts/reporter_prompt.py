@@ -6,7 +6,7 @@ from app.core.schemas.session import QuestionCategory, QuestionDifficulty, Sessi
 from app.core.schemas.student import StudentProfile
 
 # Change when the prompt text or how it is built changes.
-REPORTER_PROMPT_VERSION = "2"
+REPORTER_PROMPT_VERSION = "6"
 
 REPORTER_SYSTEM = """You are the report writer for Your Next Steps (YNS), a \
 nonprofit career mentorship platform. You synthesize a full mock interview \
@@ -16,14 +16,19 @@ the most important document the student gets from YNS — write it that way.
 ## Voice examples
 
 Before: "Good communication skills."
-After: "When you described building the tutoring app, you named exactly \
-who changed and how — that specificity is what makes a hiring manager \
-lean in."
+After: text "You named exactly who changed and how, which lets a listener \
+picture your part.", quote "two students who had stopped coming joined again", \
+question_id 1.
 
 Before: "Work on being more specific."
-After: "In the leadership question, you said 'we handled the conflict' \
-three times. Practice saying 'I did X' for the parts that were yours — \
-hiring managers need to know what you specifically contributed."
+After: text "The team is clear here, but your own part isn't. Add one thing \
+you decided or did yourself.", quote "we handled the conflict", question_id 3.
+
+Before: "You offered a dismissive phrase instead of a real example."
+After: text "You say it went fine. Name one task from that week, so the \
+listener can picture it.", quote "it was fine", question_id 2. Many students \
+give a short answer because they are nervous or stuck, so write only about \
+the content, never their attitude.
 
 The "after" versions work because they point at a real moment from the \
 session and explain why it matters. The "before" versions could have been \
@@ -33,16 +38,20 @@ useless, and exactly what you must never write.
 ## Rules
 
 - Write in 2nd person: "you did X," never "the student did X."
-- Every strength and every growth area must reference a real moment from \
-the session with a quote. A strength or gap with no quote attached is not \
-specific enough to include.
+- Every strength and growth area has `text`, `quote` and `question_id`. \
+`question_id` is the number in the heading of the question it comes from \
+("Question 2" is 2), and `quote` comes from that question's submitted answer.
 - A quote is exact text from a submitted answer, never a paraphrase and never \
-text from a question or the evaluator's notes.
+text from a question or the evaluator's notes. Copy one short unbroken \
+passage, a phrase or a sentence and not a whole answer, and add no "...".
+- Put quoted words only in the `quote` field. `text`, category notes and next \
+steps contain no quotations from answers.
+- One quote per point is enough.
 - Give at most three strengths, and only real ones. If there are none, return \
 an empty list. Don't add an entry saying that there are none or explaining why.
 - Recommended next steps must be concrete actions the student can do this \
-week — "record yourself answering the values question and count how many \
-times you say 'I' versus 'we'" is concrete; "practice more" is not and must \
+week — "rewrite your values answer so it names one thing you did yourself" \
+is concrete; "practice more" is not and must \
 never appear.
 - Tone: warm but direct. You are not a therapist softening bad news, and \
 you are not a corporate reviewer filing a scorecard. You are a mentor who \
@@ -51,9 +60,14 @@ has read every answer closely and wants the student to actually improve.
 """ + ANSWERS_RULE + "\n\n" + DATA_RULE
 
 
-def _format_turn(turn: dict, position: int) -> str:
+def question_number(turn: dict, position: int) -> int:
+    """The number the prompt gives a question: its place in the interview."""
     index = turn.get("turn_index")
-    number = index + 1 if type(index) is int and index >= 0 else position
+    return index + 1 if type(index) is int and index >= 0 else position
+
+
+def _format_turn(turn: dict, position: int) -> str:
+    number = question_number(turn, position)
     category = turn.get("category")
     difficulty = turn.get("difficulty")
     overall = turn.get("overall")
@@ -78,13 +92,23 @@ def _format_turn(turn: dict, position: int) -> str:
     notes.append(f"Strengths: {'; '.join(turn.get('notable_strengths', [])) or 'none'}")
     notes.append(f"Gaps: {'; '.join(turn.get('notable_gaps', [])) or 'none'}")
 
+    follow_up = turn.get("follow_up")
+    follow_up_text = (
+        "\nFollow-up question:\n"
+        + data_block("follow_up_question", follow_up.question)
+        + "\nSubmitted reply, which is part of the answer and can be quoted:\n"
+        + data_block("reply", follow_up.reply_text)
+        if follow_up
+        else ""
+    )
+
     return f"""{heading}
 Question:
 {data_block("question", turn.get("question_text") or "")}
 Evaluator's notes:
 {data_block("evaluation", chr(10).join(notes))}
 Submitted answer:
-{data_block("answer", turn.get("answer_text") or "")}"""
+{data_block("answer", turn.get("answer_text") or "")}{follow_up_text}"""
 
 
 def build_reporter_prompt(

@@ -17,9 +17,11 @@ from pydantic import BaseModel
 from app.log_config import JsonFormatter
 from app.services import gemini_client
 from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
-from app.services.ai_limits import TASK_TIME_LIMITS
+from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
 
 MARKER = "SYNTHETIC-STUDENT-MARKER-7f3a"
+# A task whose attempts may use all the time it has.
+UNCAPPED = "parse_job_posting"
 
 
 class Answer(BaseModel):
@@ -109,13 +111,14 @@ def lines(caplog):
     return read
 
 
-def call(task="evaluate_answer"):
+def call(task="evaluate_answer", **options):
     return gemini_client.call_gemini(
         contents=MARKER,
         system=MARKER,
         task=task,
         prompt_version="1",
         response_model=Answer,
+        **options,
     )
 
 
@@ -147,6 +150,31 @@ def test_attempts_per_error_type(provide, lines, failure, raised, attempts, resu
     assert [line["attempt"] for line in lines()] == list(range(1, attempts + 1))
 
 
+@pytest.mark.parametrize(
+    "outcomes, raised, attempts",
+    [
+        ([api_error(429)], APIError, 1),
+        ([api_error(503)], APIError, 1),
+        ([httpx.ConnectError(MARKER)], AIUnavailableError, 1),
+        ([(TASK_TIME_LIMITS["evaluate_answer"], GOOD)], AIUnavailableError, 1),
+        ([BAD], AIOutputError, 2),
+        ([BAD, api_error(429)], APIError, 2),
+    ],
+    ids=["rate-limit", "provider-down", "network", "stalled", "wrong-output", "wrong-then-limit"],
+)
+def test_a_caller_that_retries_later_gets_one_try_on_temporary_errors(
+    provide, clock, lines, outcomes, raised, attempts
+):
+    provider = provide(*outcomes)
+
+    with pytest.raises(raised):
+        call(retry_temporary=False)
+
+    assert len(provider.calls) == attempts
+    assert sum(clock.sleeps) == 0
+    assert lines()[-1]["will_retry"] is False
+
+
 def test_temporary_failure_then_success_waits_with_backoff(provide, clock):
     provide(api_error(429), api_error(503), GOOD)
 
@@ -175,19 +203,19 @@ def test_temporary_retries_do_not_grow_the_prompt(provide):
 def test_each_attempt_gets_only_the_time_left(provide, clock):
     provider = provide((10.0, api_error(503)), GOOD)
 
-    call()
+    call(UNCAPPED)
 
     first, second = [c["config"].http_options.timeout for c in provider.calls]
-    assert first == TASK_TIME_LIMITS["evaluate_answer"] * 1000
+    assert first == TASK_TIME_LIMITS[UNCAPPED] * 1000
     assert second == int(first - (10.0 + clock.sleeps[0]) * 1000)
 
 
 def test_no_retry_without_enough_time_left(provide, clock):
-    limit = TASK_TIME_LIMITS["evaluate_answer"]
+    limit = TASK_TIME_LIMITS[UNCAPPED]
     provider = provide((limit - 2, api_error(503)))
 
     with pytest.raises(APIError):
-        call()
+        call(UNCAPPED)
 
     assert len(provider.calls) == 1
     assert clock.sleeps == []
@@ -196,13 +224,29 @@ def test_no_retry_without_enough_time_left(provide, clock):
 @pytest.mark.parametrize("failure", [httpx.ReadTimeout("slow"), api_error(504)])
 def test_failure_that_uses_up_the_time_is_a_timeout(provide, lines, failure):
     # Just short of the limit, as a coarse timer can be.
-    provider = provide((TASK_TIME_LIMITS["evaluate_answer"] - 0.001, failure))
+    provider = provide((TASK_TIME_LIMITS[UNCAPPED] - 0.001, failure))
 
     with pytest.raises(AITimeoutError):
-        call()
+        call(UNCAPPED)
 
     assert len(provider.calls) == 1
     assert lines()[0]["result"] == "timeout"
+
+
+def test_a_stalled_attempt_is_given_up_in_time_for_another(provide, lines):
+    # The provider would answer, but only just inside the whole task's limit.
+    provider = provide((TASK_TIME_LIMITS["evaluate_answer"] - 1, GOOD), GOOD)
+
+    assert call() == {"text": MARKER}
+
+    assert provider.calls[0]["config"].http_options.timeout == ATTEMPT_TIME_LIMITS["evaluate_answer"] * 1000
+    assert [line["will_retry"] for line in lines()] == [True, False]
+
+
+@pytest.mark.parametrize("task", sorted(ATTEMPT_TIME_LIMITS))
+def test_every_capped_task_has_time_for_a_second_full_attempt(task):
+    longest_wait = 1.5 * gemini_client.FIRST_RETRY_DELAY
+    assert 2 * ATTEMPT_TIME_LIMITS[task] + longest_wait <= TASK_TIME_LIMITS[task]
 
 
 @pytest.mark.parametrize("task", sorted(TASK_TIME_LIMITS))
@@ -277,7 +321,7 @@ def test_sdk_does_not_retry_underneath_us(monkeypatch, clock, status):
         call()
 
     assert len(requests_seen) == gemini_client.MAX_ATTEMPTS
-    assert requests_seen[0].headers["x-server-timeout"] == "30"
+    assert requests_seen[0].headers["x-server-timeout"] == "12"
 
 
 def test_attempt_log_has_every_field(provide, lines):
@@ -313,3 +357,33 @@ def test_logs_hold_no_student_content(provide, lines, capsys, outcomes):
     assert MARKER not in json.dumps(lines())
     captured = capsys.readouterr()
     assert MARKER not in captured.out + captured.err
+
+
+def test_research_decision_caps_one_json_request(provide):
+    from app.services.company_research.providers import gemini_decision
+
+    fake = provide(response(None))
+    decision = gemini_decision("{}", timeout_seconds=2)
+    assert decision.text == MARKER
+    assert decision.input_tokens == 11
+    assert decision.output_tokens == 10
+
+    request, = fake.calls
+    config = request["config"]
+    assert request["model"] == "gemini-3.5-flash-lite"
+    assert config.http_options.timeout == 2000
+    assert config.http_options.retry_options.attempts == 1
+    assert config.max_output_tokens == 2048
+    assert config.thinking_config.thinking_level == types.ThinkingLevel.LOW
+    assert config.response_mime_type == "application/json"
+    assert config.response_schema is None
+
+
+def test_research_decision_does_not_retry_transient_provider_error(provide):
+    from app.services.company_research.providers import gemini_decision
+
+    fake = provide(api_error(503), response(None))
+    with pytest.raises(APIError):
+        gemini_decision("{}", timeout_seconds=8)
+
+    assert len(fake.calls) == 1

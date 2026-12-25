@@ -36,13 +36,13 @@ Where they disagree with this plan, follow this plan.
 | 1 | [Champion access](#1-champion-access) | – | Authentication and authorization | Local part done, steps 4 and 5 on hold |
 | 2 | [Safe releases](#2-safe-releases) | – | Deployment gates, migrations | In progress (local part only, see below) |
 | 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Done |
-| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | 4a and step 9 done. 4b next |
-| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Steps 1 to 5 done (5a) |
-| 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Not started |
-| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Steps 1, 2, 4 and 5 done. The owner scores next |
-| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
-| 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
-| 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
+| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | Done |
+| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Done, except the budget alert, which is on hold |
+| 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Local part done. Creating the resources waits for staging |
+| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
+| 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Done |
+| 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Built locally. Score-variation calibration awaits item 7 |
+| 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Scoped for one LangGraph implementation |
 
 ### Staging and deployment are on hold
 
@@ -371,7 +371,7 @@ flowchart LR
 - It uses the same code and image as the API, but starts a separate small app.
 - Only Cloud Tasks can call it. Cloud Run checks this before our code runs.
 - A task contains the session ID, question index and answer version, never the answer itself.
-- It skips the AI call if the answer has changed or is already scored.
+- It skips the AI call if the answer has changed, is already scored, or its interview already has a report.
 - Temporary errors return a failure so the queue tries again. Permanent errors mark the answer `failed` and return success, so it stops.
 - Duplicate tasks are normal. The version check makes them harmless.
 
@@ -413,12 +413,12 @@ The answer is already saved, so the submission still succeeds and the answer sta
 **Done when**
 
 - [ ] Closing the tab right after submitting still produces a score.
-- [ ] Delivering a task twice saves one score.
+- [x] Delivering a task twice saves one score.
 - [ ] Stopping the worker mid-task leads to a successful retry.
 - [ ] Public requests to the worker are refused.
 - [ ] The web app still works with its own account.
 - [ ] The queue, worker and permissions can be rebuilt from code.
-- [ ] Load-test results and chosen limits are in the build notes.
+- [x] Load-test results and chosen limits are in the build notes.
 
 **Source:** R-I3, R-I5, A-F9, A-H1, A-H2.
 
@@ -504,7 +504,7 @@ flowchart TD
 1. Add a table for follow-ups, with one row per turn and sequence number. Store the question, the reason and the reply.
 2. Write the controller as a plain function: current state and AI suggestion in, next step out. It makes no network or database calls, so it's easy to test.
 3. Save the chosen follow-up, so a retry or refresh returns the same question.
-4. Bring back the interviewer call after the answer is saved. Give it the next main question so it can move on naturally.
+4. Bring back the interviewer call after the answer is saved. Give it the next main question so it can avoid repeating it in a follow-up. When moving on, show the next question directly.
 5. Score the whole exchange once, after it ends. Adding a reply raises the answer version, so any earlier score is discarded.
 6. Reduce the default from eight main questions to six.
 7. Show follow-ups in the interview, feedback and history pages.
@@ -515,11 +515,11 @@ flowchart TD
 
 **Done when**
 
-- [ ] Vague answers usually get a relevant follow-up, and complete answers usually don't. Agree on a target before testing.
-- [ ] No session exceeds its limits, even with failures and repeated requests.
-- [ ] Refreshing during a follow-up restores it.
-- [ ] An interviewer failure moves to the next question.
-- [ ] Simulated interviews finish without loops.
+- [x] Vague answers usually get a relevant follow-up, and complete answers usually don't. Agree on a target before testing.
+- [x] No session exceeds its limits, even with failures and repeated requests.
+- [x] Refreshing during a follow-up restores it.
+- [x] An interviewer failure moves to the next question.
+- [x] Simulated interviews finish without loops.
 
 **Source:** R-F1. The separate evidence table and AI revision loop were removed.
 
@@ -547,9 +547,9 @@ flowchart TD
 
 **Done when**
 
-- [ ] A student can retry from the feedback page and compare both attempts.
-- [ ] The original session and report never change.
-- [ ] Small score differences aren't shown as progress.
+- [x] A student can retry from the feedback page and compare both attempts.
+- [x] The original session and report never change.
+- [ ] Small score differences aren't shown as progress. The comparison withholds numeric changes until `ATTEMPT_SCORE_VARIATION` is set from item 7. Tests cover the cutoff with a configured value.
 
 **Source:** R-F4.
 
@@ -557,24 +557,19 @@ flowchart TD
 
 ### 10. Company research
 
-**Why.** Students can attach a job posting, but get no help understanding the employer. This is also a fair test of whether an agent beats a simpler design.
+**Why.** Give students a short, sourced employer brief to prepare for a job-posting interview.
 
 **Files:** new research module in `yns-api/app/`, reusing the network protection in `app/services/job_posting_import.py`
 
-**Part A: fixed version**
+**Steps**
 
-1. Run a few set searches, read the best pages and write one short brief.
-2. Give every claim a source link.
-3. Say "Not enough information found" when that's true.
+1. Build one LangGraph agent with two tools, search and read a public page. Call Gemini through `call_gemini()`.
+2. Enforce limits on searches, page reads, model calls, graph steps, time and cost in code.
+3. Write a short brief with a source link for every claim. Use only pages actually read for evidence. Say "Not enough information found" when the evidence is thin or the employer is ambiguous.
+4. Test offline first. Check the resulting briefs on five employers, including a small employer and employers with similar names. Record source support, usefulness, latency and cost.
+5. Add the brief to job-posting practice without making students wait for research to start the interview. The planner can use the brief if it is ready when the interview starts.
 
-**Part B: LangGraph agent**
-
-1. Give the agent the same two tools: search and read a page.
-2. Set firm limits on steps, time and cost.
-3. Compare both versions on the same 15 or so companies, including small employers.
-4. Ship the agent only if its briefs are clearly better supported or more useful for the cost. "Tested and not worth it" is a valid result.
-
-**Rules for both**
+**Rules**
 
 - Reuse the protection that blocks private network addresses, including after redirects.
 - Treat pages as untrusted. Instructions found on a page must not change what the system does.
@@ -585,8 +580,8 @@ flowchart TD
 
 - [ ] Every claim is supported by its source on the test companies.
 - [ ] Test pages containing malicious instructions don't change behavior.
-- [ ] Neither version exceeds its limits.
-- [ ] The comparison and final choice are in the build notes.
+- [ ] The agent stays within its limits, including when calls fail or run slowly.
+- [ ] The evaluation results and launch decision are in the build notes.
 
 **Source:** R-F6.
 
@@ -598,9 +593,9 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 
 | Fix | What to do | Done when |
 |---|---|---|
-| **History queries** | Use the existing `get_turns_for_sessions` for the normal list, not only for search | The number of queries stays the same for 10 or 100 sessions |
-| **Speech status race** | Change a job's status only if it is still in an allowed earlier status. If another request won, return its result | A finished or cancelled job never changes, even when polling and cancelling overlap |
-| **Stuck recordings** | Treat a job left `pending` for several minutes as failed. Today it can block new recordings in that session for up to 24 hours | A crashed upload no longer blocks recording |
+| **History queries** (done) | Use the existing `get_turns_for_sessions` for the normal list, not only for search | The number of queries stays the same for 10 or 100 sessions |
+| **Speech status race** (done) | Change a job's status only if it is still in an allowed earlier status. If another request won, return its result | A finished or cancelled job never changes, even when polling and cancelling overlap |
+| **Stuck recordings** (done) | Treat a job left `pending` for several minutes as failed. Today it can block new recordings in that session for up to 24 hours | A crashed upload no longer blocks recording |
 | **Audio deletion** | Confirm the voice bucket really has the one-day deletion rule mentioned in migration `003` | The rule is verified in each environment, or added |
 | **Next.js security** | Update from 14.2.15 to the latest 14.2 release | Type checks and main pages pass |
 
@@ -660,7 +655,7 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 | Question | Needed for | Suggested answer |
 |---|---|---|
 | What is the resume size limit? | 4 | 5 MB |
-| How many sessions per student per day? | 5 | Decide after measuring cost |
+| How many sessions per student per day? | 5 | 10. A session costs about 2 cents, without voice |
 | Which search provider should we use? | 10 | Compare price and terms at that time |
 | Who owns student privacy? | Reopening | A named YNS leader |
 

@@ -45,6 +45,13 @@ All paths below are relative to `yns-platform/`.
 Resume files are saved in `.local-resumes/` (ignored by git), not Supabase.
 Delete the folder when you delete the local database.
 
+Logs also go to `.local-logs/api.log` (ignored by git, no student text). For AI speed
+and cost per session, run this from `yns-api/`:
+`.venv/bin/python scripts/ai_baseline.py ../.local-logs/api.log`
+
+The script allows 100 interviews a day. To see the daily limit screen, start it with
+`DAILY_SESSION_LIMIT=1 ./scripts/dev-api.sh`.
+
 The database starts empty. Sign in with your usual account, and the app takes you
 through onboarding again, because profiles and sessions made on staging aren't
 copied.
@@ -52,6 +59,22 @@ copied.
 To stop, press `Ctrl+C` in both terminals, then run
 `docker compose -f docker-compose.dev.yml down`. Your data is kept. Add `-v` to
 delete it and start again.
+
+### Company briefs in job-posting practice
+
+Company research is off by default. To enable it, install the current API
+requirements and set `COMPANY_RESEARCH_ENABLED=true` and `TAVILY_API_KEY` in the
+local API environment. Use an approved Vertex AI project for Gemini. A research
+request can use Tavily credits and incur Gemini charges.
+
+In job-posting practice, save the posting, then select **Research this company**.
+You can start the interview while research runs. The API keeps a completed brief
+in memory for up to one hour. Restarting the API or reaching another process can
+clear the result from view. The interview can still start.
+
+The [offline evaluation guide](../yns-api/evals/company_research/README.md) has a
+credential-free check of the workflow and the examples reviewed against public
+employer pages.
 
 ## Run with the staging database
 

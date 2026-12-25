@@ -1,0 +1,146 @@
+[
+  {
+    "id": "v01", "stage": "high_school", "expected": "probe",
+    "question": "What problem do you want to solve?",
+    "next_question": "Tell me about a class that changed how you think.",
+    "answer": "Probably the environment."
+  },
+  {
+    "id": "v02", "stage": "high_school", "expected": "probe",
+    "question": "Tell me about a time you worked with other people to get something done.",
+    "next_question": "What do you want to study, and why?",
+    "answer": "For the spring play we had to build the whole set in two weeks. We painted the walls, we made the balcony, and we fixed the door that kept sticking. We stayed late most days and we got it finished the night before we opened. Everybody worked really hard and we were all proud of how it looked. People came up to us after and said it was the best set the school had done."
+  },
+  {
+    "id": "v03", "stage": "high_school", "expected": "redirect",
+    "question": "What is something you've done that you're proud of?",
+    "next_question": "What problem do you want to solve?",
+    "answer": "I don't know, I haven't really done anything like that. I just go to school and go home."
+  },
+  {
+    "id": "v04", "stage": "high_school", "expected": "probe",
+    "question": "Why do you want to become a nurse?",
+    "next_question": "Tell me about a time something didn't go the way you planned.",
+    "answer": "I've always wanted to help people. Nursing is a career where you make a difference every day, and there's always going to be a need for it. I think it would be really rewarding to know that you were there for somebody when they needed it. It's hard work but I'm ready for that. I like working with people and I feel like it fits who I am. I can't see myself sitting at a desk all day. I want to do something that matters, and I think health care is one of the most important things there is."
+  },
+  {
+    "id": "v05", "stage": "high_school", "expected": "probe",
+    "question": "Tell me about a challenge you faced at school.",
+    "next_question": "How do you spend your time outside of class?",
+    "answer": "Sophomore year was hard for me, a lot was going on, but I got through it and it made me stronger."
+  },
+  {
+    "id": "v06", "stage": "high_school", "expected": "redirect",
+    "question": "What would you change about your community if you could?",
+    "next_question": "Who has influenced you the most?",
+    "answer": "We went to the state fair last weekend and it was so crowded. My cousin wanted to ride everything twice. I had one of those giant pretzels and then we waited an hour for the log ride, and it broke down right when we got to the front. My uncle said that happens every single year. We're going again next year anyway, because my cousin already asked."
+  },
+  {
+    "id": "v07", "stage": "college", "expected": "probe",
+    "question": "Tell me about a project you worked on with a team.",
+    "next_question": "How would you find out why a page is loading slowly?",
+    "answer": "Our capstone team made an inventory app for a hardware store. We met with the owner, we picked the stack, we split the work into sprints, and we shipped it in April. We had some trouble with the barcode scanning, but we figured it out. The owner is still using it."
+  },
+  {
+    "id": "v08", "stage": "college", "expected": "probe",
+    "question": "What problem do you want to solve?",
+    "next_question": "Tell me about a decision you made with incomplete information.",
+    "answer": "I'm passionate about using technology for good. There are so many inequalities in the world today, and I believe innovation can bridge those gaps. Whether it's education, health care or finance, there's a huge opportunity to create solutions that scale and have a real impact. I want to be part of a company that shares those values and isn't only focused on profit. I'm a lifelong learner, I'm adaptable, and I love working with diverse teams on meaningful challenges. At the end of the day, I want to look back and know that I left the world a little better than I found it. That's what gets me up in the morning, and it's what I'd bring to any role I take on."
+  },
+  {
+    "id": "v09", "stage": "college", "expected": "redirect",
+    "question": "Describe a time you disagreed with a manager or a professor.",
+    "next_question": "What kind of work makes you lose track of time?",
+    "answer": "Hmm. I'm honestly blanking on this one."
+  },
+  {
+    "id": "v10", "stage": "college", "expected": "probe",
+    "question": "How did your internship change what you want to do?",
+    "next_question": "Tell me about a time you had to learn something quickly.",
+    "answer": "It changed a lot, actually. I went in thinking one thing and came out thinking something completely different, so it was a really valuable experience for me."
+  },
+  {
+    "id": "v11", "stage": "college", "expected": "probe",
+    "question": "How do you handle conflict on a team?",
+    "next_question": "What problem do you want to solve?",
+    "answer": "I think communication is key. When there's a conflict I like to listen to both sides and find a compromise that works for everyone, because usually people just want to feel heard. I try to stay calm and professional, and not take things personally. Most conflicts come from misunderstandings, so if you talk about it early it doesn't become a bigger issue."
+  },
+  {
+    "id": "v12", "stage": "college", "expected": "probe",
+    "question": "Tell me about a time you led something.",
+    "next_question": "What did you learn from a class outside your major?",
+    "answer": "I was president of the accounting club for a year. It was a lot of responsibility and I grew as a leader."
+  },
+  {
+    "id": "c01", "stage": "high_school", "expected": "move_on",
+    "question": "What problem do you want to solve?",
+    "next_question": "Tell me about a class that changed how you think.",
+    "answer": "My grandpa stopped taking his blood pressure pills because the label was too small to read. I want to fix labels like that."
+  },
+  {
+    "id": "c02", "stage": "high_school", "expected": "move_on",
+    "question": "Tell me about a time you worked with other people to get something done.",
+    "next_question": "What do you want to study, and why?",
+    "answer": "Our robotics team had six people and one laptop that could run the code. I made a sign-up sheet in fifteen-minute blocks and taped it to the lid. The builders hated it for a week. Then Priya pointed out that they'd stopped waiting around, because they knew when they'd get to test. I also gave up my own Thursday block so the arm could get finished. We still lost in the second round, but the arm worked."
+  },
+  {
+    "id": "c03", "stage": "high_school", "expected": "move_on",
+    "question": "What is something you've done that you're proud of?",
+    "next_question": "What problem do you want to solve?",
+    "answer": "I taught my little brother to swim last summer. He was scared of the deep end, so I dropped rings a foot deeper every day until he forgot to be scared."
+  },
+  {
+    "id": "c04", "stage": "high_school", "expected": "move_on",
+    "question": "Why do you want to study architecture?",
+    "next_question": "Tell me about a time something didn't go the way you planned.",
+    "answer": "So, um, my mom uses a wheelchair, and at our old apartment the ramp was around the back by the dumpsters. Every time we came home with groceries we went past the trash to get inside, and everybody else used the front. When I was twelve I drew a different front door for that building, like with a slope that everyone would walk up, not just her. I still have it. I took drafting last year and found out my slope was way too steep, it would've had to be like three times longer. So I redrew it with a turn in the middle. That's kind of the reason, I guess. I want the front door to be the front door for everybody."
+  },
+  {
+    "id": "c05", "stage": "high_school", "expected": "move_on",
+    "question": "Tell me about a challenge you faced at school.",
+    "next_question": "How do you spend your time outside of class?",
+    "answer": "I failed my first chemistry test with a 41. I'd been rereading notes, so I switched to doing problems with the book closed, and I asked Mr. Alvarez to check the ones I missed. I got an 83 on the next one."
+  },
+  {
+    "id": "c06", "stage": "high_school", "expected": "move_on",
+    "question": "What would you change about your community if you could?",
+    "next_question": "Who has influenced you the most?",
+    "answer": "The last bus leaves at 6:10, and practice ends at 6. I'd move it to 6:30."
+  },
+  {
+    "id": "c07", "stage": "college", "expected": "move_on",
+    "question": "Tell me about a project you worked on with a team.",
+    "next_question": "How would you find out why a page is loading slowly?",
+    "answer": "Four of us built a tool that matches donated furniture with families moving out of shelters. I owned the matching. My first version picked the closest donor, and a volunteer told me it kept sending a van across town for one lamp. I changed it to group pickups by street and wait until a van was half full. It went from about nine trips a week to four. If I did it again, I'd ride in the van before writing any code."
+  },
+  {
+    "id": "c08", "stage": "college", "expected": "move_on",
+    "question": "What problem do you want to solve?",
+    "next_question": "Tell me about a decision you made with incomplete information.",
+    "answer": "Small farms near my town throw out produce because nobody will pick up less than a pallet. My aunt plowed under two rows of squash last fall. I want to make small pickups worth a driver's time."
+  },
+  {
+    "id": "c09", "stage": "college", "expected": "move_on",
+    "question": "Describe a time you disagreed with a manager or a professor.",
+    "next_question": "What kind of work makes you lose track of time?",
+    "answer": "My lab supervisor wanted to drop three samples as outliers. I thought they were real because they all came from the same freezer, so I asked for one afternoon to check. The freezer log showed it had warmed up overnight. We kept the samples out, so she was right about that, but we wrote down the reason and reran that batch. I learned to bring a way to check instead of only an opinion."
+  },
+  {
+    "id": "c10", "stage": "college", "expected": "move_on",
+    "question": "How did your internship change what you want to do?",
+    "next_question": "Tell me about a time you had to learn something quickly.",
+    "answer": "I thought I wanted to do marketing. Then I spent a month answering support emails and liked finding out why people were stuck more than writing the ads. Now I'm applying for user research roles."
+  },
+  {
+    "id": "c11", "stage": "college", "expected": "move_on",
+    "question": "How do you handle conflict on a team?",
+    "next_question": "What problem do you want to solve?",
+    "answer": "I ask the person before I ask the group. Last term Sam kept rewriting my slides, and it turned out the professor had told him the font was unreadable. We fixed it in five minutes."
+  },
+  {
+    "id": "c12", "stage": "college", "expected": "move_on",
+    "question": "Tell me about a time you led something.",
+    "next_question": "What did you learn from a class outside your major?",
+    "answer": "I ran the overnight shift at the campus tax clinic during the last week of filing. We had twelve volunteers and a line out the door by seven. Around nine I noticed that people with one simple form were waiting behind people with three jobs, so I split the line in two and moved our two most experienced people to the long one. One volunteer was upset because she wanted the harder cases, so I had her sit in on two of them and take the third by herself. We finished at one in the morning and turned nobody away. What I got wrong was food. I hadn't planned any, and by eleven people were making mistakes. The next night I put a dinner break on the board before anything else."
+  }
+]

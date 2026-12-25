@@ -29,7 +29,12 @@ interview_sessions   user_id, session_type, status, session_plan (jsonb SessionP
                       started_at, completed_at, creation_key (unique per user)
 interview_turns      session_id, turn_index, question (jsonb), answer_text,
                       answer_version, evaluation_status, evaluation (jsonb),
+                      evaluation_source (jsonb),
                       unique(session_id, turn_index)
+interview_follow_ups  turn_id (deleted with its turn), sequence, kind
+                      (probe|redirect), question, reply_text (null while open,
+                      blank when skipped), created_at, replied_at,
+                      unique(turn_id, sequence)
 session_reports      session_id (PK), overall, category_breakdown, strengths,
                       growth_areas, recommended_next_steps, unscored_turns
                       (jsonb), generated_at
@@ -132,7 +137,7 @@ data through Cloud SQL (not direct calls between each other).
 
 1. **`planner.py` — question planner.** Input: `StudentProfile` + resume
    facts, `session_type` (behavioral|technical|mixed). Output: `SessionPlan`
-   (list of `PlannedQuestion`: category, difficulty, text, intent,
+   (six `PlannedQuestion`s by default, eight in older interviews: category, difficulty, text, intent,
    rubric_focus). Rules: 1 warmup + 1 stretch + 2-3 YNS values questions
    ("What problem do you want to solve?"), never "tell me about yourself,"
    reference real resume items.
@@ -146,15 +151,13 @@ data through Cloud SQL (not direct calls between each other).
      when blank. Supplied text goes between `<data>` tags and is never treated
      as instructions.
 
-2. **`interviewer.py` — conversational interviewer.** Not called at the moment:
-   its reply was never shown. Item 8 of the plan brings it back. Input: current
-   question, answer, last 3 turns. Output: `InterviewerResponse`
-   (`action`: ACKNOWLEDGE_AND_ADVANCE|PROBE|REDIRECT, `response_text`).
-   Trusted-mentor tone, never grades out loud or says "great answer!". Uses
-   the same `response_schema`-enforced structured output as the other three
-   assistants (pre-Gemini-migration this was the one plain-JSON/fence-
-   stripped exception — no longer needed since Gemini structured output
-   doesn't require a tool-use workaround).
+2. **`interviewer.py` — conversational interviewer.** Asked after an answer is
+   saved. Input: the question, the answer, the last 3 answers with their
+   follow-ups, and the next main question. Output: `InterviewerResponse`
+   (`action`: ACKNOWLEDGE_AND_ADVANCE|PROBE|REDIRECT, `response_text`). It only
+   suggests: `core/interview_controller.py` decides (see "Follow-up questions"
+   below). It never praises, grades, advises or mentions how the student speaks.
+   `python -m evals.follow_ups.run` checks it against 24 labelled answers.
 
 3. **`evaluator.py` — scores one answer,** after it is saved (see "Saving and
    scoring answers" below). Output: `TurnEvaluation` (scored
@@ -164,9 +167,16 @@ data through Cloud SQL (not direct calls between each other).
 
 4. **`reporter.py` — full session report,** once at completion. Output:
    `SessionReport` (overall, category_breakdown, 0-3 strengths, 2-3 growth
-   areas w/ quotes, 3 concrete next steps). It is given each whole answer with the evaluator's
+   areas, 3 concrete next steps). Each strength and growth area is `text`,
+   `quote` and `question_id` (the question's number, from 1). It is given each whole answer with the evaluator's
    skill scores, rationales and quotes. Question labels use positions in the original interview.
-   Quotes are not yet checked by code. 2nd-person, warm-but-direct,
+   Code checks every evaluation and report quote against the answer before
+   saving (`core/assistants/quotes.py`); spacing, case, quotation-mark style and
+   an ellipsis at either end and added
+   end punctuation are allowed, and anything else is removed, keeping
+   the text. Saved evaluations are checked again when read. Quoted
+   passages inside feedback prose are only counted in the log. Old reports store
+   strengths and growth areas as plain text and still load. 2nd-person, warm-but-direct,
    never sycophantic, never vague ("good communication" fails the bar).
 
 **Not one of the four, but also lives here and also calls Gemini:**
@@ -199,9 +209,9 @@ on repeated-prefix tokens above ~2048 tokens) covers what the old
 ### AI time limits, retries and errors
 
 Each call names a task. `app/services/ai_limits.py` gives each task a total
-time limit (15 to 60 seconds) covering every attempt and wait. The limits are
-estimates until real calls are measured, and they apply per task: one request
-that runs several tasks can take their sum.
+time limit (6 to 60 seconds) covering every attempt and wait. They apply per
+task: one request that runs several tasks can take their sum. Scoring, planning
+and reports also have a limit per attempt, so a stalled call leaves time to retry.
 
 | Failure | Attempts | Then the caller gets | HTTP response |
 |---|---|---|---|
@@ -210,6 +220,7 @@ that runs several tasks can take their sum.
 | Output does not match the schema | 2, with a fixed message added | `AIOutputError` | 502 |
 | Other API status (400, 403, 404...) | 1 | `APIError` | 502 |
 | Google credentials | 1 | `GoogleAuthError` | 502 |
+| Attempt limit reached, with time left | up to 3, backoff with jitter | `AITimeoutError` | 504 |
 | Time limit reached | no more | `AITimeoutError` | 504 |
 | Anything else | 1 | the exception | 500 |
 
@@ -223,7 +234,7 @@ in a thread that is abandoned at the deadline.
 ### Saving and scoring answers
 
 `app/api/sessions/`: `answers.py` holds the rules for saving answers and ending a
-session, `scoring.py` scores saved answers, and `service.py` creates sessions.
+session, `follow_ups.py` chooses the next step and saves replies, `scoring.py` scores saved answers, and `service.py` creates sessions.
 
 **Saving.** The browser sends the question index, the text and `base_version`, the
 last version it saw (0 if none). One short transaction locks the session row, then
@@ -234,15 +245,64 @@ the answers:
 | Session is not in progress | 409 |
 | Index out of range, or past the next question with nothing saved | 422 |
 | Same text as saved | The saved answer (a retry) |
+| Different text, and a follow-up was asked | 409 `answer_locked` |
 | `base_version` matches | Saved, version goes up, old score cleared |
 | `base_version` is out of date | 409 with the current answer |
 
 Blank text is a skip. It follows the same rules.
 
-**Scoring** happens after saving, in its own request, with no transaction open
+**Follow-up questions.** After saving an answer, the browser asks for the next step
+(`POST .../follow-up`). The interviewer suggests one and `interview_controller.py`,
+plain code with no database or network, decides whether to ask one follow-up or move
+directly to the next question. There is at most one follow-up per question and three per
+interview, and none for a skipped, edited or already scored answer, an interview that has
+ended, or a question the student has moved past. When none is allowed, no AI call is made.
+
+The interviewer is called between two short transactions, and the second checks everything
+again, so an edit, a finish or another request during the call is respected. A saved
+follow-up is returned to every later request without an AI call. The interviewer has 6
+seconds, with no retry after a temporary failure. Any failure moves the interview on (200,
+logged as `interviewer_failed`).
+
+A reply (`POST .../follow-up/reply`) is final. One with text raises `answer_version` and
+clears any score. A blank one is a skip and leaves the version alone. An open follow-up
+never blocks the next question, the finish or the report, and counts as skipped.
+
+The answer and its reply are scored, reported on and quote-checked together, as two separate
+texts: a quote must be inside one of them. Without a reply, the evaluator and the report
+writer get exactly the text they would get if no follow-up had been asked.
+
+**Scoring** happens after the exchange ends, in its own request, with no transaction open
 during the AI call. `evaluation_status` is `not_needed` (blank), `pending`, `scored`
 or `failed` (can be retried). A score is saved only if the answer's version is still
 the one that was scored.
+
+Who asks for the score depends on `SCORING_MODE`:
+
+| | `direct` (default) | `queue` |
+|---|---|---|
+| When the interview moves on, or a follow-up is answered or skipped | The browser calls `/evaluate`, which scores it | The API adds a Cloud Task. `/evaluate` only returns the turn |
+| When the interview finishes | Nothing | Every `pending` or `failed` answer is queued again |
+| Temporary AI failure | Marked `failed` | Stays `pending`, and Cloud Tasks tries again |
+| Before a report | Unscored answers are scored | The same, after waiting up to 15 seconds for `pending` ones |
+
+`queue` needs `SCORING_QUEUE`, `SCORING_WORKER_URL` and `SCORING_CALLER_ACCOUNT`; the
+app does not start without them. The browser behaves the same in both modes.
+
+**Scoring worker** (`app/worker.py`). The API's image, started as `app.worker:app`,
+serves `POST /tasks/score`, `POST /tasks/score-attempt` and `GET /health`. Cloud Run admits
+only the Cloud Tasks account before our code runs, so the worker must stay private. An
+original-answer task holds the session ID, question index and answer version. The worker
+skips the AI call if the turn is gone, empty, scored or at
+another version, or if the report is already saved. It tries once on a temporary failure
+and leaves the retries to Cloud Tasks. A temporary failure (rate limit, provider down, time limit, database)
+returns 503. A permanent one marks the answer `failed` and returns 200. Tasks can arrive
+twice: the first score saved is kept.
+
+Tasks are added by `app/services/scoring_queue.py` after the change is committed, with
+a 3-second limit. If that fails it is logged as `scoring_not_queued` and the answer stays
+`pending`. `yns-api/scripts/load_test_scoring.py` measures the worker with a fake provider
+on the local test database.
 
 **Finishing** locks the answers, which can still be scored. Answering the last
 question does not finish the interview. Finishing twice returns the same result.
@@ -250,6 +310,35 @@ question does not finish the interview. Finishing twice returns the same result.
 **Reports** need a finished session. Answers with no score are tried first. Any
 that still fail are listed in `unscored_turns`, which is saved with the report. If
 none could be scored, no report is saved. A session keeps its first report.
+
+**Where a score came from.** `evaluation_source` holds `prompt_version`, `model`
+and `answer_version`. It describes the current evaluation only when that version
+equals the turn's (an edit or a reply clears the evaluation but leaves this). A score that
+includes a reply has `-follow-up` added to its prompt version. Rows scored
+before migration 0005 have none.
+
+**Answer revisions** (`app/api/attempts/`) belong to an original scored turn from a
+completed interview. The feedback page lists them with `GET /api/sessions/{session_id}/attempts`.
+`POST /api/sessions/{session_id}/turns/{turn_index}/attempts` saves one revision and starts
+scoring. Sending the same cleaned text again returns the saved revision. `/attempts/score`
+retries scoring. The worker receives just the revision ID. Revision writes go to
+`interview_attempts`, so the original report and dashboard queries keep using the original turns.
+Scoring claims the revision for up to 60 seconds before calling the evaluator. The claim
+is saved before the call. An expired claim can be replaced, and only the current claim
+holder can save the result.
+
+The revision is scored as an answer to the main question. The comparison can show a numeric
+skill difference when both answers used the same model and prompt version and the difference is
+at least `ATTEMPT_SCORE_VARIATION` on the five-point scale. The setting stays unset until
+the normal variation is measured. Feedback and grounded quotes are available without it.
+
+**Daily limit.** A student can start `DAILY_SESSION_LIMIT` interviews (default 10)
+per day, counted from midnight US Central time; abandoned ones count. It is
+checked before any AI call and again when saving, under a per-student advisory
+lock that is never held during a call. Over it, `POST /sessions/` returns 429 with
+code `daily_limit_reached`. A repeated `Idempotency-Key` returns its session.
+Starts sent at the same moment may each pay for a plan, though only the allowed
+number is saved. Failed starts don't count.
 
 A turn's `created_at` is when the question was first answered (or skipped, until it
 is answered). Activity counts use it, and edits don't move it.
@@ -261,13 +350,20 @@ header is ignored), returns it as `X-Request-ID` and as `request_id` in error
 bodies, and answers unhandled errors. Logs from `app.*` are one JSON object per
 line (`app/log_config.py`), which replaces uvicorn's access log:
 
-- `ai_attempt`: task, prompt version, model, duration, tokens, attempt number,
-  result, whether it will retry, error type and status code.
+- `ai_attempt`: task, prompt version, model, duration, time since the call began,
+  tokens, attempt number, result, whether it will retry, error type and status code.
+- `session_created`, `session_request`: the session ID, so that a request's AI
+  calls can be counted toward a session.
+- `interviewer_failed`: the interviewer gave nothing usable, so the interview moved on.
+- `scoring_postponed`, `scoring_failed`: the worker's temporary and permanent failures.
 - `request`: method, route pattern, status, duration.
 
 Logs never hold prompts, answers, resume text, emails, tokens or exception
 messages. Exceptions appear as their types and code locations. Each prompt has a
 `*_PROMPT_VERSION` constant beside it; change it when the prompt changes.
+
+`yns-api/scripts/ai_baseline.py` reads these lines and prints p50 and p95 time and
+tokens per task, and cost per session. It holds the prices and their date.
 
 ---
 
@@ -277,7 +373,9 @@ messages. Exceptions appear as their types and code locations. Each prompt has a
 GET    /api/health
 POST   /api/sessions/                 → create session + plan (optional Idempotency-Key header)
 POST   /api/sessions/{id}/turns       → save an answer or a skip, no AI call
-POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer
+POST   /api/sessions/{id}/turns/{index}/follow-up         → one follow-up question, or move on
+POST   /api/sessions/{id}/turns/{index}/follow-up/reply   → save a reply or a skip, no AI call
+POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer (queue mode: only returns it)
 POST   /api/sessions/{id}/finish      → finish, saving a last unsaved answer with it
 PATCH  /api/sessions/{id}             → abandon an unfinished session, nothing else
 POST   /api/resume/parse              → parse uploaded PDF into ResumeFacts
@@ -295,6 +393,8 @@ GET/DELETE /api/sessions/{id}/transcriptions/{job_id}
 GET    /api/users, /api/users/{id}
 POST   /api/onboarding/submit         → full onboarding write (Phase 3, was direct-to-Supabase)
 GET    /api/career-profiles(/user/{id})
+GET    /api/profile/purpose           → {"problem_to_solve": string | null}, the caller's own
+PUT    /api/profile/purpose           → blank clears it; 404 if onboarding isn't done
 GET    /api/job-postings/user/{id}
 POST   /api/job-postings              → upsert current user's job posting (Phase 3)
 GET    /api/resumes/user/{id}
@@ -357,12 +457,17 @@ on completion redirects to `/practice/session/{sessionId}/feedback`
 dashboard via `components/dashboard/PracticeCards.tsx`.
 
 Turn-by-turn, `PracticeSession` calls `submitAssistantTurn`.
-`InterviewFeedbackPage` loads the session with `getSessionDetail(id)` and the
-report with `generateAssistantReport(id)`.
+`InterviewFeedbackPage` uses `hooks/use-interview-feedback.ts`, which loads the session
+and its report. If there is no report yet, it asks for one, shows "Scoring in progress"
+and reads the answers again every 4 seconds until that request returns. It fails after 3
+minutes at most, with a retry. A reload or a later visit does the same.
 
 **Dashboard** (`app/dashboard/page.tsx`): stats, weekly progress, weekly goal
 and focus area come from `/api/sessions/stats`, `/weekly-progress`,
-`/weekly-goal` (GET and PUT) and `/focus-area`.
+`/weekly-goal` (GET and PUT) and `/focus-area`. The focus area is the skill with the
+lowest average over the last 12 completed sessions (at least two scores).
+`/stats` and `/weekly-progress` take `?time_zone=` (IANA name, UTC if unknown)
+for the streak and the chart, and `/weekly-goal` takes it for its week.
 
 **Two API-calling conventions in active use, both authenticated:**
 - `lib/utils/api-client.ts` — `apiFetch`, attaches `Authorization: Bearer

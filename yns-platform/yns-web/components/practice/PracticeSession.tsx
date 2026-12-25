@@ -50,6 +50,21 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
   useSavedJobPostingLoad(selectedMode, jobPosting);
   const { session } = interview;
 
+  if (session.dailyLimitMessage) {
+    return (
+      <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
+        <Sidebar />
+
+        <InterviewNotice
+          title="That's all for today"
+          description={session.dailyLimitMessage}
+          linkPath="/history"
+          linkLabel="Review Past Interviews"
+        />
+      </main>
+    );
+  }
+
   if (session.isAbandoned || (session.isResuming && !session.id && session.error)) {
     return (
       <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
@@ -128,7 +143,7 @@ function PracticeInterview({ selectedMode, urlSessionId, onCreated }: PracticeIn
               <button
                 type="button"
                 onClick={() => interview.finish.open('end')}
-                disabled={session.isCompleting || session.isPreparingInterview || session.ended !== null || interview.voice.isActive}
+                disabled={session.isCompleting || session.isPreparingInterview || session.ended !== null || interview.voice.isActive || interview.exchange.isBusy}
                 className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e8ded4] bg-white px-5 text-sm font-extrabold text-[#71645e] shadow-sm transition hover:bg-[#faf7f2] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X className="h-4 w-4" aria-hidden="true" />

@@ -1,3 +1,4 @@
+import math
 import os
 from dataclasses import dataclass
 
@@ -8,6 +9,11 @@ load_dotenv()
 # The only project where OTP_BYPASS may be on. Naming the one safe project,
 # rather than production, means an unexpected project ID is refused too.
 _OTP_BYPASS_PROJECT_ID = "yns-interview-staging"
+
+
+def _attempt_score_variation() -> float | None:
+    value = os.getenv("ATTEMPT_SCORE_VARIATION", "").strip()
+    return float(value) if value else None
 
 
 @dataclass(frozen=True)
@@ -24,14 +30,41 @@ class Settings:
     resend_api_key: str = os.getenv("RESEND_API_KEY", "")
     otp_from_email: str = os.getenv("OTP_FROM_EMAIL", "YNS <onboarding@resend.dev>")
     voice_bucket: str = os.getenv("VOICE_BUCKET", "")
+    # New interviews a student can start per day (US Central time).
+    daily_session_limit: int = int(os.getenv("DAILY_SESSION_LIMIT", "10"))
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
+    # "direct" scores answers in the API. "queue" hands them to app/worker.py
+    # through Cloud Tasks, and needs the three settings below it.
+    scoring_mode: str = os.getenv("SCORING_MODE", "direct")
+    # projects/P/locations/L/queues/scoring
+    scoring_queue: str = os.getenv("SCORING_QUEUE", "")
+    # The worker's base URL, which is also the audience of each task's token.
+    scoring_worker_url: str = os.getenv("SCORING_WORKER_URL", "")
+    # The service account Cloud Tasks signs in to the worker as.
+    scoring_caller_account: str = os.getenv("SCORING_CALLER_ACCOUNT", "")
+    # Until normal score variation is measured, comparisons show feedback only.
+    attempt_score_variation: float | None = _attempt_score_variation()
 
     def __post_init__(self) -> None:
+        variation = self.attempt_score_variation
+        if variation is not None and (not math.isfinite(variation) or variation < 0):
+            raise RuntimeError("ATTEMPT_SCORE_VARIATION must be finite and nonnegative.")
         if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
             raise RuntimeError(
                 f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "
                 "Turn it off to start the API."
             )
+        if self.scoring_mode not in ("direct", "queue"):
+            raise RuntimeError("SCORING_MODE must be 'direct' or 'queue'.")
+        if self.scoring_mode == "queue":
+            needed = {
+                "SCORING_QUEUE": self.scoring_queue,
+                "SCORING_WORKER_URL": self.scoring_worker_url,
+                "SCORING_CALLER_ACCOUNT": self.scoring_caller_account,
+            }
+            missing = [name for name, value in needed.items() if not value.strip()]
+            if missing:
+                raise RuntimeError(f"SCORING_MODE=queue also needs {', '.join(missing)}.")
 
     @property
     def cors_origins(self) -> list[str]:

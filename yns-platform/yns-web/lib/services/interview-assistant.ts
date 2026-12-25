@@ -39,6 +39,13 @@ export type CreateAssistantSessionResponse = {
 
 export type EvaluationStatus = 'not_needed' | 'pending' | 'scored' | 'failed';
 
+export type FollowUp = {
+  kind: 'probe' | 'redirect';
+  question: string;
+  /** Null while open, empty when skipped. */
+  reply_text: string | null;
+};
+
 export type Turn = {
   turn_index: number;
   question: PlannedQuestion;
@@ -46,6 +53,7 @@ export type Turn = {
   answer_version: number;
   evaluation_status: EvaluationStatus;
   evaluation: TurnEvaluation | null;
+  follow_up?: FollowUp | null;
 };
 
 export type AnswerSubmission = {
@@ -60,11 +68,18 @@ export type CategoryScore = {
   notes: string;
 };
 
+export type ReportPoint = {
+  text: string;
+  /** Exact words from the answer to question `question_id`, checked by the API. */
+  quote: string | null;
+  question_id: number | null;
+};
+
 export type SessionReport = {
   overall: number;
   category_breakdown: CategoryScore[];
-  strengths: string[];
-  growth_areas: string[];
+  strengths: ReportPoint[];
+  growth_areas: ReportPoint[];
   recommended_next_steps: string[];
 };
 
@@ -137,7 +152,8 @@ export type InterviewFeedbackItem = {
   questionNumber: number;
   questionText: string;
   userAnswer: string;
-  aiFeedback: string;
+  followUp?: FollowUp | null;
+  dimensions: EvaluationDimension[];
   score?: number;
   strengths: string[];
   improvements: string[];
@@ -156,6 +172,48 @@ export type InterviewFeedbackSession = {
   mainImprovementArea?: string;
   items: InterviewFeedbackItem[];
 };
+
+const SKILL_NAMES: Record<string, string> = {
+  specificity: 'Specificity',
+  self_awareness: 'Self-awareness',
+  technical_depth: 'Technical depth',
+  ownership: 'Ownership',
+  alignment_to_passion: 'Alignment to your purpose',
+  communication_clarity: 'Communication clarity',
+  problem_solving: 'Problem solving',
+};
+
+/** A skill as a student reads it. Old evaluations may use other names. */
+export function skillName(name: string) {
+  const readable = name.replace(/_/g, ' ');
+  return SKILL_NAMES[name] ?? readable.charAt(0).toUpperCase() + readable.slice(1);
+}
+
+// Below this average, no skill is called a strength.
+const ADEQUATE_SCORE = 3;
+
+/** The current skill with the highest average score, with that average. */
+export function strongestSkill(evaluations: (TurnEvaluation | null)[]) {
+  const dimensions = evaluations.flatMap((evaluation) => evaluation?.dimensions ?? []);
+  let best: { name: string; average: number } | undefined;
+
+  for (const name of Object.keys(SKILL_NAMES)) {
+    const scores = dimensions.filter((dimension) => dimension.name === name).map((dimension) => dimension.score);
+    if (scores.length === 0) continue;
+    const average = scores.reduce((total, score) => total + score, 0) / scores.length;
+    if (!best || average > best.average) best = { name, average };
+  }
+
+  if (!best) return undefined;
+  if (best.average < ADEQUATE_SCORE) return 'Still building';
+  // Rounded down, so an average is never shown higher than it is.
+  return `${skillName(best.name)} (${Math.floor(best.average * 10) / 10}/5)`;
+}
+
+/** Sent so that days and weeks on the dashboard are the student's own. */
+function timeZoneQuery() {
+  return `?time_zone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone ?? '')}`;
+}
 
 const INVALID_REQUEST_MESSAGE = 'Something in that request was not accepted. Reload the page and try again.';
 const UNREACHABLE_MESSAGE = 'Could not reach the server. Check your connection and try again.';
@@ -208,35 +266,46 @@ async function getAccessToken() {
   return token;
 }
 
-async function assistantFetch<T>(path: string, init?: RequestInit, timeoutMs = TIMEOUT_MS): Promise<T> {
-  const token = await getAccessToken();
-  const signal = AbortSignal.timeout(timeoutMs);
-  let response: Response;
-
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...init,
-      signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        ...init?.headers,
-      },
-    });
-  } catch {
-    throw new AssistantError(0, signal.aborted ? TIMEOUT_MESSAGE : UNREACHABLE_MESSAGE);
-  }
-
-  if (!response.ok) {
-    throw toAssistantError(response.status, await response.json().catch(() => null));
-  }
-
-  try {
+export async function assistantFetch<T>(path: string, init?: Omit<RequestInit, 'signal'>, timeoutMs = TIMEOUT_MS): Promise<T> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const request = async () => {
+    const token = await getAccessToken();
+    signal.throwIfAborted();
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE_URL}${path}`, {
+        ...init,
+        signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          ...init?.headers,
+        },
+      });
+    } catch {
+      throw new AssistantError(0, UNREACHABLE_MESSAGE);
+    }
+    signal.throwIfAborted();
+    if (!response.ok) {
+      throw toAssistantError(response.status, await response.json().catch(() => null));
+    }
     return (await response.json()) as T;
-  } catch (error) {
-    // The limit also covers reading the body.
-    if (signal.aborted) throw new AssistantError(0, TIMEOUT_MESSAGE);
-    throw error;
+  };
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // Race authentication, fetch and body reading against the same deadline.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new AssistantError(0, TIMEOUT_MESSAGE));
+      controller.abort();
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([deadline, request()]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -272,6 +341,23 @@ export function saveAnswer(sessionId: string, answer: AnswerSubmission) {
   return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns`, {
     method: 'POST',
     body: JSON.stringify(answer),
+  });
+}
+
+type FollowUpDecision = { turn: Turn };
+
+/** A missing decision means move on. */
+export function decideFollowUp(sessionId: string, turnIndex: number, answerVersion: number) {
+  return assistantFetch<FollowUpDecision>(`/api/sessions/${sessionId}/turns/${turnIndex}/follow-up`, {
+    method: 'POST',
+    body: JSON.stringify({ answer_version: answerVersion }),
+  }, 10_000).catch(() => null);
+}
+
+export function saveFollowUpReply(sessionId: string, turnIndex: number, text: string, baseVersion: number) {
+  return assistantFetch<Turn>(`/api/sessions/${sessionId}/turns/${turnIndex}/follow-up/reply`, {
+    method: 'POST',
+    body: JSON.stringify({ reply_text: text, base_version: baseVersion }),
   });
 }
 
@@ -315,19 +401,19 @@ export function getSessionHistory(query?: string) {
 }
 
 export function getDashboardStats() {
-  return assistantFetch<DashboardStatsResponse>('/api/sessions/stats');
+  return assistantFetch<DashboardStatsResponse>(`/api/sessions/stats${timeZoneQuery()}`);
 }
 
 export function getWeeklyProgress() {
-  return assistantFetch<WeeklyProgressResponse>('/api/sessions/weekly-progress');
+  return assistantFetch<WeeklyProgressResponse>(`/api/sessions/weekly-progress${timeZoneQuery()}`);
 }
 
 export function getWeeklyGoal() {
-  return assistantFetch<WeeklyGoalResponse>('/api/sessions/weekly-goal');
+  return assistantFetch<WeeklyGoalResponse>(`/api/sessions/weekly-goal${timeZoneQuery()}`);
 }
 
 export function updateWeeklyGoal(targetSessions: number) {
-  return assistantFetch<WeeklyGoalResponse>('/api/sessions/weekly-goal', {
+  return assistantFetch<WeeklyGoalResponse>(`/api/sessions/weekly-goal${timeZoneQuery()}`, {
     method: 'PUT',
     body: JSON.stringify({ target_sessions: targetSessions }),
   });

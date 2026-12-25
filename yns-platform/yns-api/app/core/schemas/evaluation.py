@@ -42,6 +42,9 @@ def new_evaluation_schema(skills: list[str], score_all: bool) -> type[TurnEvalua
         model_config = ConfigDict(extra="forbid", use_enum_values=True)
 
         name: skill_name
+        rationale: str = Field(
+            description="What the answer says, then what to add. Its content only, never the student's attitude."
+        )
 
     def each_once(evaluation):
         names = [item.name for item in evaluation.dimensions]

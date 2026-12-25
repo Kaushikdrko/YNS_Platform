@@ -7,8 +7,9 @@ import time
 import uuid
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import datetime, timezone
-from threading import Barrier
+from threading import Barrier, Lock
 from types import SimpleNamespace
 
 import pytest
@@ -19,19 +20,22 @@ from sqlalchemy.exc import DBAPIError, OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.reports import service as reports
-from app.api.sessions import answers, service
+from app.api.sessions import answers, scoring, service
 from app.api.sessions.models import AnswerSubmission, CreateSessionRequest
-from app.core.assistants import evaluator, planner, reporter
+from app.config import settings
+from app.core.assistants import evaluator, interviewer, planner, reporter
+from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
 from app.database import SessionLocal
 from app.dependencies import get_current_student
 from app.main import app
 from app.models import AppUser, CareerProfile, InterviewSession, InterviewTurn, SessionReport
-from app.services import session_store
+from app.services import scoring_queue, session_store
 from app.services.ai_errors import AITimeoutError
 
 pytestmark = pytest.mark.database
 
 AT_ONCE = 20
+SOURCE = {"prompt_version": "1", "model": "fake-model"}
 LOCK_NOT_AVAILABLE = "55P03"
 QUESTIONS = [
     {
@@ -55,22 +59,30 @@ def evaluation(overall=3):
     }
 
 
+def point(text):
+    return {"text": text, "quote": None, "question_id": 1}
+
+
 def report(overall=3):
     return {
         "overall": overall,
         "category_breakdown": [{"category": "values", "score": overall, "notes": "Clear"}],
-        "strengths": ["One", "Two"],
-        "growth_areas": ["Three", "Four"],
+        "strengths": [point("One"), point("Two")],
+        "growth_areas": [point("Three"), point("Four")],
         "recommended_next_steps": ["Five", "Six", "Seven"],
     }
 
 
 @pytest.fixture
 def ai(monkeypatch):
-    """Fake AI calls. Replace ``evaluate``, ``report`` or ``plan`` to change a reply."""
+    """Fake AI calls. Replace ``evaluate``, ``interview``, ``report`` or ``plan`` to change one."""
     fake = SimpleNamespace(
         calls=Counter(),
         evaluate=lambda _prompt: evaluation(),
+        interview=lambda _prompt: {
+            "action": "ACKNOWLEDGE_AND_ADVANCE",
+            "response_text": "On to the next one.",
+        },
         report=lambda _prompt: report(),
         plan=lambda _prompt: {"session_type": "behavioral", "questions": QUESTIONS},
     )
@@ -83,6 +95,7 @@ def ai(monkeypatch):
         return call_gemini
 
     monkeypatch.setattr(evaluator, "call_gemini", provider("evaluate"))
+    monkeypatch.setattr(interviewer, "call_gemini", provider("interview"))
     monkeypatch.setattr(reporter, "call_gemini", provider("report"))
     monkeypatch.setattr(planner, "call_gemini", provider("plan"))
     return fake
@@ -138,6 +151,13 @@ def submit(client, session_id, *args, **kwargs):
 
 def evaluate(client, session_id, index):
     return client.post(f"/api/sessions/{session_id}/turns/{index}/evaluate")
+
+
+def next_step(client, session_id, index=0, answer_version=1):
+    return client.post(
+        f"/api/sessions/{session_id}/turns/{index}/follow-up",
+        json={"answer_version": answer_version},
+    )
 
 
 def finish(client, session_id, last_answer=None):
@@ -364,7 +384,7 @@ def test_a_score_saved_in_the_middle_of_an_edit_does_not_survive_it(
         def score_now():
             # The edit has read version 1 and not yet written version 2. With no
             # lock on the answer, the score is saved here instead of waiting.
-            late_score = pool.submit(session_store.save_score, first, evaluation(5))
+            late_score = pool.submit(session_store.save_score, first, evaluation(5), **SOURCE)
             late_scores.append(late_score)
             deadline = time.monotonic() + 5
             waiting = False
@@ -403,9 +423,97 @@ def test_a_failure_does_not_replace_a_score_saved_meanwhile(client, session_id):
     read_before_scoring = session_store.get_turn(session_id, 0)
     evaluate(client, session_id, 0)
 
-    session_store.save_score(read_before_scoring, None)
+    session_store.save_score(read_before_scoring, None, **SOURCE)
 
     assert states(client, session_id) == [("An answer", 1, "scored")]
+
+
+# Scoring through the queue
+
+
+@pytest.fixture
+def queue(monkeypatch, database):
+    """Queue mode. Holds each task, with what another connection could see and lock."""
+    monkeypatch.setattr(scoring_queue, "settings", replace(
+        scoring_queue.settings,
+        scoring_mode="queue",
+        scoring_queue="projects/p/locations/l/queues/scoring",
+        scoring_worker_url="https://worker.example.org",
+        scoring_caller_account="caller@example.org",
+    ))
+    added = []
+    one_check = Lock()
+
+    def add_task(turn):
+        # Finishing adds tasks from several threads, and two checks would block each other.
+        with one_check, Session(database) as other:
+            # Refused at once if the request still holds either lock.
+            other.scalar(
+                select(InterviewSession.id)
+                .where(InterviewSession.id == turn["session_id"])
+                .with_for_update(nowait=True)
+            )
+            saved = other.scalar(
+                select(InterviewTurn.answer_version)
+                .where(InterviewTurn.id == turn["id"])
+                .with_for_update(nowait=True)
+            )
+        assert saved == turn["answer_version"]
+        added.append((turn["session_id"], turn["turn_index"], turn["answer_version"]))
+
+    monkeypatch.setattr(scoring_queue, "add_task", add_task)
+    return added
+
+
+def test_tasks_are_added_after_the_commit_with_no_lock_held(client, session_id, queue):
+    assert submit(client, session_id, 0, "First").status_code == 200
+    assert queue == []
+    assert next_step(client, session_id).status_code == 200
+    assert finish(client, session_id, answer(1, "Second")).status_code == 200
+
+    assert queue[0] == (session_id, 0, 1)
+    assert sorted(queue[1:]) == [(session_id, 0, 1), (session_id, 1, 1)]
+
+
+def test_a_task_delivered_twice_at_once_saves_one_score(client, session_id, ai):
+    submit(client, session_id, 0, "An answer")
+    together = Barrier(2)
+    scores = iter([2, 4])
+
+    def evaluate_together(_prompt):
+        # Both deliveries have found no score, and neither has saved one.
+        together.wait(timeout=10)
+        return evaluation(next(scores))
+
+    ai.evaluate = evaluate_together
+    with ThreadPoolExecutor(2) as pool:
+        deliveries = [pool.submit(scoring.score_queued_answer, session_id, 0, 1) for _ in range(2)]
+        for delivery in deliveries:
+            delivery.result(timeout=20)
+
+    first = detail(client, session_id)["turns"][0]
+    assert first["evaluation_status"] == "scored"
+    assert ai.calls["evaluate"] == 2
+
+    # A third delivery changes nothing and makes no AI call.
+    assert scoring.score_queued_answer(session_id, 0, 1) == "skipped"
+    assert detail(client, session_id)["turns"][0] == first
+    assert ai.calls["evaluate"] == 2
+
+
+def test_an_answer_can_be_edited_while_the_worker_scores_it(client, session_id, ai):
+    submit(client, session_id, 0, "First")
+
+    def edit_while_scoring(_prompt):
+        # This would hit the lock timeout if the worker held a lock.
+        assert submit(client, session_id, 0, "Second", 1).status_code == 200
+        return evaluation(5)
+
+    ai.evaluate = edit_while_scoring
+    scoring.score_queued_answer(session_id, 0, 1)
+
+    assert states(client, session_id) == [("Second", 2, "pending")]
+    assert detail(client, session_id)["turns"][0]["evaluation"] is None
 
 
 # Finishing
@@ -579,6 +687,21 @@ def test_a_refresh_at_any_question_restores_the_interview(client, session_id):
 # Reports
 
 
+def test_no_strengths_and_a_quote_from_the_end_survive_saving(client, session_id, ai):
+    ending = "and in the end nobody came to the second meeting"
+    growth = {**point("Say what you did next."), "quote": ending}
+    weak = {**report(1), "strengths": [], "growth_areas": [growth, point("Four")]}
+    ai.evaluate = lambda _prompt: {**evaluation(1), "notable_strengths": []}
+    ai.report = lambda _prompt: weak
+    finish(client, session_id, answer(0, "We talked about it for a while. " * 100 + ending))
+
+    written = client.post(f"/api/reports/{session_id}")
+
+    assert written.status_code == 200, written.text
+    assert written.json()["report"] == weak
+    assert client.get(f"/api/reports/{session_id}").json() == written.json()
+
+
 def test_a_report_scores_waiting_answers_first_and_is_kept(client, session_id, ai):
     submit(client, session_id, 0, "First")
     finish(client, session_id, answer(1, "Second"))
@@ -674,3 +797,58 @@ def test_unscored_and_unfinished_work_does_not_distort_the_counts(client, sessio
     (summary,) = client.get("/api/sessions/").json()["sessions"]
     assert (summary["answered_count"], summary["average_rating"]) == (2, 3)
     assert client.get("/api/sessions/stats").json()["interviews_completed"] == 1
+
+
+def limit_of(monkeypatch, number):
+    monkeypatch.setattr(
+        session_store, "settings", replace(session_store.settings, daily_session_limit=number)
+    )
+
+
+def test_two_starts_at_once_cannot_pass_the_daily_limit(student, ai, database, monkeypatch):
+    limit_of(monkeypatch, 1)
+    together = Barrier(2)
+    count = session_store._reached_daily_limit
+
+    def slow_count(db, user_id):
+        reached = count(db, user_id)
+        # Without the lock, the other start would count here, before this one saves.
+        time.sleep(0.3)
+        return reached
+
+    monkeypatch.setattr(session_store, "_reached_daily_limit", slow_count)
+
+    def plan(_prompt):
+        # Both have passed the first check. This would time out if a lock were held.
+        together.wait(timeout=10)
+        return {"session_type": "behavioral", "questions": QUESTIONS}
+
+    ai.plan = plan
+
+    def send(number):
+        body = CreateSessionRequest(session_type="behavioral")
+        try:
+            service.create_session(student, body, f"key-{number}")
+        except HTTPException as error:
+            return error.status_code
+        return 200
+
+    with ThreadPoolExecutor(2) as pool:
+        statuses = list(pool.map(send, range(2)))
+
+    assert sorted(statuses) == [200, 429]
+    assert rows(database, InterviewSession) == 1
+
+
+def test_an_evaluation_keeps_its_prompt_version_and_model(client, session_id, ai, database):
+    submit(client, session_id, 0, "First")
+    evaluate(client, session_id, 0)
+
+    with Session(database) as db:
+        source = db.scalar(select(InterviewTurn.evaluation_source))
+
+    assert source == {
+        "prompt_version": EVALUATOR_PROMPT_VERSION,
+        "model": settings.gemini_model,
+        "answer_version": 1,
+    }

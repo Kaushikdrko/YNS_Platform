@@ -77,7 +77,9 @@ function renderHook(hook) {
 }
 
 // The real creation-key rules, with the server faked: one session per key, as item 3 built it.
-function startInterview(mode, failures) {
+class AssistantError extends Error {}
+
+function startInterview(mode, failures, refusal) {
   const items = new Map();
   let ids = 0;
   const creationKey = load('lib/creation-key.ts', {}, {
@@ -88,9 +90,11 @@ function startInterview(mode, failures) {
   const sessions = new Map();
   const plan = { questions: [{ id: 'q', text: 'What problem do you want to solve?' }] };
   const service = {
+    AssistantError,
     getAssistantSessionType: (value) => (value === 'general' ? 'mixed' : value),
     async createAssistantSession(_type, _options, key) {
       sent.push(key);
+      if (refusal) throw refusal;
       if (!sessions.has(key)) sessions.set(key, `session-${sessions.size + 1}`);
       // The server saved it, then the reply was lost.
       if (failures-- > 0) throw new Error('The AI service took too long to answer.');
@@ -156,6 +160,22 @@ for (const mode of ['behavioral', 'job_posting']) {
   });
 }
 
+for (const mode of ['technical', 'resume', 'general', 'behavioral', 'job_posting']) {
+  test(`the daily limit has its own screen in ${mode} mode, with no retry`, async () => {
+    const refusal = Object.assign(new AssistantError('Come back tomorrow.'), { code: 'daily_limit_reached' });
+    const { page } = startInterview(mode, 0, refusal);
+    if (!page.current.hasStarted) await page.current.start();
+    page.render();
+    await page.settle();
+    assert.equal(page.current.dailyLimitMessage, 'Come back tomorrow.');
+    assert.equal(page.current.error, '');
+
+    const { html, buttons } = screen(mode, { dailyLimitMessage: page.current.dailyLimitMessage });
+    assert.match(html, /That.*s all for today.*Come back tomorrow\..*href="\/history"/);
+    assert.equal(buttons['Try Again'], undefined);
+  });
+}
+
 // Which screen the page shows, with every piece of it replaced by its name.
 function screen(mode, session, retry) {
   const buttons = {};
@@ -191,7 +211,7 @@ function screen(mode, session, retry) {
     '@/components/practice/ResumeNotReady': load('components/practice/ResumeNotReady.tsx', ui),
     '@/components/ui/alert': { Alert: ({ children }) => children },
     '@/hooks/use-interview-session': {
-      useInterviewSession: () => ({ session: { id: null, error: '', ended: null, timeSeconds: 0, hasStarted: true, ...session }, finish: {}, voice: {}, retry }),
+      useInterviewSession: () => ({ session: { id: null, error: '', ended: null, timeSeconds: 0, hasStarted: true, ...session }, finish: {}, voice: {}, exchange: { isBusy: false }, retry }),
     },
     '@/hooks/use-job-posting': { useJobPosting: () => ({}), useSavedJobPostingLoad() {} },
     '@/lib/practice-session': helpers,
@@ -219,15 +239,19 @@ test('questions appear only once there is a saved interview', () => {
   assert.match(screen('technical', { id: 'session-1' }).html, /QuestionAnswerPanel/);
 });
 
-test('a request that runs out of time says so, with a longer limit for AI work', async () => {
+test('the request deadline includes a stalled token lookup and ignores a late token', async () => {
   const limits = [];
+  const lateTokens = [];
+  let fetches = 0;
   const service = load('lib/services/interview-assistant.ts', {
-    '@/lib/firebase/client': { getFirebaseIdToken: async () => 'token' },
+    '@/lib/firebase/client': { getFirebaseIdToken: () => new Promise((resolve) => lateTokens.push(resolve)) },
     '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
   }, {
     process: { env: {} },
-    AbortSignal: { timeout: (ms) => { limits.push(ms); return { aborted: true }; } },
-    fetch: async () => { throw new Error('aborted'); },
+    AbortController,
+    setTimeout: (run, ms) => { limits.push(ms); queueMicrotask(run); },
+    clearTimeout() {},
+    fetch: async () => { fetches += 1; },
   });
   const calls = [
     () => service.getSessionDetail('s'),
@@ -237,4 +261,35 @@ test('a request that runs out of time says so, with a longer limit for AI work',
   ];
   for (const call of calls) await assert.rejects(call(), /took too long/);
   assert.deepEqual(limits, [30000, 180000, 180000, 180000]);
+  for (const resolve of lateTokens) resolve('late token');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetches, 0);
+});
+
+test('the request still times out when a response body stalls after fetch', async () => {
+  let expire;
+  let finishBody;
+  let startedReading;
+  const reading = new Promise((resolve) => { startedReading = resolve; });
+  const service = load('lib/services/interview-assistant.ts', {
+    '@/lib/firebase/client': { getFirebaseIdToken: async () => 'token' },
+    '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
+  }, {
+    AbortController,
+    setTimeout: (run) => { expire = run; },
+    clearTimeout() {},
+    fetch: async () => ({
+      ok: true,
+      json: () => new Promise((resolve) => {
+        finishBody = resolve;
+        startedReading();
+      }),
+    }),
+  });
+
+  const request = service.getSessionDetail('s');
+  await reading;
+  expire();
+  await assert.rejects(request, /took too long/);
+  finishBody({ session_id: 'late' });
 });

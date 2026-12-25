@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { PracticeMode } from '@/lib/practice-session';
-import { getCurrentJobPosting, saveCurrentJobPosting, importJobPosting } from '@/lib/services/job-postings';
+import { getCurrentJobPosting, saveCurrentJobPosting, importJobPosting, type JobPostingDraft } from '@/lib/services/job-postings';
 
 export function useJobPosting(selectedMode: PracticeMode) {
   const [behavioralStyle, setBehavioralStyle] = useState<'general' | 'job'>('general');
   const [isImportingPosting, setIsImportingPosting] = useState(false);
-  const [jobPostingId, setJobPostingId] = useState<string | undefined>();
+  const [savedPosting, setSavedPosting] = useState<Pick<JobPostingDraft, 'id' | 'company' | 'job_title'> | null>(null);
   const [jobCompany, setJobCompany] = useState('');
   const [jobTitle, setJobTitle] = useState('');
   const [jobDescription, setJobDescription] = useState('');
@@ -15,7 +15,16 @@ export function useJobPosting(selectedMode: PracticeMode) {
   const [isSavingJobPosting, setIsSavingJobPosting] = useState(false);
   const [jobPostingMessage, setJobPostingMessage] = useState('');
   const [jobPostingError, setJobPostingError] = useState('');
+  const jobPostingId = savedPosting?.id;
   const selectedPostingId = selectedMode === 'job_posting' || (selectedMode === 'behavioral' && behavioralStyle === 'job') ? jobPostingId : undefined;
+
+  const applySavedPosting = useCallback((posting: JobPostingDraft) => {
+    setSavedPosting({ id: posting.id, company: posting.company, job_title: posting.job_title });
+    setJobCompany(posting.company);
+    setJobTitle(posting.job_title);
+    setJobDescription(posting.job_description);
+    setJobPostingUrl(posting.posting_url);
+  }, []);
 
   const handleImportPosting = async () => {
     try {
@@ -44,7 +53,7 @@ export function useJobPosting(selectedMode: PracticeMode) {
       setIsSavingJobPosting(true);
       setJobPostingError('');
 
-      const savedPosting = await saveCurrentJobPosting({
+      const posting = await saveCurrentJobPosting({
         id: jobPostingId,
         company: jobCompany,
         job_title: jobTitle,
@@ -52,11 +61,7 @@ export function useJobPosting(selectedMode: PracticeMode) {
         posting_url: jobPostingUrl,
       });
 
-      setJobPostingId(savedPosting.id);
-      setJobCompany(savedPosting.company);
-      setJobTitle(savedPosting.job_title);
-      setJobDescription(savedPosting.job_description);
-      setJobPostingUrl(savedPosting.posting_url);
+      applySavedPosting(posting);
       onSaved();
     } catch (error) {
       setJobPostingError(error instanceof Error ? error.message : 'Unable to save your job posting.');
@@ -70,7 +75,8 @@ export function useJobPosting(selectedMode: PracticeMode) {
     setBehavioralStyle,
     isImportingPosting,
     jobPostingId,
-    setJobPostingId,
+    savedPosting,
+    applySavedPosting,
     jobCompany,
     setJobCompany,
     jobTitle,
@@ -97,11 +103,7 @@ export type JobPosting = ReturnType<typeof useJobPosting>;
 // Separate from useJobPosting so this effect is registered after the interview's effects.
 export function useSavedJobPostingLoad(selectedMode: PracticeMode, jobPosting: JobPosting) {
   const {
-    setJobPostingId,
-    setJobCompany,
-    setJobTitle,
-    setJobDescription,
-    setJobPostingUrl,
+    applySavedPosting,
     setIsLoadingJobPosting,
     setJobPostingError,
     setJobPostingMessage,
@@ -123,11 +125,7 @@ export function useSavedJobPostingLoad(selectedMode: PracticeMode, jobPosting: J
         if (!isMounted) return;
 
         if (posting) {
-          setJobPostingId(posting.id);
-          setJobCompany(posting.company);
-          setJobTitle(posting.job_title);
-          setJobDescription(posting.job_description);
-          setJobPostingUrl(posting.posting_url);
+          applySavedPosting(posting);
           setJobPostingMessage('Loaded your onboarding job posting. You can edit it before starting.');
         } else {
           setJobPostingMessage('No job posting found from onboarding yet. Add one below before starting.');
@@ -148,7 +146,7 @@ export function useSavedJobPostingLoad(selectedMode: PracticeMode, jobPosting: J
     return () => {
       isMounted = false;
     };
-    // The only other values used here are state setters, which never change.
+    // The other values used here are stable callbacks and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedMode]);
+  }, [selectedMode, applySavedPosting]);
 }

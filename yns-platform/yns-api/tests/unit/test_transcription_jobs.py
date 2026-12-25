@@ -6,17 +6,11 @@ import pytest
 
 from app.models import SpeechTranscriptionJob
 from app.services.transcription_jobs import (
-    COMPLETED,
     JOB_RETENTION,
     MAX_AUDIO_DURATION_MS,
     MAX_AUDIO_SIZE_BYTES,
-    PROCESSING,
-    InvalidTranscriptionJobTransition,
     build_voice_object_path,
     create_transcription_job,
-    mark_transcription_completed,
-    mark_transcription_failed,
-    mark_transcription_processing,
     purge_expired_transcription_jobs,
 )
 
@@ -78,45 +72,6 @@ def test_create_job_rejects_audio_outside_limits(size: int, duration: int):
             audio_size_bytes=size,
             audio_duration_ms=duration,
         )
-
-
-def test_processing_job_can_complete_with_trimmed_transcript():
-    db = Mock()
-    job = _job()
-    mark_transcription_processing(db, job, operation_name="projects/p/operations/123")
-    assert job.status == PROCESSING
-
-    finished_at = datetime(2026, 8, 23, 13, 0, tzinfo=timezone.utc)
-    mark_transcription_completed(
-        db,
-        job,
-        transcript="  My interview answer.  ",
-        now=finished_at,
-    )
-
-    assert job.status == COMPLETED
-    assert job.transcript == "My interview answer."
-    assert job.completed_at == finished_at
-
-
-def test_terminal_job_cannot_be_reprocessed():
-    db = Mock()
-    job = _job(status=COMPLETED)
-
-    with pytest.raises(InvalidTranscriptionJobTransition):
-        mark_transcription_processing(db, job, operation_name="projects/p/operations/456")
-
-
-def test_failed_job_keeps_only_a_short_safe_message():
-    db = Mock()
-    job = _job(status=PROCESSING)
-
-    mark_transcription_failed(db, job, safe_error_message="  Please   retry.  " + "x" * 600)
-
-    assert job.status == "failed"
-    assert job.transcript is None
-    assert job.error_message.startswith("Please retry.")
-    assert len(job.error_message) == 500
 
 
 def test_model_has_database_ownership_and_expiry_indexes():

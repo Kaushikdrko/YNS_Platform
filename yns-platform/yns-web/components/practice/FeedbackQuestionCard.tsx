@@ -1,10 +1,12 @@
 import { Lightbulb, MessageSquareText, Sparkles } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
+import { FollowUpExchange } from '@/components/practice/FollowUpExchange';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import type { InterviewFeedbackItem } from '@/lib/services/interview-assistant';
+import { skillName, type InterviewFeedbackItem } from '@/lib/services/interview-assistant';
 
 function getScoreClasses(score?: number) {
   if (typeof score !== 'number') return 'bg-[#f5efe8] text-[#71645e]';
@@ -17,9 +19,14 @@ function getScoreClasses(score?: number) {
 type FeedbackQuestionCardProps = {
   item: InterviewFeedbackItem;
   isScoring: boolean;
+  revision?: ReactNode;
+  hasAnswerComparison?: boolean;
+  hasSkillComparison?: boolean;
 };
 
-export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardProps) {
+export function FeedbackQuestionCard({
+  item, isScoring, revision, hasAnswerComparison, hasSkillComparison,
+}: FeedbackQuestionCardProps) {
   const wasScored = typeof item.score === 'number';
   const isWaiting = isScoring && !wasScored && item.userAnswer.trim() !== '';
 
@@ -36,24 +43,41 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
       </CardHeader>
 
       <CardContent className="space-y-5 p-5 pt-0">
-        <div className="rounded-xl border border-[#e8ded4] bg-[#faf7f2] p-4">
-          <div className="flex items-center gap-2 text-sm font-extrabold text-[#271f1b]">
-            <MessageSquareText className="h-4 w-4 text-[#ad2d1f]" aria-hidden="true" />
-            Your answer
+        {hasAnswerComparison ? null : (
+          <div className="rounded-xl border border-[#e8ded4] bg-[#faf7f2] p-4">
+            <div className="flex items-center gap-2 text-sm font-extrabold text-[#271f1b]">
+              <MessageSquareText className="h-4 w-4 text-[#ad2d1f]" aria-hidden="true" />
+              Your answer
+            </div>
+            <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[#71645e]">
+              {item.userAnswer.trim() || 'No answer submitted.'}
+            </p>
+            {item.followUp ? <FollowUpExchange followUp={item.followUp} /> : null}
           </div>
-          <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[#71645e]">
-            {item.userAnswer.trim() || 'No answer submitted.'}
-          </p>
-        </div>
+        )}
 
         {wasScored ? (
           <>
             <div className="rounded-xl border border-[#ead8cc] bg-[#fff1e9]/60 p-4">
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#71382b]">
                 <Sparkles className="h-4 w-4 text-[#ad2d1f]" aria-hidden="true" />
-                AI feedback
+                {hasSkillComparison ? 'Original skill scores' : 'Skill by skill'}
               </div>
-              <p className="mt-3 text-sm font-semibold leading-6 text-[#443730]">{item.aiFeedback}</p>
+              <ul className="mt-3 space-y-4">
+                {item.dimensions.map((dimension) => (
+                  <li key={dimension.name} className="text-sm font-semibold leading-6 text-[#443730]">
+                    <p className="font-extrabold">
+                      {skillName(dimension.name)} ({dimension.score}/5)
+                    </p>
+                    {hasSkillComparison ? null : <p>{dimension.rationale}</p>}
+                    {!hasSkillComparison && dimension.quote ? (
+                      <blockquote className="mt-1 border-l-2 border-[#ad2d1f]/40 pl-3 text-[#71645e]">
+                        “{dimension.quote}”
+                      </blockquote>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <Separator className="bg-[#e8ded4]" />
@@ -69,7 +93,7 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-sm font-semibold text-[#8a7c75]">No notable strengths recorded.</span>
+                    <span className="text-sm font-semibold text-[#8a7c75]">No clear strength in this answer yet.</span>
                   )}
                 </div>
               </div>
@@ -99,6 +123,7 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
               : 'Skipped questions are not scored and do not affect your feedback report.'}
           </p>
         )}
+        {revision}
       </CardContent>
     </Card>
   );
