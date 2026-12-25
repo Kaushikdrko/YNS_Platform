@@ -1,4 +1,8 @@
-from app.core.prompts.planner_prompt import PLANNER_SYSTEM, build_planner_prompt
+from app.core.prompts.planner_prompt import (
+    PLANNER_PROMPT_VERSION,
+    PLANNER_SYSTEM,
+    build_planner_prompt,
+)
 from app.core.schemas.session import SessionPlan
 from app.core.schemas.student import StudentProfile
 from app.services.gemini_client import call_gemini
@@ -73,6 +77,8 @@ def plan_session(
         contents=prompt,
         system=PLANNER_SYSTEM,
         response_model=SessionPlan,
+        task="plan_session",
+        prompt_version=PLANNER_PROMPT_VERSION,
     )
 
     # The requested mode is application state, not a model decision. Preserve it

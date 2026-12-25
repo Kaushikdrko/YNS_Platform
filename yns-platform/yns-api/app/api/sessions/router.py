@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -389,10 +390,13 @@ def submit_turn(
     ]
 
     with ThreadPoolExecutor(max_workers=2) as pool:
+        # Each thread needs its own copy of the context to log the request ID.
         f_interviewer = pool.submit(
-            get_interviewer_response, current_q.text, answer_text, recent_turns
+            copy_context().run, get_interviewer_response, current_q.text, answer_text, recent_turns
         )
-        f_evaluator = pool.submit(evaluate_turn, current_q, answer_text, profile)
+        f_evaluator = pool.submit(
+            copy_context().run, evaluate_turn, current_q, answer_text, profile
+        )
         interviewer_result = f_interviewer.result()
         evaluator_result = f_evaluator.result()
 

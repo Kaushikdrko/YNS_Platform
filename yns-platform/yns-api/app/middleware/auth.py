@@ -33,5 +33,6 @@ def verify_firebase_token(token: str) -> dict:
         # config problem) — but log the real cause, or an IAM gap like the
         # one hit in Phase 4 verification looks identical to an expired
         # token and is very hard to find without this.
-        logger.warning("Firebase token verification failed: %s", exc)
+        # Types only: the message can quote the token.
+        logger.warning("Firebase token verification failed", exc_info=exc)
         raise HTTPException(status_code=401, detail="Invalid or expired token") from exc

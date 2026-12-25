@@ -1,6 +1,9 @@
 from app.core.schemas.student import JobPostingFacts
 from app.services.gemini_client import call_gemini
 
+# Change when the prompt text or how it is built changes.
+JOB_POSTING_PARSER_PROMPT_VERSION = "1"
+
 JOB_POSTING_PARSER_SYSTEM = (
     "Extract structured information from this job posting. If a field has no "
     "information available, return an empty list or None. Do not invent "
@@ -27,6 +30,8 @@ def parse_job_posting_text(
         contents=prompt,
         system=JOB_POSTING_PARSER_SYSTEM,
         response_model=JobPostingFacts,
+        task="parse_job_posting",
+        prompt_version=JOB_POSTING_PARSER_PROMPT_VERSION,
     )
 
     return JobPostingFacts(**{**raw, "company": company or raw.get("company"), "job_title": job_title or raw.get("job_title")})

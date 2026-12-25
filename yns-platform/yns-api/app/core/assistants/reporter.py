@@ -1,4 +1,8 @@
-from app.core.prompts.reporter_prompt import REPORTER_SYSTEM, build_reporter_prompt
+from app.core.prompts.reporter_prompt import (
+    REPORTER_PROMPT_VERSION,
+    REPORTER_SYSTEM,
+    build_reporter_prompt,
+)
 from app.core.schemas.report import SessionReport
 from app.core.schemas.student import StudentProfile
 from app.services.gemini_client import call_gemini
@@ -45,6 +49,8 @@ def generate_report(
         contents=prompt,
         system=REPORTER_SYSTEM,
         response_model=SessionReport,
+        task="write_report",
+        prompt_version=REPORTER_PROMPT_VERSION,
     )
 
     return SessionReport(**raw)

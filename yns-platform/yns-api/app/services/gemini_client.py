@@ -1,11 +1,51 @@
-import time
-from typing import Any
+"""The one way to call Gemini: time limits, typed retries and a log per attempt.
 
+google-genai 2.8.0 retries nothing unless ``retry_options`` asks for it, and we
+ask for one attempt so its retries never multiply with ours. Its ``timeout``
+limits each network read or write, not the whole call, so each attempt also
+runs in a thread that we stop waiting for when the task's time is up.
+"""
+
+import logging
+import queue
+import random
+import threading
+import time
+from contextvars import copy_context
+from typing import Any, Callable
+
+import httpx
+import requests
 from google import genai
+from google.auth.exceptions import GoogleAuthError, TransportError
 from google.genai import types
+from google.genai.errors import APIError
 from pydantic import BaseModel
 
 from app.config import settings
+from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
+from app.services.ai_limits import TASK_TIME_LIMITS
+
+logger = logging.getLogger(__name__)
+
+# Attempts in total, including the first.
+MAX_ATTEMPTS = 3
+FIRST_RETRY_DELAY = 1.0
+# A retry with less time than this left is very unlikely to finish.
+MIN_ATTEMPT_SECONDS = 3.0
+# Timers are coarse: a network timeout can fire just short of the deadline.
+TIMER_TOLERANCE = 0.05
+TEMPORARY_STATUS_CODES = {408, 429, 500, 502, 503, 504}
+NETWORK_ERRORS = (
+    httpx.TransportError,
+    requests.ConnectionError,
+    requests.Timeout,
+    TransportError,
+)
+SCHEMA_RETRY_MESSAGE = (
+    "Your previous response did not match the required JSON schema. "
+    "Return only JSON that matches it."
+)
 
 _client: genai.Client | None = None
 
@@ -24,45 +64,161 @@ def get_genai_client() -> genai.Client:
 def call_gemini(
     contents: list[types.Part | str] | str,
     system: str,
+    *,
+    task: str,
+    prompt_version: str,
     model: str = settings.gemini_model,
     response_model: type[BaseModel] | None = None,
 ) -> Any:
+    """Run one AI task within its time limit.
+
+    Raises AITimeoutError, AIOutputError or AIUnavailableError, or the
+    provider's APIError or GoogleAuthError.
+    """
     config_kwargs: dict[str, Any] = {"system_instruction": system}
     if response_model is not None:
         config_kwargs["response_mime_type"] = "application/json"
         config_kwargs["response_schema"] = response_model
 
-    client = get_genai_client()
     contents_list: list[Any] = contents if isinstance(contents, list) else [contents]
+    deadline = time.monotonic() + TASK_TIME_LIMITS[task]
+    schema_retried = False
 
-    for attempt in range(2):
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         start = time.monotonic()
+        response = None
+        error: Exception | None = None
         try:
-            response = client.models.generate_content(
-                model=model,
-                contents=contents_list,
-                config=types.GenerateContentConfig(**config_kwargs),
-            )
-            if response_model is not None:
-                result = response.parsed.model_dump() if response.parsed else None
-                if result is None:
-                    raise ValueError("Gemini response did not match the requested schema")
-            else:
-                result = {"text": response.text}
-            break
+            response = _generate(model, contents_list, config_kwargs, deadline - start)
+            result = _read_result(response, response_model)
         except Exception as exc:
-            if attempt == 1:
-                raise
-            contents_list = contents_list + [
-                f"Your previous response failed validation: {exc}. Please try again."
-            ]
+            error = exc
 
-    latency_ms = int((time.monotonic() - start) * 1000)
-    usage = response.usage_metadata
-    print(
-        f"[gemini] model={model} in={usage.prompt_token_count} "
-        f"cached={usage.cached_content_token_count or 0} "
-        f"out={usage.candidates_token_count} latency={latency_ms}ms"
+        now = time.monotonic()
+        outcome = "ok" if error is None else _classify(error)
+        # A failure that used up the time is a timeout, whatever it looked like.
+        if error is not None and outcome in ("rate_limited", "unavailable") and now >= deadline - TIMER_TOLERANCE:
+            outcome = "timeout"
+
+        delay = None
+        if attempt < MAX_ATTEMPTS:
+            if outcome in ("rate_limited", "unavailable"):
+                delay = FIRST_RETRY_DELAY * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
+            elif outcome == "schema_mismatch" and not schema_retried:
+                delay = 0.0
+        if delay is not None and deadline - now - delay < MIN_ATTEMPT_SECONDS:
+            delay = None
+
+        _log_attempt(
+            task=task,
+            prompt_version=prompt_version,
+            model=model,
+            attempt=attempt,
+            duration_ms=int((now - start) * 1000),
+            result=outcome,
+            will_retry=delay is not None,
+            error=error,
+            response=response,
+        )
+
+        if error is None:
+            return result
+        if delay is None:
+            break
+        if outcome == "schema_mismatch":
+            schema_retried = True
+            contents_list = contents_list + [SCHEMA_RETRY_MESSAGE]
+        else:
+            time.sleep(delay)
+
+    if outcome == "timeout":
+        raise AITimeoutError() from None
+    if isinstance(error, NETWORK_ERRORS):
+        raise AIUnavailableError() from error
+    raise error
+
+
+def _generate(model: str, contents: list[Any], config_kwargs: dict, seconds: float) -> Any:
+    """One request to the provider, given at most ``seconds``."""
+    if seconds <= 0:
+        raise AITimeoutError()
+    config = types.GenerateContentConfig(
+        **config_kwargs,
+        http_options=types.HttpOptions(
+            # Milliseconds. Zero would mean no timeout.
+            timeout=max(1, int(seconds * 1000)),
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+    return _wait_for(
+        lambda: get_genai_client().models.generate_content(
+            model=model, contents=contents, config=config
+        ),
+        seconds,
     )
 
+
+def _wait_for(call: Callable[[], Any], seconds: float) -> Any:
+    """Return ``call()``, or raise AITimeoutError after ``seconds``.
+
+    A thread cannot be stopped, so an abandoned request runs on until the SDK's
+    own timeout ends it. The provider may still charge for it.
+    """
+    finished: queue.Queue = queue.Queue(maxsize=1)
+    context = copy_context()
+
+    def run() -> None:
+        try:
+            finished.put((context.run(call), None))
+        except BaseException as exc:
+            finished.put((None, exc))
+
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        result, error = finished.get(timeout=seconds)
+    except queue.Empty:
+        raise AITimeoutError() from None
+    if error is not None:
+        raise error
     return result
+
+
+def _read_result(response: Any, response_model: type[BaseModel] | None) -> dict:
+    if response_model is None:
+        return {"text": response.text}
+    # The SDK leaves ``parsed`` empty when the text does not fit the schema.
+    if response.parsed is None:
+        raise AIOutputError()
+    return response.parsed.model_dump()
+
+
+def _classify(error: Exception) -> str:
+    if isinstance(error, AITimeoutError):
+        return "timeout"
+    if isinstance(error, AIOutputError):
+        return "schema_mismatch"
+    if isinstance(error, APIError):
+        if error.code == 429:
+            return "rate_limited"
+        return "unavailable" if error.code in TEMPORARY_STATUS_CODES else "rejected"
+    # TransportError is also a GoogleAuthError, so network errors come first.
+    if isinstance(error, NETWORK_ERRORS):
+        return "unavailable"
+    if isinstance(error, GoogleAuthError):
+        return "auth_error"
+    return "error"
+
+
+def _log_attempt(*, error: Exception | None, response: Any, **fields: Any) -> None:
+    """Metadata only. Never the prompt, the output or an error message."""
+    usage = getattr(response, "usage_metadata", None)
+    fields.update(
+        input_tokens=getattr(usage, "prompt_token_count", None),
+        cached_tokens=getattr(usage, "cached_content_token_count", None),
+        output_tokens=getattr(usage, "candidates_token_count", None),
+        thought_tokens=getattr(usage, "thoughts_token_count", None),
+        error_type=type(error).__name__ if error is not None else None,
+        status_code=error.code if isinstance(error, APIError) else None,
+    )
+    level = logging.INFO if error is None else logging.WARNING
+    logger.log(level, "ai_attempt", extra={"data": fields})
