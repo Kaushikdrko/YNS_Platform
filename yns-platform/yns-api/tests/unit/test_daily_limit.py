@@ -24,6 +24,7 @@ from app.dependencies import get_current_student
 from app.main import app
 from app.models import InterviewSession, InterviewTurn
 from app.services import session_store
+from tests.sqlite_tables import create_tables
 
 USER = str(uuid.uuid4())
 BODY = CreateSessionRequest(session_type="behavioral")
@@ -45,18 +46,7 @@ def database(monkeypatch):
         connection.create_function("pg_advisory_xact_lock", 1, lambda value: None)
 
     with engine.begin() as connection:
-        # Without the Postgres server defaults, which SQLite cannot read.
-        connection.execute(text(
-            "create table interview_sessions (id text primary key, user_id text, session_type text,"
-            " status text, session_plan json, started_at timestamp, completed_at timestamp,"
-            " created_at timestamp, creation_key text)"
-        ))
-        connection.execute(text(
-            "create table interview_turns (id text primary key, session_id text, turn_index int,"
-            " question json, answer_text text, evaluation json, created_at timestamp,"
-            " answer_version int default 1, evaluation_status text default 'pending',"
-            " evaluation_source json)"
-        ))
+        create_tables(connection)
     monkeypatch.setitem(SessionLocal.kw, "bind", engine)
     monkeypatch.setattr(session_store, "settings", replace(session_store.settings, daily_session_limit=2))
     yield engine
@@ -172,7 +162,7 @@ def test_history_uses_the_same_queries_for_10_and_100_sessions(database, monkeyp
         assert {session["answered_count"] for session in sessions} == {1}
         counts.append(len(statements))
 
-    assert counts == [2, 2]
+    assert counts == [3, 3]
 
 
 def test_a_score_records_its_prompt_version_and_model(database):

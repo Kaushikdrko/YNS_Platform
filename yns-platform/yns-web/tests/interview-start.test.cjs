@@ -211,7 +211,7 @@ function screen(mode, session, retry) {
     '@/components/practice/ResumeNotReady': load('components/practice/ResumeNotReady.tsx', ui),
     '@/components/ui/alert': { Alert: ({ children }) => children },
     '@/hooks/use-interview-session': {
-      useInterviewSession: () => ({ session: { id: null, error: '', ended: null, timeSeconds: 0, hasStarted: true, ...session }, finish: {}, voice: {}, retry }),
+      useInterviewSession: () => ({ session: { id: null, error: '', ended: null, timeSeconds: 0, hasStarted: true, ...session }, finish: {}, voice: {}, exchange: { isBusy: false }, retry }),
     },
     '@/hooks/use-job-posting': { useJobPosting: () => ({}), useSavedJobPostingLoad() {} },
     '@/lib/practice-session': helpers,
@@ -239,15 +239,19 @@ test('questions appear only once there is a saved interview', () => {
   assert.match(screen('technical', { id: 'session-1' }).html, /QuestionAnswerPanel/);
 });
 
-test('a request that runs out of time says so, with a longer limit for AI work', async () => {
+test('the request deadline includes a stalled token lookup and ignores a late token', async () => {
   const limits = [];
+  const lateTokens = [];
+  let fetches = 0;
   const service = load('lib/services/interview-assistant.ts', {
-    '@/lib/firebase/client': { getFirebaseIdToken: async () => 'token' },
+    '@/lib/firebase/client': { getFirebaseIdToken: () => new Promise((resolve) => lateTokens.push(resolve)) },
     '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
   }, {
     process: { env: {} },
-    AbortSignal: { timeout: (ms) => { limits.push(ms); return { aborted: true }; } },
-    fetch: async () => { throw new Error('aborted'); },
+    AbortController,
+    setTimeout: (run, ms) => { limits.push(ms); queueMicrotask(run); },
+    clearTimeout() {},
+    fetch: async () => { fetches += 1; },
   });
   const calls = [
     () => service.getSessionDetail('s'),
@@ -257,4 +261,35 @@ test('a request that runs out of time says so, with a longer limit for AI work',
   ];
   for (const call of calls) await assert.rejects(call(), /took too long/);
   assert.deepEqual(limits, [30000, 180000, 180000, 180000]);
+  for (const resolve of lateTokens) resolve('late token');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(fetches, 0);
+});
+
+test('the request still times out when a response body stalls after fetch', async () => {
+  let expire;
+  let finishBody;
+  let startedReading;
+  const reading = new Promise((resolve) => { startedReading = resolve; });
+  const service = load('lib/services/interview-assistant.ts', {
+    '@/lib/firebase/client': { getFirebaseIdToken: async () => 'token' },
+    '@/lib/utils/api-client': { API_BASE_URL: 'http://api.test' },
+  }, {
+    AbortController,
+    setTimeout: (run) => { expire = run; },
+    clearTimeout() {},
+    fetch: async () => ({
+      ok: true,
+      json: () => new Promise((resolve) => {
+        finishBody = resolve;
+        startedReading();
+      }),
+    }),
+  });
+
+  const request = service.getSessionDetail('s');
+  await reading;
+  expire();
+  await assert.rejects(request, /took too long/);
+  finishBody({ session_id: 'late' });
 });

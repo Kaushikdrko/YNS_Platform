@@ -4,7 +4,7 @@ import { Loader2 } from 'lucide-react';
 import type { Interview } from '@/hooks/use-interview-session';
 
 export function EndSessionDialog({ interview }: { interview: Interview }) {
-  const { reason, error, isCompleting, isBlocked, unsavedQuestions, close, confirm, goBack } = interview.finish;
+  const { reason, error, isCompleting, isBlocked, hasOpenFollowUp, unsavedQuestions, close, confirm, goBack } = interview.finish;
   const isFinishing = reason === 'finish';
   const confirmLabel = isFinishing ? 'Finish interview' : 'End Session';
   const unsavedNumbers = unsavedQuestions.map((index) => index + 1).join(', ');
@@ -51,6 +51,9 @@ export function EndSessionDialog({ interview }: { interview: Interview }) {
     >
         <h2 id="end-session-title" className="text-xl font-extrabold text-[#271f1b]">{isFinishing ? 'Finish interview?' : 'End interview session?'}</h2>
         <p className="mt-2 text-sm font-semibold leading-6 text-[#8a7c75]">You can&apos;t edit your answers after this.</p>
+        {hasOpenFollowUp ? (
+          <p className="mt-2 text-sm font-semibold leading-6 text-[#8a7c75]">Any open follow-up will be skipped, and any unsent reply will be lost.</p>
+        ) : null}
         {unsavedQuestions.length > 0 ? (
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold leading-6 text-amber-900">
             <p>

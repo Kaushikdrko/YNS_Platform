@@ -1,151 +1,31 @@
 """Scoring through the queue: the API, the worker and the saved answer together.
 
-The real queries run on SQLite with a fake Gemini client. SQLite has no row locks,
+The database and the Gemini client are faked in conftest.py. SQLite has no row locks,
 so simultaneous deliveries are in tests/integration/test_reliable_sessions.py.
 """
 
 import json
-import logging
 import uuid
-from collections import deque
-from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from google.genai.errors import APIError
-from sqlalchemy import create_engine, text
+from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.pool import NullPool
 
 from app import worker
 from app.api.reports import service as reports
 from app.api.sessions import scoring
-from app.core.schemas.evaluation import TurnEvaluation
-from app.core.schemas.student import StudentProfile
 from app.database import SessionLocal
-from app.dependencies import get_current_student
-from app.log_config import JsonFormatter
 from app.main import app
-from app.models import InterviewSession, SessionReport
+from app.models import SessionReport
 from app.services import gemini_client, scoring_queue
 from app.services.session_store import get_turn
 
-STUDENT = str(uuid.uuid4())
 REAL_ADD_TASK = scoring_queue.add_task
 MARKER = "SYNTHETIC-STUDENT-MARKER-7f3a"
-QUESTIONS = [
-    {
-        "id": f"q{number}",
-        "category": "values",
-        "difficulty": "core",
-        "text": f"Question {number}?",
-        "intent": "Purpose",
-        "rubric_focus": ["specificity"],
-    }
-    for number in range(3)
-]
-
-
-@pytest.fixture
-def database(monkeypatch, tmp_path):
-    # A file and separate connections, so unsaved changes are invisible to others.
-    engine = create_engine(f"sqlite:///{tmp_path}/test.db", poolclass=NullPool)
-    with engine.begin() as connection:
-        # Without the Postgres types and defaults, which SQLite cannot read.
-        connection.execute(text(
-            "create table interview_sessions (id text primary key, user_id text, session_type text,"
-            " status text, session_plan json, started_at timestamp, completed_at timestamp,"
-            " created_at timestamp, creation_key text)"
-        ))
-        connection.execute(text(
-            "create table interview_turns (id text primary key, session_id text, turn_index int,"
-            " question json, answer_text text, evaluation json, created_at timestamp,"
-            " answer_version int default 1, evaluation_status text default 'pending',"
-            " evaluation_source json)"
-        ))
-        connection.execute(text(
-            "create table session_reports (session_id text primary key, overall int,"
-            " category_breakdown json, strengths json, growth_areas json,"
-            " recommended_next_steps json, generated_at timestamp, unscored_turns json)"
-        ))
-    monkeypatch.setitem(SessionLocal.kw, "bind", engine)
-    yield engine
-    engine.dispose()
-
-
-@pytest.fixture
-def ai(monkeypatch):
-    """A fake Gemini client. ``errors`` are raised first, one for each attempt."""
-    fake = SimpleNamespace(calls=0, errors=deque(), parsed=True)
-
-    def generate_content(**_kwargs):
-        fake.calls += 1
-        if fake.errors:
-            raise fake.errors.popleft()
-        evaluation = TurnEvaluation(
-            dimensions=[{"name": "specificity", "score": 3, "rationale": "r", "quote": None}],
-            overall=3, notable_strengths=["a"], notable_gaps=["b"],
-        )
-        return SimpleNamespace(parsed=evaluation if fake.parsed else None, usage_metadata=None)
-
-    fake.models = SimpleNamespace(generate_content=generate_content)
-    monkeypatch.setattr(gemini_client, "get_genai_client", lambda: fake)
-    monkeypatch.setattr(gemini_client, "FIRST_RETRY_DELAY", 0)
-    profile = StudentProfile.model_construct(
-        career_stage="college_student", target_role=None, goals=[], interests=[]
-    )
-    monkeypatch.setattr(scoring, "load_profile", lambda *_args, **_kwargs: profile)
-    return fake
-
-
-@pytest.fixture
-def session_id(database):
-    now = datetime.now(timezone.utc)
-    with SessionLocal() as db:
-        session = InterviewSession(
-            user_id=STUDENT, session_type="behavioral", status="in_progress", started_at=now,
-            created_at=now, session_plan={"session_type": "behavioral", "questions": QUESTIONS},
-        )
-        db.add(session)
-        db.commit()
-        return session.id
-
-
-@pytest.fixture
-def client(ai, monkeypatch):
-    monkeypatch.setitem(app.dependency_overrides, get_current_student, lambda: STUDENT)
-    return TestClient(app)
-
-
-@pytest.fixture
-def queue(monkeypatch):
-    """Queue mode. The list holds the tasks added, as the worker receives them."""
-    monkeypatch.setattr(scoring_queue, "settings", replace(
-        scoring_queue.settings,
-        scoring_mode="queue",
-        scoring_queue="projects/p/locations/l/queues/scoring",
-        scoring_worker_url="https://worker.example.org",
-        scoring_caller_account="caller@example.org",
-    ))
-    added = []
-
-    def add_task(turn):
-        # Read on another connection, so this fails if the answer isn't committed.
-        saved = get_turn(turn["session_id"], turn["turn_index"])
-        assert saved is not None and saved["answer_version"] == turn["answer_version"]
-        added.append({key: turn[key] for key in ("session_id", "turn_index", "answer_version")})
-
-    monkeypatch.setattr(scoring_queue, "add_task", add_task)
-    return added
-
-
-@pytest.fixture
-def lines(caplog):
-    caplog.set_level(logging.INFO, logger="app")
-    caplog.handler.setFormatter(JsonFormatter())
-    return lambda: [json.loads(line) for line in caplog.text.splitlines()]
 
 
 def submit(client, session_id, index, answer_text, base_version=0):
@@ -153,6 +33,14 @@ def submit(client, session_id, index, answer_text, base_version=0):
     response = client.post(f"/api/sessions/{session_id}/turns", json=body)
     assert response.status_code == 200, response.text
     return response.json()
+
+
+def move_on(client, session_id, index, answer_version=1):
+    """What the browser asks after each saved answer. Here the interviewer moves on."""
+    url = f"/api/sessions/{session_id}/turns/{index}/follow-up"
+    response = client.post(url, json={"answer_version": answer_version})
+    assert response.status_code == 200, response.text
+    assert response.json()["turn"]["follow_up"] is None
 
 
 def finish(client, session_id, answer=None):
@@ -325,9 +213,12 @@ def test_a_malformed_task_is_refused_without_quoting_it(database, ai):
 # The API in queue mode
 
 
-def test_an_answer_is_queued_once_it_is_saved(client, session_id, queue, ai):
+def test_an_answer_is_queued_once_the_interview_moves_on(client, session_id, queue, ai):
     submit(client, session_id, 0, "An answer")
+    assert queue == []
+    move_on(client, session_id, 0)
     submit(client, session_id, 1, "")
+    move_on(client, session_id, 1)
 
     assert queue == [task(session_id)]
     # The browser still asks for a score. It gets the turn as it is.
@@ -364,12 +255,13 @@ def test_a_failed_enqueue_still_saves_the_answer(client, session_id, queue, monk
     monkeypatch.setattr(scoring_queue, "_get_session", no_connection)
 
     saved = submit(client, session_id, 0, MARKER)
+    move_on(client, session_id, 0)
     finish(client, session_id, {"turn_index": 1, "answer_text": "Last", "base_version": 0})
 
     assert (saved["answer_text"], saved["evaluation_status"]) == (MARKER, "pending")
     assert (status(session_id, 0), status(session_id, 1)) == ("pending", "pending")
     written = [line for line in lines() if line["event"] == "scoring_not_queued"]
-    assert len(written) == 3  # once when submitted, twice when finished
+    assert len(written) == 3  # once when moving on, twice when finished
     # The ones added from other threads carry the request's ID too.
     assert all(line["request_id"] for line in written)
     assert MARKER not in json.dumps(lines())

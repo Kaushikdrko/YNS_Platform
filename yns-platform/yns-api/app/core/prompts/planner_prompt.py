@@ -2,7 +2,7 @@ from app.core.prompts.shared import DATA_RULE, data_block, student_context
 from app.core.schemas.student import StudentProfile
 
 # Change when the prompt text or how it is built changes.
-PLANNER_PROMPT_VERSION = "2"
+PLANNER_PROMPT_VERSION = "3"
 
 # The seven skills. ``Skill`` in core/schemas/session.py lists the same names.
 SKILL_DEFINITIONS = {
@@ -156,7 +156,7 @@ def build_planner_prompt(
     profile: StudentProfile,
     resume_summary: str | None,
     session_type: str,
-    n_questions: int = 8,
+    n_questions: int = 6,
     job_posting_summary: str | None = None,
 ) -> str:
     resume_text = (

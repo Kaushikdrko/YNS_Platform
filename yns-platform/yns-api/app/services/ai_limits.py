@@ -6,8 +6,8 @@ A request that runs several tasks can take the sum of their limits. Measured on
 """
 
 TASK_TIME_LIMITS: dict[str, float] = {
-    # The student is waiting mid-conversation for a short reply.
-    "interviewer_reply": 15,
+    # The student is waiting mid-interview. The browser gives up after 10 seconds.
+    "interviewer_reply": 6,
     # One answer, a small structured result.
     "evaluate_answer": 30,
     # A whole question set, written from the profile and resume.

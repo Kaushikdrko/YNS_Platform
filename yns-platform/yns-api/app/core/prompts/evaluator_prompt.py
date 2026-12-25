@@ -1,9 +1,20 @@
 from app.core.prompts.planner_prompt import SKILL_DEFINITIONS
 from app.core.prompts.shared import ANSWERS_RULE, DATA_RULE, data_block, student_context
+from app.core.schemas.session import FollowUp
 from app.core.schemas.student import StudentProfile
 
 # Change when the prompt text or how it is built changes.
 EVALUATOR_PROMPT_VERSION = "5"
+
+
+def evaluator_prompt_version(follow_up: FollowUp | None) -> str:
+    """The version to save with a score. One that includes a reply is told apart.
+
+    A skipped follow-up adds nothing to the prompt, so it doesn't change the version.
+    """
+    has_reply = follow_up is not None and follow_up.has_reply
+    return f"{EVALUATOR_PROMPT_VERSION}-follow-up" if has_reply else EVALUATOR_PROMPT_VERSION
+
 
 EVALUATOR_SYSTEM = """You are the answer evaluator for Your Next Steps \
 (YNS), a nonprofit career mentorship platform. Your job is to score one \
@@ -87,6 +98,7 @@ def build_evaluator_prompt(
     answer_text: str,
     profile: StudentProfile,
     job_posting_json: str | None = None,
+    follow_up: FollowUp | None = None,
 ) -> str:
     skill_lines = "\n".join(f"- {name}: {SKILL_DEFINITIONS[name]}" for name in skills)
     instruction = (
@@ -103,6 +115,18 @@ def build_evaluator_prompt(
         else ""
     )
 
+    # Nothing is added without a reply, so those answers are scored as they always were.
+    follow_up_text = (
+        "\n\nThe interviewer then asked one follow-up question:\n"
+        + data_block("follow_up_question", follow_up.question)
+        + "\n\nThe student's submitted reply:\n"
+        + data_block("reply", follow_up.reply_text or "")
+        + "\n\nScore the answer and the reply together, as one answer. A detail or correction "
+        "given in the reply counts in full. A quote may come from either, never from both at once."
+        if follow_up is not None and follow_up.has_reply
+        else ""
+    )
+
     return f"""Question ({question_category}):
 {data_block("question", question_text)}
 
@@ -113,6 +137,6 @@ Student:
 {student_context(profile)}{job_context}
 
 The student's submitted answer:
-{data_block("answer", answer_text)}
+{data_block("answer", answer_text)}{follow_up_text}
 
 Return the evaluation."""

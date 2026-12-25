@@ -51,7 +51,7 @@ def _summarize_job_posting(student_profile: StudentProfile) -> str | None:
 def plan_session(
     student_profile: StudentProfile,
     session_type: str,
-    n_questions: int = 8,
+    n_questions: int = 6,
 ) -> SessionPlan:
     resume_summary = _summarize_resume(student_profile)
     job_posting_summary = _summarize_job_posting(student_profile)

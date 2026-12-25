@@ -1,6 +1,7 @@
 import { Lightbulb, MessageSquareText, Sparkles } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { FollowUpExchange } from '@/components/practice/FollowUpExchange';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,7 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
           <p className="mt-3 whitespace-pre-wrap text-sm font-semibold leading-6 text-[#71645e]">
             {item.userAnswer.trim() || 'No answer submitted.'}
           </p>
+          {item.followUp ? <FollowUpExchange followUp={item.followUp} /> : null}
         </div>
 
         {wasScored ? (

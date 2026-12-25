@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from app.api.sessions import answers
 from app.api.sessions.models import AnswerSubmission
 from app.api.sessions.router import _session_duration_minutes
-from app.models import InterviewSession, InterviewTurn
+from app.models import InterviewFollowUp, InterviewSession, InterviewTurn
 
 QUESTION = {
     "id": "q",
@@ -99,16 +99,12 @@ def test_an_index_out_of_range_or_ahead_is_refused(index):
     assert error.value.detail["code"] == "invalid_turn_index"
 
 
-def clean(text):
-    return answers._clean_text(AnswerSubmission(turn_index=0, answer_text=text, base_version=0))
-
-
 def test_answers_are_trimmed_and_limited_to_ten_thousand_characters():
-    assert clean("  An answer\x00 \n") == "An answer"
-    assert len(clean(" " + "a" * 10_000)) == 10_000
+    assert answers.clean_text("  An answer\x00 \n") == "An answer"
+    assert len(answers.clean_text(" " + "a" * 10_000)) == 10_000
 
     with pytest.raises(HTTPException) as error:
-        clean("a" * 10_001)
+        answers.clean_text("a" * 10_001)
 
     assert error.value.status_code == 422
     assert error.value.detail["code"] == "answer_too_long"
@@ -121,3 +117,16 @@ def test_the_duration_of_an_interview_resumed_days_later_is_unknown():
 
     session["completed_at"] = LONG_AGO + timedelta(days=2)
     assert _session_duration_minutes(session) is None
+
+
+def test_an_answer_with_a_follow_up_is_locked_but_can_be_sent_again():
+    locked = turn()
+    locked.follow_ups = [InterviewFollowUp(sequence=1, kind="probe", question="Which part?")]
+
+    assert submit([locked], 0, "First", 0) is locked
+    for base_version in (0, 1):
+        with pytest.raises(HTTPException) as error:
+            submit([locked], 0, "Second", base_version)
+        assert error.value.status_code == 409
+        assert error.value.detail["code"] == "answer_locked"
+    assert (locked.answer_text, locked.answer_version) == ("First", 1)
