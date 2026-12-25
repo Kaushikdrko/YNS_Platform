@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import timedelta
 from itertools import count
-from threading import Barrier
+from threading import Barrier, Lock
 from types import SimpleNamespace
 
 import pytest
@@ -262,3 +262,24 @@ def test_success_deletes_every_code_for_that_address_only(signup, no_cooldown):
 
     assert signup.rows(FIRST_EMAIL) == 0
     assert signup.rows(SECOND_EMAIL) == 1
+
+
+def test_two_right_codes_sent_at_once_make_one_account(signup, monkeypatch):
+    assert signup.start(FIRST_EMAIL).success
+    code = signup.sent[FIRST_EMAIL]
+    both = Barrier(2)
+    first = Lock()
+
+    def create_user(**kwargs):
+        both.wait(timeout=10)  # neither has deleted the code yet
+        if first.acquire(blocking=False):
+            return SimpleNamespace(uid=kwargs["uid"])
+        raise auth_otp.firebase_auth.EmailAlreadyExistsError("exists", cause=None, http_response=None)
+
+    monkeypatch.setattr(auth_otp.firebase_auth, "create_user", create_user)
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: signup.verify(FIRST_EMAIL, code), range(2)))
+
+    assert sorted(result.success for result in results) == [False, True]
+    assert signup.rows(FIRST_EMAIL) == 0

@@ -7,7 +7,6 @@ import {
   answerLength,
   applyConflict,
   applySaved,
-  emptyAnswer,
   isUnsaved,
   needsEvaluation,
   restoreAnswer,
@@ -19,8 +18,9 @@ import { AssistantError, evaluateTurn, saveAnswer, type Turn } from '@/lib/servi
 type Ended = 'completed' | 'abandoned';
 
 /** The text, saved version and save state of every question. */
-export function useInterviewAnswers(interview: LoadedInterview | null, questionCount: number) {
+export function useInterviewAnswers(interview: LoadedInterview | null) {
   const sessionId = interview?.id ?? null;
+  const questionCount = interview?.questions.length ?? 0;
   // A ref holds the answers so that a save finishing late still sees the newest text.
   const storeRef = useRef<{ sessionId: string | null; answers: Answer[] }>({ sessionId: null, answers: [] });
   const [, setRevision] = useState(0);
@@ -35,12 +35,10 @@ export function useInterviewAnswers(interview: LoadedInterview | null, questionC
     ownedRef.current = [];
     storeRef.current = {
       sessionId,
-      answers: Array.from({ length: questionCount }, (_, index) => {
-        if (!interview) return emptyAnswer;
-
-        const draft = readDraft(interview.id, index);
+      answers: (interview?.questions ?? []).map((_, index) => {
+        const draft = readDraft(interview!.id, index);
         ownedRef.current[index] = draft ?? undefined;
-        return restoreAnswer(interview.turns.find((turn) => turn.turn_index === index) ?? null, draft);
+        return restoreAnswer(interview!.turns.find((turn) => turn.turn_index === index) ?? null, draft);
       }),
     };
   }

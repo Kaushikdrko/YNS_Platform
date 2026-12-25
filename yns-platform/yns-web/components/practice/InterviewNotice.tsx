@@ -7,12 +7,13 @@ import { Card, CardContent } from '@/components/ui/card';
 type InterviewNoticeProps = {
   title: string;
   description: string;
-  startPath: string;
+  linkPath: string;
+  linkLabel?: string;
   onRetry?: () => void;
 };
 
-/** Shown when the interview in the URL can't be continued. */
-export function InterviewNotice({ title, description, startPath, onRetry }: InterviewNoticeProps) {
+/** Shown when there is no interview to practice: it couldn't be planned, loaded or continued. */
+export function InterviewNotice({ title, description, linkPath, linkLabel = 'Start New Interview', onRetry }: InterviewNoticeProps) {
   return (
     <div className="flex min-h-[calc(100svh-4rem)] items-center px-4 py-8 sm:px-6 lg:min-h-screen lg:pl-[220px]">
       <Card className="mx-auto w-full max-w-md rounded-xl border-[#e8ded4]">
@@ -28,8 +29,8 @@ export function InterviewNotice({ title, description, startPath, onRetry }: Inte
                 Try Again
               </Button>
             ) : null}
-            <Link href={startPath} className={buttonVariants({ variant: 'outline', className: 'w-full rounded-lg font-bold' })}>
-              Start New Interview
+            <Link href={linkPath} className={buttonVariants({ variant: 'outline', className: 'w-full rounded-lg font-bold' })}>
+              {linkLabel}
             </Link>
           </div>
         </CardContent>

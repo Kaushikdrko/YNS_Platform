@@ -18,7 +18,7 @@ import {
   type SessionDetailResponse,
   type SessionReport,
 } from '@/lib/services/interview-assistant';
-import { modeForSessionType, modeLabels } from '@/lib/practice-session';
+import { modeForSessionType, modeLabels, questionCount } from '@/lib/practice-session';
 
 type PageStatus = 'loading' | 'ready' | 'error';
 
@@ -181,6 +181,8 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
     );
   }
 
+  const totalQuestions = questionCount(session.session_plan, session.turns.length);
+
   return (
     <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
       <Sidebar />
@@ -213,7 +215,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
                 ) : null}
                 <Badge className="gap-2 border-0 bg-[#fff1e9] px-3 py-1 text-[#992719]">
                   <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                  {session.turns.length} question{session.turns.length === 1 ? '' : 's'}
+                  {totalQuestions} question{totalQuestions === 1 ? '' : 's'}
                 </Badge>
               </div>
             </div>

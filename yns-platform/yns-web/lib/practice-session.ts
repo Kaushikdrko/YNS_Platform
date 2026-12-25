@@ -65,6 +65,11 @@ export function practiceSeconds(startedAt: string, endedAt: string) {
   return seconds > MAX_PRACTICE_SECONDS ? null : seconds;
 }
 
+/** The plan's question count. Only saved questions have turns, so turns alone undercount. */
+export function questionCount(plan: { questions: unknown[] }, savedTurns: number) {
+  return plan.questions.length || savedTurns;
+}
+
 export function countWords(value: string) {
   return value.trim().split(/\s+/).filter(Boolean).length;
 }
