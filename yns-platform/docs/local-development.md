@@ -42,6 +42,9 @@ All paths below are relative to `yns-platform/`.
    ```
 3. Open http://localhost:3000.
 
+Resume files are saved in `.local-resumes/` (ignored by git), not Supabase.
+Delete the folder when you delete the local database.
+
 The database starts empty. Sign in with your usual account, and the app takes you
 through onboarding again, because profiles and sessions made on staging aren't
 copied.
@@ -93,8 +96,9 @@ instance charges. Storage and backups are still billed while it is off.
 - **The deployed staging app uses the same database.** It cannot read or save
   data while the instance is off, so check that nobody else needs it first.
 - **Local runs still use other real services,** whichever database you choose:
-  staging Firebase for accounts, Supabase for resume files, Google Cloud for voice
-  recordings, and Gemini. Gemini and voice calls are billed.
+  staging Firebase for accounts, Google Cloud for voice recordings, and Gemini.
+  Gemini and voice calls are billed. Resume files go to Supabase unless
+  `RESUME_STORAGE_DIR` is set, as `scripts/dev-api.sh` does.
 - **`OTP_BYPASS=true`** in `yns-api/.env` accepts any signup code, except for
   Champion-listed emails, which still need the real code. Accounts made with the
   bypass are unverified. The API only starts with it on when `GCP_PROJECT_ID` is
