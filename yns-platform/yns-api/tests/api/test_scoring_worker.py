@@ -7,16 +7,13 @@ so simultaneous deliveries are in tests/integration/test_reliable_sessions.py.
 import json
 import uuid
 from datetime import datetime, timezone
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from google.genai.errors import APIError
-from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
 from app import worker
-from app.api.reports import service as reports
 from app.api.sessions import scoring
 from app.database import SessionLocal
 from app.main import app
@@ -68,10 +65,11 @@ def rate_limited():
 
 
 def test_the_worker_has_none_of_the_apis_routes():
-    assert {route.path for route in worker.app.routes} == {"/health", "/tasks/score", "/tasks/score-attempt"}
+    tasks = {"/tasks/score", "/tasks/score-attempt", "/tasks/write-report", "/tasks/sweep"}
+    assert {route.path for route in worker.app.routes} == {"/health", *tasks}
     assert TestClient(worker.app).get("/health").status_code == 200
-    assert "/tasks/score" not in {route.path for route in app.routes}
-    assert "/tasks/score-attempt" not in {route.path for route in app.routes}
+    for path in tasks:
+        assert TestClient(app).post(path, json={}).status_code == 404, path
 
 
 def test_delivering_a_task_twice_saves_one_score(client, session_id, ai):
@@ -291,87 +289,3 @@ def test_direct_mode_is_unchanged(client, session_id, ai, monkeypatch):
     retried = client.post(f"/api/sessions/{session_id}/turns/0/evaluate")
     assert (retried.status_code, retried.json()["evaluation_status"]) == (200, "scored")
     finish(client, session_id, {"turn_index": 1, "answer_text": "Last", "base_version": 0})
-
-
-# Reports
-
-
-@pytest.fixture
-def report(client, session_id, monkeypatch):
-    """Asks for a report, and returns the status of each answer when it is written."""
-    seen = []
-
-    def generate_report(_session, turns, _profile):
-        seen.extend(turn["evaluation_status"] for turn in turns)
-        return SimpleNamespace(model_dump=dict)
-
-    stored = {
-        "overall": 3, "category_breakdown": [], "strengths": [], "growth_areas": [],
-        "recommended_next_steps": ["One", "Two", "Three"],
-    }
-    monkeypatch.setattr(reports, "get_report_for_session", lambda _id: None)
-    monkeypatch.setattr(reports, "get_student_profile", lambda _id: {})
-    monkeypatch.setattr(reports, "build_student_profile", lambda _raw: None)
-    monkeypatch.setattr(reports, "generate_report", generate_report)
-    monkeypatch.setattr(reports, "write_report", lambda data: {**stored, **data})
-
-    def ask():
-        response = client.post(f"/api/reports/{session_id}")
-        assert response.status_code == 200, response.text
-        return seen
-
-    return ask
-
-
-@pytest.fixture
-def clock(monkeypatch):
-    """Time that passes only while waiting. ``on_sleep`` runs each time."""
-    fake = SimpleNamespace(now=0.0, on_sleep=lambda: None)
-
-    def sleep(seconds):
-        fake.now += seconds
-        fake.on_sleep()
-
-    monkeypatch.setattr(scoring, "time", SimpleNamespace(monotonic=lambda: fake.now, sleep=sleep))
-    return fake
-
-
-def test_a_report_waits_for_the_worker(client, session_id, queue, ai, clock, report, database):
-    finish(client, session_id, {"turn_index": 0, "answer_text": "Answer", "base_version": 0})
-
-    def worker_finishes():
-        # SQLite would refuse this write if the wait held a transaction open.
-        if clock.now >= 3 and queue:
-            deliver(queue.pop())
-
-    clock.on_sleep = worker_finishes
-
-    assert report() == ["scored"]
-    assert clock.now == 3
-    assert ai.calls == 1
-
-
-def test_a_report_scores_what_is_left_after_a_bounded_wait(
-    client, session_id, queue, ai, clock, report
-):
-    finish(client, session_id, {"turn_index": 0, "answer_text": "Answer", "base_version": 0})
-
-    assert report() == ["scored"]
-    assert clock.now == scoring.QUEUE_WAIT_SECONDS
-    assert ai.calls == 1
-    # The task arriving late changes nothing.
-    assert deliver(queue[0]).json() == {"result": "skipped"}
-
-
-def test_a_report_does_not_wait_for_failed_answers_or_in_direct_mode(
-    client, session_id, ai, clock, report, request
-):
-    finish(client, session_id, {"turn_index": 0, "answer_text": "Answer", "base_version": 0})
-    assert report() == ["scored"]
-
-    request.getfixturevalue("queue")
-    with SessionLocal() as db:
-        db.execute(text("update interview_turns set evaluation_status = 'failed', evaluation = null"))
-        db.commit()
-    assert report() == ["scored", "scored"]
-    assert clock.now == 0

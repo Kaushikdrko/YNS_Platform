@@ -3,7 +3,8 @@
 This launcher is the only place sign-in is replaced and the fake provider is put
 in. It adds no route. It talks to the parent in JSON lines: the parent writes
 "reset", "samples" or "stop" to stdin, and replies come back on stdout.
-Everything else the API prints goes to stderr.
+Everything else the API prints goes to stderr. In queue mode it also runs the
+worker (load_test_api_worker.py), and tasks and provider calls go to stdout too.
 """
 
 import argparse
@@ -13,7 +14,7 @@ import os
 import resource
 import sys
 import threading
-from typing import Any, TextIO
+from typing import Any, Callable, TextIO
 
 from tests.integration import local_db
 
@@ -25,11 +26,12 @@ _INHERITED = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL")
 
 
 def child_environment(
-    database_url: str, *, scratch_dir: str, trace_file: str | None = None
+    database_url: str, *, scratch_dir: str, trace_file: str | None = None,
+    queue: bool = False, gemini_cap: int | None = None,
 ) -> dict[str, str]:
     """The child's whole environment. Nothing in it can reach a real service."""
     nowhere = os.path.join(scratch_dir, "no-credentials.json")
-    return {
+    environment = {
         **{name: os.environ[name] for name in _INHERITED if name in os.environ},
         "DATABASE_URL": database_url,
         "SCORING_MODE": "direct",
@@ -51,6 +53,17 @@ def child_environment(
         "TRACING": "file" if trace_file else "off",
         "TRACE_FILE": trace_file or "",
     }
+    if queue:
+        # Names that exist nowhere. The launcher sends the tasks to the parent instead.
+        environment.update(
+            SCORING_MODE="queue",
+            SCORING_QUEUE="projects/load-test-no-project/locations/local/queues/scoring",
+            SCORING_WORKER_URL="http://worker.invalid",
+            SCORING_CALLER_ACCOUNT="load-test@example.invalid",
+        )
+    if gemini_cap is not None:
+        environment["GEMINI_MAX_CONCURRENT"] = str(gemini_cap)
+    return environment
 
 
 def ignore_env_file() -> None:
@@ -122,11 +135,22 @@ class Samples:
         }
 
 
-async def serve(server: Any, samples: Samples, pool: str, commands: TextIO, replies: TextIO) -> None:
-    import anyio.to_thread
+def line_writer(replies: TextIO) -> Callable[[dict[str, Any]], None]:
+    """Writes one JSON line at a time, from any thread."""
+    lock = threading.Lock()
 
-    def reply(message: dict[str, Any]) -> None:
-        print(json.dumps(message), file=replies, flush=True)
+    def write(message: dict[str, Any]) -> None:
+        with lock:
+            print(json.dumps(message), file=replies, flush=True)
+
+    return write
+
+
+async def serve(
+    server: Any, samples: Samples, pool: str, commands: TextIO,
+    reply: Callable[[dict[str, Any]], None], extra: dict[str, Any],
+) -> None:
+    import anyio.to_thread
 
     serving = asyncio.create_task(server.serve())
     watching = asyncio.create_task(samples.watch_threads())
@@ -150,6 +174,7 @@ async def serve(server: Any, samples: Samples, pool: str, commands: TextIO, repl
         "port": server.servers[0].sockets[0].getsockname()[1],
         "thread_limit": int(anyio.to_thread.current_default_thread_limiter().total_tokens),
         "db_pool": pool,
+        **extra,
     })
     while (command := await lines.get()) != "stop":
         if command == "reset":
@@ -162,10 +187,12 @@ async def serve(server: Any, samples: Samples, pool: str, commands: TextIO, repl
     await serving
 
 
-def main() -> None:
+def main(role: str = "api") -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--provider", default="normal")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--queue", action="store_true", help="queue mode")
+    parser.add_argument("--hold", help="worker only: see load_test_api_worker.py")
     options = parser.parse_args()
     raise_open_files()
 
@@ -186,13 +213,26 @@ def main() -> None:
     from scripts.load_test_scoring import ConnectionCounter, use_database
 
     engine = use_database(url)
-    from app.main import app
+    if role == "worker":
+        from app.worker import app
+    else:
+        from app.main import app
     from app.services import gemini_client
 
     # Set before the server starts, so no real client is ever made.
     provider = FakeProvider(options.provider, options.seed)
     gemini_client._client = provider
-    replace_sign_in(app)
+    if role == "api":
+        replace_sign_in(app)
+    write = line_writer(replies)
+    extra: dict[str, Any] = {}
+    if options.queue:
+        from app.config import settings
+        from scripts.load_test_api_worker import count_calls, send_tasks_to_parent
+
+        send_tasks_to_parent(write)
+        count_calls(provider, write, options.hold)
+        extra["gemini_cap"] = settings.gemini_max_concurrent
 
     samples = Samples(ConnectionCounter(engine), provider)
     pool = engine.pool
@@ -204,7 +244,7 @@ def main() -> None:
     )
     # The same event loop as the uvicorn command, chosen before one is running.
     config.setup_event_loop()
-    asyncio.run(serve(uvicorn.Server(config), samples, described, sys.stdin, replies))
+    asyncio.run(serve(uvicorn.Server(config), samples, described, sys.stdin, write, extra))
 
 
 if __name__ == "__main__":

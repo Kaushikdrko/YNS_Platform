@@ -7,7 +7,9 @@ From yns-platform/, start the test database, then run this from yns-api/:
 
 It runs the real API in a child process with one uvicorn worker. At each level
 that many students finish an interview and ask for their report, while others
-keep saving answers and opening their history. Everything is written to a new
+keep saving answers and opening their history. With --mode queue a second child
+runs the real worker, a local stand-in replaces Cloud Tasks, and students wait
+for their report as the web does. Everything is written to a new
 database on the local test server, which is dropped at the end. Any other
 database address is refused.
 
@@ -26,6 +28,7 @@ import subprocess
 import sys
 import tempfile
 from collections import deque
+from contextlib import AsyncExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import URL
 from sqlalchemy.pool import NullPool
 
+from scripts import load_test_api_queue as queue_mode
 from scripts import load_test_api_results as results
 from scripts import load_test_api_scenario as scenario
 from scripts.load_test_api_provider import MODES, RATE_LIMITED_SHARE, SLOW_FACTOR, TASK_SECONDS
@@ -92,10 +96,14 @@ class ApiProcess:
         self._scratch.cleanup()
 
 
-async def run_level(base_url: str, events: list, students: scenario.Students) -> tuple:
-    async with scenario.http_client(base_url) as http:
-        client = scenario.Client(http)
-        waits = await scenario.run_schedule(client, events, students)
+async def run_level(
+    base_url: str, events: list, students: scenario.Students, report_wait, ended: list[float]
+) -> tuple:
+    async with AsyncExitStack() as cleanup:
+        http = await cleanup.enter_async_context(scenario.http_client(base_url))
+        browsers = await scenario.open_browsers(base_url, students, cleanup)
+        client = scenario.Client(http, browsers)
+        waits = await scenario.run_schedule(client, events, students, report_wait, ended)
         return client.samples, waits
 
 
@@ -126,6 +134,11 @@ def parse_options(arguments: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--levels", type=int, nargs="+", default=LEVELS,
                         help="students finishing together; 0 (idle) is always run")
     parser.add_argument("--runs", type=int, default=3, help="runs at each level")
+    parser.add_argument("--mode", choices=("direct", "queue"), default="direct")
+    parser.add_argument("--duplicate-share", type=float, default=0.0,
+                        help="queue mode: share of tasks delivered twice")
+    parser.add_argument("--drop-share", type=float, default=0.0,
+                        help="queue mode: share of tasks never delivered")
     parser.add_argument("--provider", choices=MODES, default="normal")
     parser.add_argument("--label", help="names the result files")
     parser.add_argument("--tracing", action="store_true", help="run the API with TRACING=file")
@@ -139,6 +152,11 @@ def parse_options(arguments: list[str] | None) -> argparse.Namespace:
     options = parser.parse_args(arguments)
     if min(options.levels) < 0 or options.runs < 1 or options.save_rate <= 0 or options.window <= 0:
         parser.error("--levels can't be negative; --runs, --window and --save-rate must be positive")
+    shares = (options.duplicate_share, options.drop_share)
+    if not all(0 <= share <= 1 for share in shares):
+        parser.error("--duplicate-share and --drop-share must be from 0 to 1")
+    if options.mode == "direct" and any(shares):
+        parser.error("--duplicate-share and --drop-share need --mode queue")
     options.levels = sorted({0, *options.levels})
     options.label = options.label or f"api-load-{datetime.now():%Y%m%d-%H%M%S}"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", options.label):
@@ -183,7 +201,15 @@ def main(arguments: list[str] | None = None) -> None:
         local_db.migrate(url)
         use_database(url).dispose()
         seeding = create_engine(url, poolclass=NullPool)
-        api = ApiProcess(url, options.provider, options.seed, trace_file)
+        queued = options.mode == "queue"
+        if queued:
+            api = queue_mode.Stack(
+                url, options.provider, options.seed, trace_file=trace_file,
+                duplicate_share=options.duplicate_share, drop_share=options.drop_share,
+            )
+        else:
+            api = ApiProcess(url, options.provider, options.seed, trace_file)
+        report_wait = scenario.poll_for_report if queued else scenario.report_in_reply
         try:
             ready = api.read()
             base_url = f"http://127.0.0.1:{ready['port']}"
@@ -201,11 +227,17 @@ def main(arguments: list[str] | None = None) -> None:
                         savers=sum(event.kind == "save" for event in events),
                     )
                     api.ask("reset")
-                    samples, waits = asyncio.run(run_level(base_url, events, students))
+                    ended: list[float] = []
+                    samples, waits = asyncio.run(
+                        run_level(base_url, events, students, report_wait, ended)
+                    )
                     summary = results.summarize_run(
                         level, samples, waits, api.ask("samples"),
                         warmup=options.warmup, window=options.window,
+                        report_ends=ended if queued else None,
                     )
+                    if queued:
+                        summary.update(api.after_run())
                     runs.append({"run": run + 1, **summary})
                     saves = results.percentile(summary["latencies_ms"]["save"] or [0], 95)
                     failed = sum(summary["errors"]["save"].values())
@@ -214,9 +246,19 @@ def main(arguments: list[str] | None = None) -> None:
                         f"reports {summary['completed_reports']}/{level}, threads "
                         f"{summary['peaks']['threads_in_use']} "
                         f"(+{summary['peaks']['threads_waiting']} waiting)"
-                        + ("" if summary["valid"] else f" -- INVALID: {summary['invalid_reason']}"),
+                        + (
+                            f", repeats {summary['calls']['answer_repeats']}+"
+                            f"{summary['calls']['report_repeats']}, "
+                            f"tasks retried {summary['tasks']['retried']}" if queued else ""
+                        )
+                        + ("" if summary["valid"] else f" -- INVALID: {summary['invalid_reason']}")
+                        + (
+                            "" if summary["valid"]
+                            else f" (longest ms: {summary['late_parts_ms']})"
+                        ),
                         flush=True,
                     )
+            queue_report = api.describe() if queued else None
         finally:
             api.close()
             seeding.dispose()
@@ -234,7 +276,8 @@ def main(arguments: list[str] | None = None) -> None:
             "provider seconds": ", ".join(
                 f"{task} {low}-{high}" for task, (low, high) in TASK_SECONDS.items()
             ) + f" (slow: x{SLOW_FACTOR}; rate-limited: {RATE_LIMITED_SHARE:.0%} get a 429)",
-            "scoring mode": "direct",
+            "scoring mode": options.mode,
+            "client": "one for each student, connected before each run",
             "tracing": "file" if options.tracing else "off",
             "uvicorn workers": 1,
             "thread limit": ready["thread_limit"],
@@ -251,6 +294,14 @@ def main(arguments: list[str] | None = None) -> None:
         "levels": levels,
         "runs": runs,
     }
+    if queue_report:
+        report["queue"] = queue_report
+        report["settings"].update({
+            "uvicorn workers": "1 in the API, 1 in the worker",
+            "queue": f"stand-in; {api.settings}",
+            "shares delivered twice / dropped":
+                f"{options.duplicate_share:g} / {options.drop_share:g}",
+        })
     if trace_file:
         written = trace_file.stat().st_size if trace_file.exists() else 0
         report["settings"]["trace file"] = f".local-logs/{trace_file.name}, {written} bytes"

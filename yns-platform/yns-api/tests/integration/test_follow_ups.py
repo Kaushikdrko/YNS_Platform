@@ -9,7 +9,7 @@ from threading import Barrier
 import pytest
 from alembic import command
 from fastapi import HTTPException
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -291,9 +291,14 @@ def test_the_migration_keeps_saved_answers_in_both_directions(empty_database):
     try:
         add_session_with_a_turn(engine)
 
+        # Named, because later migrations add columns of their own.
+        columns = ", ".join(
+            column["name"] for column in inspect(engine).get_columns("interview_turns")
+        )
+
         def turns():
             with engine.connect() as connection:
-                return connection.execute(text("select * from interview_turns")).all()
+                return connection.execute(text(f"select {columns} from interview_turns")).all()
 
         before = turns()
         assert len(before) == 1

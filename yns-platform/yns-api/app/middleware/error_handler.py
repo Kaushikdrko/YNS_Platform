@@ -8,9 +8,13 @@ from google.genai.errors import APIError
 from starlette.exceptions import HTTPException
 
 from app.log_config import request_id_var
-from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
+from app.services.ai_errors import AIBusyError, AIOutputError, AITimeoutError, AIUnavailableError
+from app.services.rate_limits import LimitReachedError
 
 logger = logging.getLogger(__name__)
+
+# How long to ask a client to wait when Gemini is busy.
+BUSY_RETRY_AFTER_SECONDS = 10
 
 
 def error_response(status_code: int, content: dict, headers=None) -> JSONResponse:
@@ -19,6 +23,24 @@ def error_response(status_code: int, content: dict, headers=None) -> JSONRespons
         status_code=status_code,
         content={**content, "request_id": request_id_var.get()},
         headers=headers,
+    )
+
+
+def _retry_later(status_code: int, code: str, error: str, detail: str, seconds: int) -> JSONResponse:
+    return error_response(
+        status_code,
+        {"error": error, "detail": detail, "code": code},
+        {"Retry-After": str(seconds)},
+    )
+
+
+def _busy_response() -> JSONResponse:
+    return _retry_later(
+        503,
+        "ai_busy",
+        "AI service is busy",
+        "The AI service is busy. Please try again shortly.",
+        BUSY_RETRY_AFTER_SECONDS,
     )
 
 
@@ -39,6 +61,20 @@ def register_error_handlers(app: FastAPI) -> None:
             for error in exc.errors()
         )
         return error_response(422, {"error": "Validation error", "detail": detail})
+
+    @app.exception_handler(LimitReachedError)
+    async def limit_reached_handler(_request: Request, exc: LimitReachedError):
+        return _retry_later(
+            429,
+            "rate_limited",
+            "Too many requests",
+            "You've done that several times in a short while. Please try again later.",
+            exc.retry_after,
+        )
+
+    @app.exception_handler(AIBusyError)
+    async def ai_busy_handler(_request: Request, _exc: AIBusyError):
+        return _busy_response()
 
     @app.exception_handler(AITimeoutError)
     async def ai_timeout_handler(_request: Request, _exc: AITimeoutError):
@@ -87,6 +123,8 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(APIError)
     async def gemini_status_exception_handler(_request: Request, exc: APIError):
+        if exc.code == 429:
+            return _busy_response()
         return error_response(
             502,
             {

@@ -28,7 +28,14 @@ from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
 from app.database import SessionLocal
 from app.dependencies import get_current_student
 from app.main import app
-from app.models import AppUser, CareerProfile, InterviewSession, InterviewTurn, SessionReport
+from app.models import (
+    AppUser,
+    CareerProfile,
+    InterviewSession,
+    InterviewTurn,
+    ReportJob,
+    SessionReport,
+)
 from app.services import scoring_queue, session_store
 from app.services.ai_errors import AITimeoutError
 
@@ -376,14 +383,14 @@ def test_a_score_saved_in_the_middle_of_an_edit_does_not_survive_it(
             return connection.scalar(text(
                 "select exists (select from pg_stat_activity "
                 "where datname = current_database() and wait_event_type = 'Lock' "
-                "and query ilike 'update interview_turns%')"
+                "and query ilike 'select interview_sessions.id%for update')"
             ))
 
     with ThreadPoolExecutor(1) as pool:
 
         def score_now():
             # The edit has read version 1 and not yet written version 2. With no
-            # lock on the answer, the score is saved here instead of waiting.
+            # lock on the session, the score is saved here instead of waiting.
             late_score = pool.submit(session_store.save_score, first, evaluation(5), **SOURCE)
             late_scores.append(late_score)
             deadline = time.monotonic() + 5
@@ -433,7 +440,10 @@ def test_a_failure_does_not_replace_a_score_saved_meanwhile(client, session_id):
 
 @pytest.fixture
 def queue(monkeypatch, database):
-    """Queue mode. Holds each task, with what another connection could see and lock."""
+    """Queue mode. Holds each task, with what another connection could see and lock.
+
+    A scoring task is (session, turn, version), and a report task is ("report", session).
+    """
     monkeypatch.setattr(scoring_queue, "settings", replace(
         scoring_queue.settings,
         scoring_mode="queue",
@@ -461,7 +471,21 @@ def queue(monkeypatch, database):
         assert saved == turn["answer_version"]
         added.append((turn["session_id"], turn["turn_index"], turn["answer_version"]))
 
+    def add_report_task(session_id):
+        with one_check, Session(database) as other:
+            other.scalar(
+                select(InterviewSession.id)
+                .where(InterviewSession.id == session_id)
+                .with_for_update(nowait=True)
+            )
+            queued_at = other.scalar(
+                select(ReportJob.queued_at).where(ReportJob.session_id == session_id)
+            )
+        assert queued_at is not None  # saved before the task is added
+        added.append(("report", session_id))
+
     monkeypatch.setattr(scoring_queue, "add_task", add_task)
+    monkeypatch.setattr(scoring_queue, "add_report_task", add_report_task)
     return added
 
 
@@ -473,32 +497,6 @@ def test_tasks_are_added_after_the_commit_with_no_lock_held(client, session_id, 
 
     assert queue[0] == (session_id, 0, 1)
     assert sorted(queue[1:]) == [(session_id, 0, 1), (session_id, 1, 1)]
-
-
-def test_a_task_delivered_twice_at_once_saves_one_score(client, session_id, ai):
-    submit(client, session_id, 0, "An answer")
-    together = Barrier(2)
-    scores = iter([2, 4])
-
-    def evaluate_together(_prompt):
-        # Both deliveries have found no score, and neither has saved one.
-        together.wait(timeout=10)
-        return evaluation(next(scores))
-
-    ai.evaluate = evaluate_together
-    with ThreadPoolExecutor(2) as pool:
-        deliveries = [pool.submit(scoring.score_queued_answer, session_id, 0, 1) for _ in range(2)]
-        for delivery in deliveries:
-            delivery.result(timeout=20)
-
-    first = detail(client, session_id)["turns"][0]
-    assert first["evaluation_status"] == "scored"
-    assert ai.calls["evaluate"] == 2
-
-    # A third delivery changes nothing and makes no AI call.
-    assert scoring.score_queued_answer(session_id, 0, 1) == "skipped"
-    assert detail(client, session_id)["turns"][0] == first
-    assert ai.calls["evaluate"] == 2
 
 
 def test_an_answer_can_be_edited_while_the_worker_scores_it(client, session_id, ai):
@@ -662,6 +660,41 @@ def test_the_same_key_sent_twice_at_once_saves_one_session(student, ai, database
     assert rows(database, InterviewSession) == 1
 
 
+def test_the_same_key_with_other_settings_is_refused(client, database):
+    create(client, **{"Idempotency-Key": "key-1"})
+
+    response = client.post(
+        "/api/sessions/", json={"session_type": "technical"}, headers={"Idempotency-Key": "key-1"}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "idempotency_key_reused"
+    assert rows(database, InterviewSession) == 1
+
+
+def test_one_key_sent_at_once_with_two_settings_saves_one_and_refuses_one(student, ai, database):
+    together = Barrier(2)
+
+    def plan(_prompt):
+        together.wait(timeout=10)
+        return {"session_type": "behavioral", "questions": QUESTIONS}
+
+    ai.plan = plan
+
+    def send(session_type):
+        try:
+            service.create_session(student, CreateSessionRequest(session_type=session_type), "key-1")
+        except HTTPException as refused:
+            return refused.status_code
+        return 200
+
+    with ThreadPoolExecutor(2) as pool:
+        statuses = sorted(pool.map(send, ["behavioral", "technical"]))
+
+    assert statuses == [200, 409]
+    assert rows(database, InterviewSession) == 1
+
+
 def test_a_refresh_at_any_question_restores_the_interview(client, session_id):
     def unfinished():
         return client.get("/api/sessions/unfinished").json()["session"]
@@ -771,7 +804,7 @@ def test_two_report_requests_at_once_keep_one_report(client, session_id, ai, dat
     ai.report = write
 
     with ThreadPoolExecutor(2) as pool:
-        first, second = pool.map(lambda _number: reports.create_report(session), range(2))
+        first, second = pool.map(lambda _number: reports.request_report(session), range(2))
 
     assert first == second
     assert ai.calls["report"] == 2

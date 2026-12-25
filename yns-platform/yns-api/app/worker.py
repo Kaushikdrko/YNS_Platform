@@ -1,4 +1,6 @@
-"""The scoring worker: the API's image, started with ``uvicorn app.worker:app``.
+"""The worker, which scores answers and writes reports.
+
+It is the API's image, started with ``uvicorn app.worker:app``.
 
 Nothing here checks who is calling. Cloud Run does that before our code runs: the
 service is private, and only the account Cloud Tasks signs in as may invoke it. So
@@ -16,6 +18,8 @@ from pydantic import BaseModel, Field
 
 from app import tracing
 from app.api.attempts import service as attempts
+from app.api.reports import service as reports
+from app.api.reports import sweep
 from app.api.sessions import scoring
 from app.database import engine
 from app.log_config import configure_logging
@@ -44,6 +48,12 @@ class ScoreAttemptTask(BaseModel):
     attempt_id: UUID
 
 
+class WriteReportTask(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    session_id: UUID
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
@@ -51,27 +61,40 @@ def health_check():
 
 @app.post("/tasks/score")
 def score(task: ScoreTask):
-    return _score(lambda: scoring.score_queued_answer(
+    return _run(lambda: scoring.score_queued_answer(
         str(task.session_id), task.turn_index, task.answer_version,
     ))
 
 
 @app.post("/tasks/score-attempt")
 def score_attempt(task: ScoreAttemptTask):
-    return _score(lambda: attempts.score_queued_attempt(str(task.attempt_id)))
+    return _run(lambda: attempts.score_queued_attempt(str(task.attempt_id)))
 
 
-def _score(run: Callable[[], str]):
+@app.post("/tasks/write-report")
+def write_report(task: WriteReportTask):
+    return _run(lambda: reports.write_queued_report(str(task.session_id)))
+
+
+@app.post("/tasks/sweep")
+def sweep_lost_work():
+    """Called by Cloud Scheduler, which only needs to see a 2xx."""
+    return sweep.sweep()
+
+
+def _run(run: Callable[[], str]):
     try:
         result = run()
     except Exception as exc:
         if not scoring.is_temporary(exc):
             raise
         logger.warning("scoring_postponed", exc_info=exc)
-        raise HTTPException(status_code=503, detail="Scoring is not available right now.") from None
+        raise HTTPException(status_code=503, detail="The work can't be done right now.") from None
     if result == "busy":
-        # Retry this delivery if the active worker dies before it saves a score.
-        raise HTTPException(status_code=503, detail="Scoring is already in progress.")
+        # Retry this delivery if the active worker dies before it saves its result.
+        raise HTTPException(status_code=503, detail="Another worker is already doing this.")
+    if result == "changed":
+        raise HTTPException(status_code=503, detail="The scores changed while the report was written.")
     return {"result": result}
 
 

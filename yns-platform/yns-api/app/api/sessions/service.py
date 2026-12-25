@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import HTTPException
+from google.genai.errors import APIError
 
 from app.api.company_research.service import ready_claims
 from app.api.sessions.errors import api_error
@@ -11,6 +12,9 @@ from app.config import settings
 from app.core.assistants.job_posting_parser import parse_job_posting_text
 from app.core.assistants.planner import plan_session
 from app.core.schemas.student import StudentProfile
+from app.database import SessionLocal
+from app.services import rate_limits
+from app.services.ai_errors import AIBusyError
 from app.services.profile_store import (
     build_student_profile,
     download_resume_bytes,
@@ -34,6 +38,11 @@ def _storage_session_type(session_type: str) -> str:
     # The live database check constraint predates resume and job-posting modes.
     # Keep the column compatible while session_plan retains the specific mode.
     return "mixed" if session_type in {"resume", "job_posting"} else session_type
+
+
+def _is_busy(exc: Exception) -> bool:
+    """Our cap or the provider's rate limit. The shared handler answers both."""
+    return isinstance(exc, AIBusyError) or (isinstance(exc, APIError) and exc.code == 429)
 
 
 def load_profile(
@@ -62,6 +71,8 @@ def load_profile(
             )
         except Exception as exc:
             if job_posting_id:
+                if _is_busy(exc):
+                    raise
                 raise HTTPException(status_code=502, detail="Unable to analyze the job description. Please try again.") from exc
             facts = None
 
@@ -95,6 +106,13 @@ def _ensure_resume_ready_for_session(user_id: str) -> None:
             detail="Resume-based questions require a parsed PDF resume. Please upload a PDF resume.",
         )
 
+    # A used-up limit skips the parse, so that the interview still starts.
+    with SessionLocal() as db:
+        try:
+            rate_limits.use(db, user_id, rate_limits.RESUME)
+        except rate_limits.LimitReachedError:
+            return
+
     try:
         resume_row, pdf_bytes = download_resume_bytes(user_id, resume["id"])
         facts = parse_resume_pdf(pdf_bytes)
@@ -102,6 +120,8 @@ def _ensure_resume_ready_for_session(user_id: str) -> None:
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except Exception as exc:
+        if _is_busy(exc):
+            raise
         raise HTTPException(
             status_code=502,
             detail="Resume parsing failed. Try uploading the resume again before starting resume-based questions.",
@@ -134,23 +154,38 @@ def _daily_limit_error() -> HTTPException:
     )
 
 
+def _same_request(session: dict, creation_hash: str) -> dict:
+    """``session``, saved earlier or just now under this key, if it asked for the same thing."""
+    saved = session.get("creation_hash")
+    version = creation_hash.partition(":")[0]
+    if saved and saved.partition(":")[0] == version and saved != creation_hash:
+        raise api_error(
+            409,
+            "idempotency_key_reused",
+            "These interview settings changed since your last try. Please start the interview again.",
+        )
+    return session
+
+
 def create_session(user_id: str, body: CreateSessionRequest, creation_key: str | None) -> dict:
-    """Plan and save a session. A repeated creation key returns the first session.
+    """Plan and save a session. A repeated creation key returns the first session,
+    or a 409 if the settings are different.
 
     Two requests with the same key at the same moment may both pay for a plan,
     but only one session is saved.
     """
+    creation_hash = body.settings_hash() if creation_key else None
     if creation_key:
         existing = get_session_by_creation_key(user_id, creation_key)
         if existing is not None:
-            return existing
+            return _same_request(existing, creation_hash)
 
     # Checked before any AI call, and again when saving.
     if reached_daily_limit(user_id):
         # A request with this key may have saved since the look above.
         existing = get_session_by_creation_key(user_id, creation_key) if creation_key else None
         if existing is not None:
-            return existing
+            return _same_request(existing, creation_hash)
         raise _daily_limit_error()
 
     if body.session_type == "resume":
@@ -177,9 +212,13 @@ def create_session(user_id: str, body: CreateSessionRequest, creation_key: str |
             "status": "in_progress",
             "session_plan": plan.model_dump(),
             "creation_key": creation_key,
+            "creation_hash": creation_hash,
         }
     )
     if session is None:
         raise _daily_limit_error()
+    if creation_key:
+        # Another request with this key may have saved first, while this one planned.
+        _same_request(session, creation_hash)
     _log_session("session_created", session["id"])
     return session

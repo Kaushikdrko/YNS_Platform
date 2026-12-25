@@ -11,10 +11,12 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.reports import jobs
 from app.api.sessions.errors import api_error
 from app.api.sessions.models import AnswerSubmission, SessionTurnDetail
 from app.database import SessionLocal
 from app.models import InterviewSession, InterviewTurn
+from app.services import scoring_queue
 from app.services.session_store import turn_to_dict
 
 MAX_ANSWER_LENGTH = 10_000
@@ -34,7 +36,11 @@ def submit_answer(session_id: str, answer: AnswerSubmission) -> dict[str, Any]:
 
 
 def finish_session(session_id: str, last_answer: AnswerSubmission | None) -> dict[str, Any]:
-    """Finish the interview, saving a last unsaved answer in the same transaction."""
+    """Finish the interview, saving a last unsaved answer in the same transaction.
+
+    In queue mode that transaction also creates the report job, so a report follows
+    even if the student leaves now. Repeating this never creates or restarts one.
+    """
     text = clean_text(last_answer.answer_text) if last_answer else ""
     with SessionLocal() as db:
         session = lock_session(db, session_id)
@@ -43,6 +49,8 @@ def finish_session(session_id: str, last_answer: AnswerSubmission | None) -> dic
                 _save_answer(db, session, last_answer, text)
             session.status = "completed"
             session.completed_at = datetime.now(timezone.utc)
+            if scoring_queue.is_on():
+                jobs.start(db, session_id, lock_turns(db, session_id))
         elif session.status != "completed" or (
             # Refuse a new answer rather than drop it silently.
             last_answer and not _is_saved(db, session_id, last_answer.turn_index, text)
@@ -111,6 +119,8 @@ def apply_answer(
     turn.answer_version = current_version + 1
     turn.evaluation = None
     turn.evaluation_status = "pending" if text else "not_needed"
+    # A worker may still hold the old version. It can't save now, so don't wait for it.
+    turn.scoring_claimed_at = None
     return turn
 
 
@@ -148,8 +158,8 @@ def lock_session(db: Session, session_id: str) -> InterviewSession:
 def lock_turns(db: Session, session_id: str) -> list[InterviewTurn]:
     """Every saved turn, locked. Lock the session first.
 
-    Saving a score locks only the turn. A score saved between this read and a
-    write would otherwise survive onto the new version.
+    The sweep, and an older API version saving a score, lock only the turn. What they
+    save between this read and a write would otherwise survive onto the new version.
     """
     turns = select(InterviewTurn).where(InterviewTurn.session_id == session_id)
     return list(db.scalars(turns.with_for_update()))

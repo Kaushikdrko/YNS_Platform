@@ -1,7 +1,7 @@
-"""Asking the scoring worker for a score, through Cloud Tasks.
+"""Asking the worker for a score or a report, through Cloud Tasks.
 
-A task names an answer and never holds its text. Tasks have no name of their own,
-so Cloud Tasks does not refuse duplicates: the worker skips what is already scored.
+A task holds only IDs, never what the student wrote. Tasks have no name of their own,
+so Cloud Tasks does not refuse duplicates: the worker skips what is already done.
 """
 
 import base64
@@ -46,6 +46,12 @@ def add_attempt_task(attempt_id: str) -> None:
     """Queue the immutable revision by ID after committing its answer."""
     body = {"attempt_id": attempt_id}
     _enqueue("/tasks/score-attempt", body, body)
+
+
+def add_report_task(session_id: str) -> None:
+    """Queue the report of a finished interview, after committing its last score."""
+    body = {"session_id": session_id}
+    _enqueue("/tasks/write-report", body, body)
 
 
 def _enqueue(path: str, body: dict[str, Any], log_data: dict[str, Any]) -> None:

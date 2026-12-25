@@ -16,9 +16,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
+from app.api.reports import service as reports
 from app.api.sessions import scoring
 from app.core.assistants.interviewer import InterviewerResponse
 from app.core.schemas.evaluation import TurnEvaluation
+from app.core.schemas.report import NewSessionReport
 from app.core.schemas.student import StudentProfile
 from app.database import SessionLocal
 from app.dependencies import get_current_student
@@ -59,9 +61,13 @@ def ai(monkeypatch):
     """A fake Gemini client. ``errors`` are raised first, one for each attempt.
 
     ``calls`` counts scoring. ``asked`` holds each prompt sent to the interviewer, and
-    ``suggest`` is what it answers, which can change something first.
+    ``suggest`` is what it answers, which can change something first. ``report_calls`` and
+    ``report_errors`` are the same for reports, and ``while_reporting`` runs during each.
     """
-    fake = SimpleNamespace(calls=0, errors=deque(), parsed=True, asked=[])
+    fake = SimpleNamespace(
+        calls=0, errors=deque(), parsed=True, asked=[],
+        report_calls=0, report_errors=deque(), while_reporting=lambda: None,
+    )
     fake.suggest = lambda: ("ACKNOWLEDGE_AND_ADVANCE", "On to the next one.")
 
     def generate_content(*, contents, config, **_kwargs):
@@ -70,6 +76,16 @@ def ai(monkeypatch):
             action, response_text = fake.suggest()
             suggestion = InterviewerResponse(action=action, response_text=response_text)
             return SimpleNamespace(parsed=suggestion, usage_metadata=None)
+        if config.response_schema is NewSessionReport:
+            fake.report_calls += 1
+            fake.while_reporting()
+            if fake.report_errors:
+                raise fake.report_errors.popleft()
+            point = {"text": "Say more.", "quote": None, "question_id": 1}
+            return SimpleNamespace(usage_metadata=None, parsed=NewSessionReport(
+                overall=3, category_breakdown=[], strengths=[], growth_areas=[point, point],
+                recommended_next_steps=["One", "Two", "Three"],
+            ))
         fake.calls += 1
         if fake.errors:
             raise fake.errors.popleft()
@@ -86,6 +102,8 @@ def ai(monkeypatch):
         career_stage="college_student", target_role=None, goals=[], interests=[]
     )
     monkeypatch.setattr(scoring, "load_profile", lambda *_args, **_kwargs: profile)
+    raw_profile = {"user_id": STUDENT, "user_type": "college_student"}
+    monkeypatch.setattr(reports, "get_student_profile", lambda _id: raw_profile)
     return fake
 
 
@@ -109,8 +127,14 @@ def client(ai, monkeypatch):
 
 
 @pytest.fixture
-def queue(monkeypatch):
-    """Queue mode. The list holds the tasks added, as the worker receives them."""
+def report_queue():
+    """The report tasks added in queue mode, as the worker receives them."""
+    return []
+
+
+@pytest.fixture
+def queue(monkeypatch, report_queue):
+    """Queue mode. The list holds the scoring tasks added, as the worker receives them."""
     monkeypatch.setattr(scoring_queue, "settings", replace(
         scoring_queue.settings,
         scoring_mode="queue",
@@ -127,6 +151,10 @@ def queue(monkeypatch):
         added.append({key: turn[key] for key in ("session_id", "turn_index", "answer_version")})
 
     monkeypatch.setattr(scoring_queue, "add_task", add_task)
+    monkeypatch.setattr(
+        scoring_queue, "add_report_task",
+        lambda session_id: report_queue.append({"session_id": session_id}),
+    )
     return added
 
 

@@ -1,0 +1,9 @@
+Running 7 checks. Allow about 5 minutes.
+pass every-task-twice: recovered 5 s after the finish; calls 1 score + 1 report, repeated 0 + 0; tasks sent 2, retried 2, dropped 0, twice 2, requeued by sweep 0
+pass kill-call-score: recovered 75 s after the kill; calls 2 score + 1 report, repeated 1 + 0; tasks sent 2, retried 3, dropped 0, twice 0, requeued by sweep 0
+pass kill-save-score: recovered 75 s after the kill; calls 2 score + 1 report, repeated 1 + 0; tasks sent 2, retried 3, dropped 0, twice 0, requeued by sweep 0
+pass kill-call-report: recovered 153 s after the kill; calls 1 score + 2 report, repeated 0 + 1; tasks sent 2, retried 4, dropped 0, twice 0, requeued by sweep 0
+pass kill-save-report: recovered 153 s after the kill; calls 1 score + 2 report, repeated 0 + 1; tasks sent 2, retried 4, dropped 0, twice 0, requeued by sweep 0
+pass dropped-report-task: recovered 242 s after the finish; calls 1 score + 1 report, repeated 0 + 0; tasks sent 3, retried 0, dropped 1, twice 0, requeued by sweep 1
+pass dropped-score-task: recovered 244 s after the finish; calls 1 score + 1 report, repeated 0 + 0; tasks sent 3, retried 0, dropped 1, twice 0, requeued by sweep 1
+7 of 7 passed. Gemini and Cloud Tasks were stand-ins.

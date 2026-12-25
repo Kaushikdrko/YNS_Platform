@@ -46,6 +46,7 @@ def client(monkeypatch):
 def turn(answer_text, evaluation=None):
     return {
         "session_id": "s1",
+        "id": "t1",
         "turn_index": 0,
         "question": QUESTION,
         "answer_text": answer_text,
@@ -89,7 +90,7 @@ def test_weak_answers_give_no_strengths_and_keep_a_quote_from_the_end(client, mo
     def save_score(_turn, evaluation, **_source):
         saved_turn.update(evaluation=as_stored(evaluation), evaluation_status="scored")
 
-    def write_report(data):
+    def write_report(data, _turns):
         saved_report.update(as_stored(data))
         return saved_report
 

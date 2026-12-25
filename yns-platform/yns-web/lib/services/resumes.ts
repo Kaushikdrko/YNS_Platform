@@ -1,4 +1,5 @@
 import { getFirebaseIdToken } from '@/lib/firebase/client';
+import { limitMessage, retryAfterSeconds } from '@/lib/services/limit-messages';
 import { API_BASE_URL } from '@/lib/utils/api-client';
 import { hasValidResumeFile } from '@/lib/validations/onboarding';
 
@@ -22,6 +23,8 @@ type ApiUploadResumeResponse = {
   parse_status?: 'parsed' | 'skipped' | 'failed';
   parse_warning?: string;
   error?: string;
+  code?: string;
+  detail?: { code?: string };
 };
 
 export async function uploadResume(file: File, options?: UploadResumeOptions): Promise<UploadResumeResult> {
@@ -49,6 +52,13 @@ export async function uploadResume(file: File, options?: UploadResumeOptions): P
     });
 
     const result = (await response.json()) as ApiUploadResumeResponse;
+
+    const limit = limitMessage(
+      response.status,
+      result.detail?.code ?? result.code,
+      retryAfterSeconds(response.headers.get('Retry-After')),
+    );
+    if (limit) return { success: false, error: limit };
 
     if (!response.ok || !result.success) {
       return { success: false, error: result.error ?? `Resume upload failed: ${response.status}` };

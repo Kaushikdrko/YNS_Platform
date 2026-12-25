@@ -8,6 +8,7 @@ from app.database import get_db
 from app.dependencies import get_current_student, require_user_ownership
 from app.models import Resume
 from app.schemas.resume import ResumeResponse
+from app.services import rate_limits
 from app.services.resume_upload import (
     ResumeTooLarge,
     read_upload,
@@ -47,6 +48,7 @@ def upload_resume(
 
     try:
         content = read_upload(file.file)
+        rate_limits.use(db, user_id, rate_limits.RESUME)
         resume = upload_and_store_resume(
             db,
             user_id=user_id,
@@ -61,6 +63,8 @@ def upload_resume(
             parse_status=parse_status,
             parse_warning=parse_warning,
         )
+    except rate_limits.LimitReachedError:
+        raise
     except ResumeTooLarge:
         return UploadResumeResponse(success=False, error="Resume must be 5 MB or smaller.")
     except Exception as exc:

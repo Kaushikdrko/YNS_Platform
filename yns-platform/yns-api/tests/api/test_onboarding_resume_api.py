@@ -6,9 +6,11 @@ tests/integration/test_onboarding_resume.py covers the same against a database.
 
 import json
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 
 from app.database import get_db
 from app.dependencies import get_current_claims
@@ -43,6 +45,8 @@ class FakeSession:
         self.pending = []
         self.committed = []
         self.fail_on = None
+        # Uses of the hourly resume limit, which is the only statement run directly.
+        self.uses = 0
 
     def get(self, *_):
         self.open = True
@@ -50,6 +54,11 @@ class FakeSession:
     def query(self, *_):
         self.open = True
         return FakeQuery()
+
+    def execute(self, *_):
+        self.open = True
+        self.uses += 1
+        return SimpleNamespace(scalar_one=lambda: self.uses)
 
     def add(self, row):
         self.open = True
@@ -173,7 +182,15 @@ def test_a_failed_resume_row_removes_the_file(db, storage):
 
 def test_a_failed_resume_commit_keeps_the_file(db, storage, monkeypatch):
     # The server may have committed before the connection dropped.
-    monkeypatch.setattr(db, "commit", fail)
+    commit = db.commit
+
+    def fail_on_the_resume():
+        # Not the commit before it, which counts the upload.
+        if db.pending:
+            fail()
+        commit()
+
+    monkeypatch.setattr(db, "commit", fail_on_the_resume)
 
     result = upload()
 
@@ -307,3 +324,55 @@ def test_the_problem_is_trimmed_before_checking_the_limit(db, storage):
 
     assert submit(json.dumps(payload))["success"] is True
     assert saved_profile(db).problem_to_solve == purpose
+
+
+def test_over_the_limit_onboarding_keeps_the_profile_and_skips_the_analysis(
+    db, storage, monkeypatch
+):
+    analyzed = []
+    monkeypatch.setattr(resume_upload, "parse_resume_pdf", analyzed.append)
+    db.uses = 10
+
+    result = submit(json.dumps({**PAYLOAD, "problem_to_solve": "Cleaner water."}))
+
+    assert result["success"] is True
+    assert "hourly limit" in result["warning"]
+    assert saved_profile(db).problem_to_solve == "Cleaner water."
+    assert len(resumes(db)) == 1 and len(storage) == 1
+    assert analyzed == []
+
+
+def test_over_the_limit_the_upload_route_refuses(db, storage):
+    db.uses = 10
+
+    response = TestClient(app).post(
+        "/api/resumes", files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")}
+    )
+
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    assert int(response.headers["Retry-After"]) >= 1
+    assert storage == {} and not resumes(db)
+
+
+@pytest.mark.parametrize("step", ["execute", "commit"])
+def test_a_failed_count_keeps_the_profile_and_starts_no_analysis(db, storage, monkeypatch, step):
+    analyzed = []
+    monkeypatch.setattr(resume_upload, "parse_resume_pdf", analyzed.append)
+    real = getattr(db, step)
+
+    def broken(*args):
+        # The profile's own commit comes first and must succeed.
+        if step == "execute" or db.uses:
+            raise OperationalError("count", {}, Exception(SECRET))
+        real(*args)
+
+    monkeypatch.setattr(db, step, broken)
+
+    result = submit(json.dumps({**PAYLOAD, "problem_to_solve": "Cleaner water."}))
+
+    assert result["success"] is True
+    assert "couldn't save your resume" in result["warning"]
+    assert SECRET not in json.dumps(result)
+    assert saved_profile(db).problem_to_solve == "Cleaner water."
+    assert analyzed == [] and not resumes(db) and storage == {}

@@ -282,22 +282,38 @@ Who asks for the score depends on `SCORING_MODE`:
 | | `direct` (default) | `queue` |
 |---|---|---|
 | When the interview moves on, or a follow-up is answered or skipped | The browser calls `/evaluate`, which scores it | The API adds a Cloud Task. `/evaluate` only returns the turn |
-| When the interview finishes | Nothing | Every `pending` or `failed` answer is queued again |
+| When the interview finishes | Nothing | A report job is created in the same transaction, and every `pending` or `failed` answer is queued again |
 | Temporary AI failure | Marked `failed` | Stays `pending`, and Cloud Tasks tries again |
-| Before a report | Unscored answers are scored | The same, after waiting up to 15 seconds for `pending` ones |
+| Gemini cap reached | The answer keeps its status, no report is saved, and the student gets a 503 to retry | Stays `pending`, and Cloud Tasks tries again |
+| The report | `POST /api/reports/{id}` scores what is left and writes it | The worker writes it once the last answer has its score. `POST` returns 202 |
 
 `queue` needs `SCORING_QUEUE`, `SCORING_WORKER_URL` and `SCORING_CALLER_ACCOUNT`; the
-app does not start without them. The browser behaves the same in both modes.
+app does not start without them. The browser handles both a report and a 202.
 
 **Scoring worker** (`app/worker.py`). The API's image, started as `app.worker:app`,
-serves `POST /tasks/score`, `POST /tasks/score-attempt` and `GET /health`. Cloud Run admits
-only the Cloud Tasks account before our code runs, so the worker must stay private. An
+serves `POST /tasks/score`, `/tasks/score-attempt`, `/tasks/write-report`, `/tasks/sweep` and
+`GET /health`. Cloud Run admits
+only the accounts Cloud Tasks and Cloud Scheduler sign in as before our code runs, so the worker must stay private. An
 original-answer task holds the session ID, question index and answer version. The worker
 skips the AI call if the turn is gone, empty, scored or at
 another version, or if the report is already saved. It tries once on a temporary failure
 and leaves the retries to Cloud Tasks. A temporary failure (rate limit, provider down, time limit, database)
-returns 503. A permanent one marks the answer `failed` and returns 200. Tasks can arrive
-twice: the first score saved is kept.
+returns 503. A permanent one marks the answer `failed` and returns 200.
+
+**Leases.** A worker claims an answer or revision for 60 seconds, or a report job for 120, before calling
+Gemini. A second delivery gets a 503 while the claim is live, and only the current holder can
+save. So there is one saved score per answer version and one saved report, but Gemini may be called
+again if a worker dies before saving.
+
+**Report jobs** (`app/api/reports/jobs.py`, table `report_jobs`) are `pending`, `ready` or `failed`. After
+committing a score, the worker checks whether any answer is still waiting, and if not queues the report.
+Saving a report locks the session, then its answers, and saves nothing if a score is no longer the
+one the report was written from. Saving a score takes the same lock and is refused once a report exists.
+Always lock the session before its answers.
+
+**Sweep** (`app/api/reports/sweep.py`). Cloud Scheduler calls it every 2 minutes. It queues answers of finished
+interviews, revisions and reports again if they have waited over 2 minutes with no live claim, at most 50 a run.
+After 3 requeues it marks them `failed` and logs `sweep_gave_up`.
 
 Tasks are added by `app/services/scoring_queue.py` after the change is committed, with
 a 3-second limit. If that fails it is logged as `scoring_not_queued` and the answer stays
@@ -307,7 +323,7 @@ on the local test database.
 **Finishing** locks the answers, which can still be scored. Answering the last
 question does not finish the interview. Finishing twice returns the same result.
 
-**Reports** need a finished session. Answers with no score are tried first. Any
+**Reports** need a finished session and at least one answer. Answers with no score are tried first. Any
 that still fail are listed in `unscored_turns`, which is saved with the report. If
 none could be scored, no report is saved. A session keeps its first report.
 
@@ -332,6 +348,12 @@ skill difference when both answers used the same model and prompt version and th
 at least `ATTEMPT_SCORE_VARIATION` on the five-point scale. The setting stays unset until
 the normal variation is measured. Feedback and grounded quotes are available without it.
 
+**Fixed limits.** Each process makes at most `GEMINI_MAX_CONCURRENT` Gemini calls at once (default 20). A call waits up to
+1 second for a place and is then refused with a 503 and code `ai_busy`. `app/services/rate_limits.py` counts job posting imports
+(20 an hour) and resume uploads and parses (10 an hour) per student in `usage_counts`. Over the limit is a 429 with code
+`rate_limited`. Both replies send `Retry-After`. During onboarding, a resume over the limit is saved but not analyzed.
+The total across instances is in `infra.md`.
+
 **Daily limit.** A student can start `DAILY_SESSION_LIMIT` interviews (default 10)
 per day, counted from midnight US Central time; abandoned ones count. It is
 checked before any AI call and again when saving, under a per-student advisory
@@ -355,7 +377,9 @@ line (`app/log_config.py`), which replaces uvicorn's access log:
 - `session_created`, `session_request`: the session ID, so that a request's AI
   calls can be counted toward a session.
 - `interviewer_failed`: the interviewer gave nothing usable, so the interview moved on.
-- `scoring_postponed`, `scoring_failed`: the worker's temporary and permanent failures.
+- `scoring_postponed`, `scoring_failed`, `report_failed`: the worker's temporary and permanent failures.
+- `lease_replaced`: a worker took over a claim that had run out, so Gemini may be paid twice.
+- `sweep_gave_up`: the sweep stopped trying.
 - `request`: method, route pattern, status, duration.
 
 Logs never hold prompts, answers, resume text, emails, tokens or exception
@@ -379,8 +403,9 @@ POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer (que
 POST   /api/sessions/{id}/finish      → finish, saving a last unsaved answer with it
 PATCH  /api/sessions/{id}             → abandon an unfinished session, nothing else
 POST   /api/resume/parse              → parse uploaded PDF into ResumeFacts
-POST   /api/reports/{session_id}      → the saved report, or write it (finished sessions only)
+POST   /api/reports/{session_id}      → the saved report, or write it (finished sessions only). Queue mode: 202 until it is written
 GET    /api/reports/{session_id}      → the saved report
+GET    /api/reports/{session_id}/status → none, pending, ready or failed
 
 GET    /api/sessions/                 → list current user's completed sessions (history)
 GET    /api/sessions/unfinished       → newest session still in progress, or null

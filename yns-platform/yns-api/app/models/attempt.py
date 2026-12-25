@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Text, UniqueConstraint, func, text
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,4 +29,7 @@ class InterviewAttempt(Base):
     evaluation: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     evaluation_source: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
     scoring_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # As on InterviewTurn.
+    scoring_queued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    scoring_requeues: Mapped[int] = mapped_column(Integer, nullable=False, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

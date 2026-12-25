@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
+from google.genai.errors import APIError
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -8,6 +9,8 @@ from app.database import get_db
 from app.dependencies import get_current_student, require_user_ownership
 from app.models import JobPosting
 from app.schemas.job_posting import JobPostingResponse
+from app.services import rate_limits
+from app.services.ai_errors import AIBusyError
 
 router = APIRouter(prefix="/job-postings", tags=["job postings"])
 
@@ -77,11 +80,21 @@ class ImportPostingRequest(BaseModel):
 
 
 @router.post("/import")
-def import_job_posting(body: ImportPostingRequest, user_id: str = Depends(get_current_student)):
+def import_job_posting(
+    body: ImportPostingRequest,
+    user_id: str = Depends(get_current_student),
+    db: Session = Depends(get_db),
+):
     from app.services.job_posting_import import import_posting
+    rate_limits.use(db, user_id, rate_limits.JOB_IMPORT)
     try:
         return import_posting(body.url)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except AIBusyError:
+        raise
     except Exception as exc:
+        # The provider's own rate limit is answered like our cap: try again shortly.
+        if isinstance(exc, APIError) and exc.code == 429:
+            raise
         raise HTTPException(status_code=502, detail="Unable to read this posting link. Paste the job description instead.") from exc

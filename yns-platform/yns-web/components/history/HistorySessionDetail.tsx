@@ -8,15 +8,14 @@ import { AlertCircle, CalendarDays, ChevronRight, ListChecks, Loader2, RefreshCw
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { AssistantReportCard } from '@/components/practice/AssistantReportCard';
 import { HistoryQuestionCard } from '@/components/history/HistoryQuestionCard';
+import { ReportProgress } from '@/components/practice/ReportProgress';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { useReportWait } from '@/hooks/use-report-wait';
 import {
-  generateAssistantReport,
-  getAssistantReport,
   getSessionDetail,
   type SessionDetailResponse,
-  type SessionReport,
 } from '@/lib/services/interview-assistant';
 import { modeForSessionType, modeLabels, questionCount } from '@/lib/practice-session';
 
@@ -79,10 +78,9 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
   const [status, setStatus] = useState<PageStatus>('loading');
   const [message, setMessage] = useState('');
   const [session, setSession] = useState<SessionDetailResponse | null>(null);
-  const [report, setReport] = useState<SessionReport | null>(null);
-  const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  const [reportMessage, setReportMessage] = useState('');
-  const [unscoredTurns, setUnscoredTurns] = useState<number[]>([]);
+  const reportWait = useReportWait(sessionId, session, setSession);
+  const report = reportWait.report?.report;
+  const unscoredTurns = reportWait.report?.unscored_turns ?? [];
 
   useEffect(() => {
     let isMounted = true;
@@ -91,47 +89,12 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
       try {
         setStatus('loading');
         setMessage('');
-        setReportStatus('idle');
-        setReportMessage('');
-        setReport(null);
-        setUnscoredTurns([]);
 
         const detail = await getSessionDetail(sessionId);
         if (!isMounted) return;
 
         setSession(detail);
         setStatus('ready');
-
-        if (detail.status === 'completed' && detail.turns.some((turn) => turn.answer_text.trim())) {
-          try {
-            setReportStatus('loading');
-            setReportMessage('Loading full AI report...');
-
-            let reportResponse;
-            try {
-              reportResponse = await getAssistantReport(sessionId);
-            } catch {
-              setReportMessage('Generating full AI report...');
-              reportResponse = await generateAssistantReport(sessionId);
-            }
-            if (!isMounted) return;
-
-            setReport(reportResponse.report);
-            setUnscoredTurns(reportResponse.unscored_turns);
-            setReportStatus('ready');
-            setReportMessage('');
-          } catch (reportError) {
-            if (isMounted) {
-              setReport(null);
-              setReportStatus('error');
-              setReportMessage(reportError instanceof Error ? reportError.message : 'Unable to generate the full AI report.');
-            }
-          }
-
-          // Writing the report scores answers that were still waiting, so read them again.
-          const scored = await getSessionDetail(sessionId).catch(() => null);
-          if (isMounted && scored) setSession(scored);
-        }
       } catch (error) {
         if (isMounted) {
           setStatus('error');
@@ -221,23 +184,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
             </div>
           </header>
 
-          {reportStatus === 'loading' ? (
-            <Card className="rounded-xl border-[#ead8cc] bg-[#fff1e9]/60 shadow-sm">
-              <CardContent className="flex items-center gap-3 p-5 text-sm font-bold text-[#71382b]">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                {reportMessage || 'Generating full AI report...'}
-              </CardContent>
-            </Card>
-          ) : null}
-
-          {reportStatus === 'error' ? (
-            <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">
-              <CardContent className="flex items-start gap-3 p-5 text-sm font-bold leading-6 text-amber-900">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <p>Full AI report unavailable: {reportMessage}</p>
-              </CardContent>
-            </Card>
-          ) : null}
+          <ReportProgress {...reportWait} />
 
           {unscoredTurns.length > 0 ? (
             <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">

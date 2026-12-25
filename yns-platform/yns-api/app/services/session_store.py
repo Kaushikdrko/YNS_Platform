@@ -3,20 +3,24 @@ from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, get_args
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.schemas.session import Skill
 from app.database import SessionLocal
-from app.models import InterviewSession, InterviewTurn, SessionReport
+from app.models import InterviewSession, InterviewTurn, ReportJob, SessionReport
 
 logger = logging.getLogger(__name__)
 
 # The daily limit counts from midnight here. A fixed zone, because one sent by
 # the browser could be changed to start a new day early.
 DAILY_LIMIT_ZONE = ZoneInfo("America/Chicago")
+
+# How long one worker keeps an answer or a revision to itself. The evaluator has 30
+# seconds in total, which leaves time for the database work around it.
+SCORING_LEASE = timedelta(seconds=60)
 
 """SQLAlchemy/Cloud SQL access for interview_sessions/interview_turns/
 session_reports. Mirrors the call signatures the old supabase_client.py
@@ -39,6 +43,7 @@ def _session_to_dict(session: InterviewSession) -> dict[str, Any]:
         "started_at": session.started_at,
         "completed_at": session.completed_at,
         "created_at": session.created_at,
+        "creation_hash": session.creation_hash,
     }
 
 
@@ -138,6 +143,7 @@ def write_session(session_data: dict[str, Any]) -> dict[str, Any] | None:
             status=session_data["status"],
             session_plan=session_data["session_plan"],
             creation_key=creation_key,
+            creation_hash=session_data.get("creation_hash"),
             started_at=now,
             created_at=now,
         )
@@ -168,17 +174,82 @@ def get_turn(session_id: str, turn_index: int) -> dict[str, Any] | None:
         return turn_to_dict(turn) if turn is not None else None
 
 
+def lease_is_free(
+    claimed_at: ColumnElement[datetime | None], now: datetime, lease: timedelta
+) -> ColumnElement[bool]:
+    return or_(claimed_at.is_(None), claimed_at <= now - lease)
+
+
+def claim_answer(turn: dict[str, Any]) -> datetime | None:
+    """Keep other workers off a ``pending`` answer while this one scores it.
+
+    Returns the claim, which saving the score needs, or None if another worker holds
+    the answer or it has changed since ``turn`` was read.
+    """
+    now = datetime.now(timezone.utc)
+    with SessionLocal.begin() as db:
+        previous = db.scalar(
+            select(InterviewTurn.scoring_claimed_at).where(InterviewTurn.id == turn["id"])
+        )
+        claimed = db.scalar(
+            update(InterviewTurn)
+            .where(
+                InterviewTurn.id == turn["id"],
+                InterviewTurn.answer_version == turn["answer_version"],
+                InterviewTurn.evaluation_status == "pending",
+                lease_is_free(InterviewTurn.scoring_claimed_at, now, SCORING_LEASE),
+            )
+            .values(scoring_claimed_at=now)
+            .execution_options(synchronize_session=False)
+            .returning(InterviewTurn.id)
+        )
+    if claimed is None:
+        return None
+    if previous is not None:
+        log_repeated_work("answer", session_id=turn["session_id"], turn_index=turn["turn_index"])
+    return now
+
+
+def log_repeated_work(kind: str, **ids: Any) -> None:
+    """A worker held this work and never finished it, so Gemini may be paid for it twice."""
+    logger.warning("lease_replaced", extra={"data": {"kind": kind, **ids}})
+
+
+def release_answer(turn_id: str, claimed_at: datetime) -> None:
+    """Give up a claim, so a retry need not wait for it to run out."""
+    with SessionLocal.begin() as db:
+        _release_answer(db, turn_id, claimed_at)
+
+
+def _release_answer(db: Session, turn_id: str, claimed_at: datetime) -> None:
+    db.execute(
+        update(InterviewTurn)
+        .where(InterviewTurn.id == turn_id, InterviewTurn.scoring_claimed_at == claimed_at)
+        .values(scoring_claimed_at=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _lock_session(db: Session, session_id: str) -> None:
+    """Always the first lock taken, and the answers' locks come after it."""
+    db.execute(
+        select(InterviewSession.id).where(InterviewSession.id == session_id).with_for_update()
+    )
+
+
 def save_score(
     turn: dict[str, Any],
     evaluation: dict[str, Any] | None,
     *,
     prompt_version: str,
     model: str,
-) -> None:
+    claimed_at: datetime | None = None,
+) -> bool:
     """Record the result of scoring ``turn``, where None means that scoring failed.
 
-    Does nothing if the answer has changed since ``turn`` was read, or if
-    another request has already scored it.
+    Saves nothing, and returns False, if the answer has changed since ``turn`` was
+    read, if it is already scored, or if the session has a report, which this score
+    would contradict. The worker passes its claim, and can save only while it holds it.
     """
     source = None
     if evaluation is not None:
@@ -187,22 +258,38 @@ def save_score(
             "model": model,
             "answer_version": turn["answer_version"],
         }
-    with SessionLocal() as db:
-        db.execute(
-            update(InterviewTurn)
-            .where(
-                InterviewTurn.id == turn["id"],
-                InterviewTurn.answer_version == turn["answer_version"],
-                InterviewTurn.evaluation_status.in_(["pending", "failed"]),
+    if claimed_at is None:
+        may_save = [InterviewTurn.evaluation_status.in_(["pending", "failed"])]
+    else:
+        may_save = [
+            InterviewTurn.evaluation_status == "pending",
+            InterviewTurn.scoring_claimed_at == claimed_at,
+        ]
+    with SessionLocal.begin() as db:
+        # Two statements on purpose. As a subquery of the update, the check for a report
+        # would not run again after waiting for a lock, and could miss a new report.
+        _lock_session(db, turn["session_id"])
+        saved = None
+        if db.get(SessionReport, turn["session_id"]) is None:
+            saved = db.scalar(
+                update(InterviewTurn)
+                .where(
+                    InterviewTurn.id == turn["id"],
+                    InterviewTurn.answer_version == turn["answer_version"],
+                    *may_save,
+                )
+                .values(
+                    evaluation=evaluation,
+                    evaluation_status="failed" if evaluation is None else "scored",
+                    evaluation_source=source,
+                    scoring_claimed_at=None,
+                )
+                .execution_options(synchronize_session=False)
+                .returning(InterviewTurn.id)
             )
-            .values(
-                evaluation=evaluation,
-                evaluation_status="failed" if evaluation is None else "scored",
-                evaluation_source=source,
-            )
-            .execution_options(synchronize_session=False)
-        )
-        db.commit()
+        if saved is None and claimed_at is not None:
+            _release_answer(db, turn["id"], claimed_at)
+        return saved is not None
 
 
 def get_sessions_for_user(user_id: str, limit: int | None = None) -> list[dict[str, Any]]:
@@ -479,16 +566,63 @@ def get_turns_for_sessions(session_ids: list[str]) -> list[dict[str, Any]]:
         return [turn_to_dict(t) for t in turns]
 
 
-def write_report(report_data: dict[str, Any]) -> dict[str, Any]:
-    """Save a report unless the session already has one. Returns the saved report."""
-    with SessionLocal() as db:
+class ScoresChangedError(Exception):
+    """The scores are no longer the ones the report was written from."""
+
+
+def write_report(
+    report_data: dict[str, Any], turns: list[dict[str, Any]], claimed_at: datetime | None = None
+) -> dict[str, Any] | None:
+    """Save a report unless the session already has one. Returns the saved report.
+
+    ``turns`` is every turn of the session, as read before writing the report. Raises
+    ScoresChangedError, saving nothing, if a score is different now. The worker passes
+    its claim on the report job, and gets None if it no longer holds it.
+    """
+    session_id = report_data["session_id"]
+    now = datetime.now(timezone.utc)
+    with SessionLocal.begin() as db:
+        # A score takes the session's lock too, so none can be saved from here on.
+        _lock_session(db, session_id)
+        if db.get(SessionReport, session_id) is None:
+            saved_turns = db.scalars(
+                select(InterviewTurn)
+                .where(InterviewTurn.session_id == session_id)
+                .with_for_update()
+            )
+            scores = {
+                turn.id: (turn.answer_version, turn.evaluation_status, turn.evaluation)
+                for turn in saved_turns
+            }
+            if scores != {
+                turn["id"]: (turn["answer_version"], turn["evaluation_status"], turn["evaluation"])
+                for turn in turns
+            }:
+                raise ScoresChangedError()
+            if claimed_at is not None and not _holds_report_job(db, session_id, claimed_at):
+                return None
+            db.execute(
+                insert(SessionReport)
+                .values(**report_data, generated_at=now)
+                .on_conflict_do_nothing(index_elements=[SessionReport.session_id])
+            )
+        # Direct mode has no job, unless the session was finished in queue mode.
         db.execute(
-            insert(SessionReport)
-            .values(**report_data, generated_at=datetime.now(timezone.utc))
-            .on_conflict_do_nothing(index_elements=[SessionReport.session_id])
+            update(ReportJob)
+            .where(ReportJob.session_id == session_id)
+            .values(status="ready", claimed_at=None, error_code=None, updated_at=now)
+            .execution_options(synchronize_session=False)
         )
-        db.commit()
-        return _report_to_dict(db.get_one(SessionReport, report_data["session_id"]))
+        return _report_to_dict(db.get_one(SessionReport, session_id))
+
+
+def _holds_report_job(db: Session, session_id: str, claimed_at: datetime) -> bool:
+    job = select(ReportJob.session_id).where(
+        ReportJob.session_id == session_id,
+        ReportJob.status == "pending",
+        ReportJob.claimed_at == claimed_at,
+    )
+    return db.scalar(job.with_for_update()) is not None
 
 
 def get_report_for_session(session_id: str) -> dict[str, Any] | None:

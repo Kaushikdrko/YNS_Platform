@@ -33,6 +33,11 @@ variable "caller_account_id" {
   default = "yns-task-caller"
 }
 
+variable "sweep_job_name" {
+  type    = string
+  default = "yns-sweep"
+}
+
 variable "web_account_id" {
   type    = string
   default = "yns-web-runtime"
@@ -96,14 +101,15 @@ variable "worker_concurrency" {
 }
 
 variable "worker_timeout_seconds" {
-  description = "Cloud Run request timeout. One request makes at most two Gemini calls, within 30 seconds in total."
+  description = "Cloud Run request timeout. Writing a report may take 60 seconds."
   type        = number
-  default     = 60
+  default     = 90
 
   validation {
-    # Tasks use Cloud Tasks' default dispatch deadline of 600 seconds.
-    condition     = var.worker_timeout_seconds > 30 && var.worker_timeout_seconds < 600
-    error_message = "The timeout must be above 30 seconds and below the 600-second task deadline."
+    # A report's lease is 120 seconds and must outlast the request. Tasks use
+    # Cloud Tasks' default dispatch deadline of 600 seconds, which covers this.
+    condition     = var.worker_timeout_seconds > 60 && var.worker_timeout_seconds < 120
+    error_message = "The timeout must be above 60 seconds and below the 120-second report lease."
   }
 }
 
