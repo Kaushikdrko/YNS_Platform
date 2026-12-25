@@ -28,7 +28,13 @@ export function answerLength(text: string) {
 /** Blank text never counts: it must not replace a saved answer. */
 export function isUnsaved(answer: Answer) {
   const text = answer.text.trim();
-  return text !== '' && text !== answer.saved?.answer_text;
+  return !answer.saved?.follow_up && text !== '' && text !== answer.saved?.answer_text;
+}
+
+/** Text recoverable into a reply once another tab has locked the main answer. */
+export function lockedDraftText(answer: Answer) {
+  const text = answer.text.trim();
+  return text && text !== answer.saved?.answer_text && openFollowUp(answer.saved) ? answer.text : '';
 }
 
 export function getAnswerStatus(answer: Answer): AnswerStatus {
@@ -48,13 +54,15 @@ export function restoreAnswer(saved: Turn | null, draft: Draft | null): Answer {
     baseVersion: saved?.answer_version ?? 0,
   };
 
-  if (!draft || !isUnsaved({ ...savedAnswer, text: draft.text })) return savedAnswer;
-
-  return { ...savedAnswer, text: draft.text, baseVersion: draft.baseVersion };
+  if (!draft) return savedAnswer;
+  const restored = { ...savedAnswer, text: draft.text, baseVersion: draft.baseVersion };
+  return isUnsaved(restored) || lockedDraftText(restored) ? restored : savedAnswer;
 }
 
 /** A save worked. Text typed while it was in flight stays, now based on the new version. */
 export function applySaved(answer: Answer, turn: Turn): Answer {
+  if (turn.follow_up) return restoreAnswer(turn, { text: answer.text, baseVersion: answer.baseVersion });
+  if (answer.saved?.follow_up) return restoreAnswer(turn, null);
   return { ...answer, saved: turn, baseVersion: turn.answer_version, isSaving: false, error: '', conflict: null };
 }
 
@@ -63,6 +71,7 @@ export function applySaved(answer: Answer, turn: Turn): Answer {
  * old base version stays so nothing is overwritten first. With none, show the server's.
  */
 export function applyConflict(answer: Answer, current: Turn | null): Answer {
+  if (current?.follow_up) return applySaved(answer, current);
   const next = { ...answer, saved: current, isSaving: false, error: '' };
   if (isUnsaved(next)) return { ...next, conflict: { current } };
   return takeSavedAnswer(next);
@@ -73,18 +82,23 @@ export function takeSavedAnswer(answer: Answer): Answer {
 }
 
 export function needsEvaluation(turn: Turn) {
-  return turn.evaluation_status === 'pending' || turn.evaluation_status === 'failed';
+  return !openFollowUp(turn) && (turn.evaluation_status === 'pending' || turn.evaluation_status === 'failed');
 }
 
-/** The first question with nothing saved, or the last one if all are saved. */
+export function openFollowUp(turn: Turn | null) {
+  return turn?.follow_up?.reply_text === null ? turn.follow_up : null;
+}
+
+/** Resume the first question with a missing main answer or an open follow-up. */
 export function firstOpenQuestion(answers: Answer[]) {
-  const index = answers.findIndex((answer) => !answer.saved);
+  const index = answers.findIndex((answer) => !answer.saved || openFollowUp(answer.saved));
   return index === -1 ? Math.max(answers.length - 1, 0) : index;
 }
 
 /** The API refuses to skip ahead, so only saved questions and the next one can open. */
 export function canOpenQuestion(answers: Answer[], index: number) {
-  return index >= 0 && index < answers.length && (Boolean(answers[index].saved) || index <= firstOpenQuestion(answers));
+  const firstUnanswered = answers.findIndex((answer) => !answer.saved);
+  return index >= 0 && index < answers.length && (Boolean(answers[index].saved) || index === firstUnanswered);
 }
 
 export type UnsavedText = { index: number; text: string };

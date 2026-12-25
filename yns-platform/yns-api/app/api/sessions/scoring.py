@@ -19,8 +19,8 @@ from app.api.sessions.errors import api_error
 from app.api.sessions.service import load_profile
 from app.config import settings
 from app.core.assistants.evaluator import evaluate_turn
-from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
-from app.core.schemas.session import PlannedQuestion
+from app.core.prompts.evaluator_prompt import evaluator_prompt_version
+from app.core.schemas.session import FollowUp, PlannedQuestion
 from app.core.schemas.student import JobPostingFacts, StudentProfile
 from app.services import scoring_queue
 from app.services.ai_errors import AIUnavailableError
@@ -35,7 +35,8 @@ from app.services.session_store import (
 
 logger = logging.getLogger(__name__)
 
-# A plan has eight questions, so scoring them all takes at most two rounds.
+# A plan has six questions, or eight if it is older, so scoring them all takes at
+# most two rounds.
 _SCORED_AT_ONCE = 4
 
 # How long a report waits for the worker. Scoring took up to 4.1 seconds when
@@ -55,7 +56,11 @@ def score_turn(session: dict[str, Any], turn_index: int) -> dict[str, Any]:
     turn = get_turn(session["id"], turn_index)
     if turn is None:
         raise api_error(404, "turn_not_found", "No answer is saved for this question.")
-    if scoring_queue.is_on() or not _needs_score(turn):
+    if (
+        scoring_queue.is_on()
+        or not _needs_score(turn)
+        or (session["status"] == "in_progress" and _has_open_follow_up(turn))
+    ):
         return turn
 
     _score(turn, _scoring_profile(session))
@@ -79,8 +84,11 @@ def score_remaining_turns(session: dict[str, Any]) -> None:
 
 
 def queue_answer(turn: dict[str, Any]) -> None:
-    """In queue mode, ask the worker to score a saved answer. Call it after the commit."""
-    if scoring_queue.is_on() and _needs_score(turn):
+    """In queue mode, ask the worker to score a saved answer. Call it after the commit.
+
+    Does nothing while a follow-up is open, so the whole exchange is scored once.
+    """
+    if scoring_queue.is_on() and not _has_open_follow_up(turn) and _needs_score(turn):
         scoring_queue.add_task(turn)
 
 
@@ -97,7 +105,7 @@ def queue_remaining_answers(session_id: str) -> None:
     except SQLAlchemyError as exc:
         logger.error("scoring_not_queued", exc_info=exc)
         return
-    # At once, so that a slow Cloud Tasks does not hold up the student eight times.
+    # At once, so that a slow Cloud Tasks does not hold up the student once per answer.
     _for_each(turns, scoring_queue.add_task)
 
 
@@ -173,6 +181,16 @@ def _needs_score(turn: dict[str, Any]) -> bool:
     return turn["evaluation_status"] in ("pending", "failed") and bool(turn["answer_text"].strip())
 
 
+def _has_open_follow_up(turn: dict[str, Any]) -> bool:
+    follow_up = _follow_up(turn)
+    return follow_up is not None and follow_up.reply_text is None
+
+
+def _follow_up(turn: dict[str, Any]) -> FollowUp | None:
+    saved = turn.get("follow_up")
+    return FollowUp(**saved) if saved else None
+
+
 def _score(turn: dict[str, Any], profile: StudentProfile) -> None:
     try:
         evaluation = _evaluate(turn, profile)
@@ -189,13 +207,17 @@ def _evaluate(
         PlannedQuestion(**turn["question"]),
         turn["answer_text"],
         profile,
+        follow_up=_follow_up(turn),
         retry_temporary=retry_temporary,
     ).model_dump()
 
 
 def _save(turn: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
     save_score(
-        turn, evaluation, prompt_version=EVALUATOR_PROMPT_VERSION, model=settings.gemini_model
+        turn,
+        evaluation,
+        prompt_version=evaluator_prompt_version(_follow_up(turn)),
+        model=settings.gemini_model,
     )
 
 

@@ -40,6 +40,19 @@ class SessionPlan(BaseModel):
     use_job_posting: bool = True
 
 
+class FollowUp(BaseModel):
+    """One question asked about a main answer, and the student's reply."""
+
+    kind: Literal["probe", "redirect"]
+    question: str
+    # None while it is open, and blank when it was skipped.
+    reply_text: str | None
+
+    @property
+    def has_reply(self) -> bool:
+        return bool((self.reply_text or "").strip())
+
+
 class NewPlannedQuestion(PlannedQuestion):
     """What the planner may return. Stored questions may use older skill names."""
 

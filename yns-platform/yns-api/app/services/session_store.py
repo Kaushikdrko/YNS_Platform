@@ -43,6 +43,8 @@ def _session_to_dict(session: InterviewSession) -> dict[str, Any]:
 
 
 def turn_to_dict(turn: InterviewTurn) -> dict[str, Any]:
+    # At most one is asked for each question.
+    follow_up = turn.follow_ups[-1] if turn.follow_ups else None
     return {
         "id": turn.id,
         "session_id": turn.session_id,
@@ -52,6 +54,13 @@ def turn_to_dict(turn: InterviewTurn) -> dict[str, Any]:
         "answer_version": turn.answer_version,
         "evaluation_status": turn.evaluation_status,
         "evaluation": turn.evaluation,
+        "follow_up": {
+            "kind": follow_up.kind,
+            "question": follow_up.question,
+            "reply_text": follow_up.reply_text,
+        }
+        if follow_up
+        else None,
         "created_at": turn.created_at,
     }
 

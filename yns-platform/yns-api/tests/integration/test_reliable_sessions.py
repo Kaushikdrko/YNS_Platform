@@ -23,7 +23,7 @@ from app.api.reports import service as reports
 from app.api.sessions import answers, scoring, service
 from app.api.sessions.models import AnswerSubmission, CreateSessionRequest
 from app.config import settings
-from app.core.assistants import evaluator, planner, reporter
+from app.core.assistants import evaluator, interviewer, planner, reporter
 from app.core.prompts.evaluator_prompt import EVALUATOR_PROMPT_VERSION
 from app.database import SessionLocal
 from app.dependencies import get_current_student
@@ -75,10 +75,14 @@ def report(overall=3):
 
 @pytest.fixture
 def ai(monkeypatch):
-    """Fake AI calls. Replace ``evaluate``, ``report`` or ``plan`` to change a reply."""
+    """Fake AI calls. Replace ``evaluate``, ``interview``, ``report`` or ``plan`` to change one."""
     fake = SimpleNamespace(
         calls=Counter(),
         evaluate=lambda _prompt: evaluation(),
+        interview=lambda _prompt: {
+            "action": "ACKNOWLEDGE_AND_ADVANCE",
+            "response_text": "On to the next one.",
+        },
         report=lambda _prompt: report(),
         plan=lambda _prompt: {"session_type": "behavioral", "questions": QUESTIONS},
     )
@@ -91,6 +95,7 @@ def ai(monkeypatch):
         return call_gemini
 
     monkeypatch.setattr(evaluator, "call_gemini", provider("evaluate"))
+    monkeypatch.setattr(interviewer, "call_gemini", provider("interview"))
     monkeypatch.setattr(reporter, "call_gemini", provider("report"))
     monkeypatch.setattr(planner, "call_gemini", provider("plan"))
     return fake
@@ -146,6 +151,13 @@ def submit(client, session_id, *args, **kwargs):
 
 def evaluate(client, session_id, index):
     return client.post(f"/api/sessions/{session_id}/turns/{index}/evaluate")
+
+
+def next_step(client, session_id, index=0, answer_version=1):
+    return client.post(
+        f"/api/sessions/{session_id}/turns/{index}/follow-up",
+        json={"answer_version": answer_version},
+    )
 
 
 def finish(client, session_id, last_answer=None):
@@ -455,6 +467,8 @@ def queue(monkeypatch, database):
 
 def test_tasks_are_added_after_the_commit_with_no_lock_held(client, session_id, queue):
     assert submit(client, session_id, 0, "First").status_code == 200
+    assert queue == []
+    assert next_step(client, session_id).status_code == 200
     assert finish(client, session_id, answer(1, "Second")).status_code == 200
 
     assert queue[0] == (session_id, 0, 1)

@@ -6,7 +6,10 @@ export type Draft = { text: string; baseVersion: number };
 
 const PREFIX = 'yns-draft:';
 
-const draftKey = (sessionId: string, turnIndex: number) => `${PREFIX}${sessionId}:${turnIndex}`;
+type DraftKind = 'answer' | 'reply';
+
+const draftKey = (sessionId: string, turnIndex: number, kind: DraftKind) =>
+  `${PREFIX}${sessionId}:${turnIndex}${kind === 'reply' ? ':reply' : ''}`;
 
 function quietly<T>(action: (storage: Storage) => T, fallback: T): T {
   try {
@@ -16,19 +19,19 @@ function quietly<T>(action: (storage: Storage) => T, fallback: T): T {
   }
 }
 
-export function readDraft(sessionId: string, turnIndex: number): Draft | null {
+export function readDraft(sessionId: string, turnIndex: number, kind: DraftKind = 'answer'): Draft | null {
   return quietly((storage) => {
-    const draft = JSON.parse(storage.getItem(draftKey(sessionId, turnIndex)) ?? 'null') as Draft | null;
+    const draft = JSON.parse(storage.getItem(draftKey(sessionId, turnIndex, kind)) ?? 'null') as Draft | null;
     return typeof draft?.text === 'string' && typeof draft.baseVersion === 'number' ? draft : null;
   }, null);
 }
 
-export function writeDraft(sessionId: string, turnIndex: number, draft: Draft) {
-  quietly((storage) => storage.setItem(draftKey(sessionId, turnIndex), JSON.stringify(draft)), undefined);
+export function writeDraft(sessionId: string, turnIndex: number, draft: Draft, kind: DraftKind = 'answer') {
+  quietly((storage) => storage.setItem(draftKey(sessionId, turnIndex, kind), JSON.stringify(draft)), undefined);
 }
 
-export function clearDraft(sessionId: string, turnIndex: number) {
-  quietly((storage) => storage.removeItem(draftKey(sessionId, turnIndex)), undefined);
+export function clearDraft(sessionId: string, turnIndex: number, kind: DraftKind = 'answer') {
+  quietly((storage) => storage.removeItem(draftKey(sessionId, turnIndex, kind)), undefined);
 }
 
 /**
@@ -40,16 +43,17 @@ export function replaceDraft(
   turnIndex: number,
   mine: Draft | undefined,
   next: Draft | null,
+  kind: DraftKind = 'answer',
 ): Draft | undefined {
-  const stored = readDraft(sessionId, turnIndex);
+  const stored = readDraft(sessionId, turnIndex, kind);
   if (!mine || !stored || stored.text !== mine.text || stored.baseVersion !== mine.baseVersion) return mine;
 
   if (next) {
-    writeDraft(sessionId, turnIndex, next);
+    writeDraft(sessionId, turnIndex, next, kind);
     return next;
   }
 
-  clearDraft(sessionId, turnIndex);
+  clearDraft(sessionId, turnIndex, kind);
   return undefined;
 }
 

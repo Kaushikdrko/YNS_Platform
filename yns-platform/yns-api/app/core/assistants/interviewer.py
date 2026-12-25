@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -18,9 +18,16 @@ class InterviewerResponse(BaseModel):
 def get_interviewer_response(
     current_question: str,
     answer: str,
-    recent_turns: list[dict],
+    recent_turns: list[dict[str, Any]],
+    next_question: str | None,
 ) -> InterviewerResponse:
-    prompt = build_interviewer_prompt(current_question, answer, recent_turns)
+    """Suggest what to say next. ``interview_controller`` decides whether to.
+
+    ``recent_turns`` are earlier answers, oldest first, as ``question``, ``answer``
+    and ``follow_up`` (None if there was none). ``next_question`` is None after the
+    last question.
+    """
+    prompt = build_interviewer_prompt(current_question, answer, recent_turns, next_question)
 
     raw = call_gemini(
         contents=prompt,
@@ -28,6 +35,8 @@ def get_interviewer_response(
         response_model=InterviewerResponse,
         task="interviewer_reply",
         prompt_version=INTERVIEWER_PROMPT_VERSION,
+        # The student is waiting, so a slow or failed call is not worth repeating.
+        retry_temporary=False,
     )
 
     return InterviewerResponse(**raw)
