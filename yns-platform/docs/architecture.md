@@ -376,7 +376,10 @@ a stored duration.
   user server-side (`email_verified=True`), and returns a custom token the
   client signs in with via `signInWithCustomToken`. With `OTP_BYPASS` on (allowed
   only in the staging project) no code is sent or checked, except for a
-  Champion-listed email, and the account is created with `email_verified=False`. `app/auth/callback/route.ts`
+  Champion-listed email, and the account is created with `email_verified=False`.
+  Limits per email, listed or not: a new code at most every 30 seconds, at most
+  10 codes in any 24 hours, and 5 guesses per code. Only the newest code works,
+  and a successful sign-up deletes them all. `app/auth/callback/route.ts`
   (the old Supabase PKCE callback route) was deleted — it was already dead
   code before Phase 3 (sign-up used `verifyOtp`, not a redirect) and had no
   Firebase equivalent need.

@@ -23,6 +23,13 @@ class FakeCodes:
 
     def __init__(self):
         self.row = None
+        self.recent = 0
+
+    def execute(self, _statement):
+        pass
+
+    def count(self):
+        return self.recent
 
     def query(self, _model):
         return self
@@ -42,7 +49,7 @@ class FakeCodes:
     def add(self, row):
         self.row = row
 
-    def delete(self, _row=None):
+    def delete(self):
         self.row = None
 
     def commit(self):
@@ -131,6 +138,20 @@ def test_the_correct_code_is_refused_once_the_attempts_run_out(signup):
     assert signup.codes.row is not None
     assert not signup.start(STUDENT_EMAIL)["success"]
     assert signup.created == []
+
+
+@pytest.mark.parametrize("email", [STUDENT_EMAIL, LISTED_EMAIL])
+@pytest.mark.parametrize("bypass", [False, True])
+def test_no_code_is_issued_once_the_daily_limit_is_reached(signup, email, bypass):
+    signup.set_bypass(bypass)
+    signup.codes.recent = auth_otp._MAX_CODES_PER_WINDOW
+
+    result = signup.start(email)
+
+    assert not result["success"]
+    assert result["error"].startswith("Too many codes requested")
+    assert signup.codes.row is None
+    assert signup.sent == {}
 
 
 @pytest.mark.parametrize("bypass", [False, True])

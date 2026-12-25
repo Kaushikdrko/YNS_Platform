@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 from firebase_admin import auth as firebase_auth
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.admin_emails import is_admin_email
@@ -25,6 +26,9 @@ router = APIRouter(prefix="/auth/otp", tags=["auth"])
 _CODE_TTL = timedelta(minutes=10)
 _RESEND_COOLDOWN = timedelta(seconds=30)
 _MAX_ATTEMPTS = 5
+# Caps guessing across codes: each new code brings _MAX_ATTEMPTS more tries.
+_MAX_CODES_PER_WINDOW = 10
+_CODE_WINDOW = timedelta(hours=24)
 
 
 def _hash_code(code: str) -> str:
@@ -46,6 +50,11 @@ def start_otp(body: OtpStartRequest, db: Session = Depends(get_db)) -> OtpStartR
     except firebase_auth.UserNotFoundError:
         pass
 
+    # Requests for one address take turns until commit (or the session closes),
+    # so parallel ones can't all pass the checks below.
+    db.execute(select(func.pg_advisory_xact_lock(func.hashtext(email))))
+
+    # Read after the lock: a request that waited must not use an old time.
     now = datetime.now(timezone.utc)
     existing = (
         db.query(SignupOtpCode)
@@ -56,7 +65,21 @@ def start_otp(body: OtpStartRequest, db: Session = Depends(get_db)) -> OtpStartR
     if existing and (now - existing.created_at) < _RESEND_COOLDOWN:
         return OtpStartResponse(success=False, error="Please wait a moment before requesting another code.")
 
-    db.query(SignupOtpCode).filter(SignupOtpCode.email == email).delete()
+    window_start = now - _CODE_WINDOW
+    recent = (
+        db.query(SignupOtpCode)
+        .filter(SignupOtpCode.email == email, SignupOtpCode.created_at > window_start)
+        .count()
+    )
+    if recent >= _MAX_CODES_PER_WINDOW:
+        return OtpStartResponse(
+            success=False, error="Too many codes requested for this email. Please try again later."
+        )
+
+    # Rows inside the window are what the count above reads, so only older ones go.
+    db.query(SignupOtpCode).filter(
+        SignupOtpCode.email == email, SignupOtpCode.created_at <= window_start
+    ).delete()
 
     code = f"{secrets.randbelow(1_000_000):06d}"
     db.add(
@@ -107,7 +130,8 @@ def verify_otp(body: OtpVerifyRequest, db: Session = Depends(get_db)) -> OtpVeri
         db.commit()
         return OtpVerifyResponse(success=False, error="Incorrect code.")
 
-    db.delete(record)
+    # Every row for the address, so no older code is left to become the newest.
+    db.query(SignupOtpCode).filter(SignupOtpCode.email == email).delete()
     db.commit()
 
     try:
