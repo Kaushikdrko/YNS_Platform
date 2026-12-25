@@ -83,3 +83,37 @@ resource "google_monitoring_alert_policy" "queue_not_draining" {
 
   depends_on = [google_project_service.required]
 }
+
+# The sweep marks work `failed` after its last requeue and logs `sweep_gave_up`.
+# Nothing retries it after that, so one is enough to alert.
+resource "google_monitoring_alert_policy" "sweep_gave_up" {
+  display_name          = "${var.worker_service_name}: the sweep gave up"
+  combiner              = "OR"
+  notification_channels = google_monitoring_notification_channel.email[*].id
+
+  conditions {
+    display_name = "sweep_gave_up logged"
+
+    condition_matched_log {
+      filter = <<-EOT
+        resource.type = "cloud_run_revision"
+        AND resource.labels.service_name = "${var.worker_service_name}"
+        AND jsonPayload.event = "sweep_gave_up"
+      EOT
+    }
+  }
+
+  # Required for log alerts: at most one notification in this period.
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+  }
+
+  documentation {
+    content   = "The sweep stopped retrying an answer, revision or report and marked it failed. Search the worker's logs for sweep_gave_up. See docs/infra.md."
+    mime_type = "text/markdown"
+  }
+
+  depends_on = [google_project_service.required]
+}

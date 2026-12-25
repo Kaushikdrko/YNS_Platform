@@ -42,6 +42,22 @@ resource "google_secret_manager_secret_iam_member" "worker_database_url" {
   depends_on = [google_project_service.required]
 }
 
+# --- Worker: add tasks to this queue, signed as the caller account ---
+
+resource "google_cloud_tasks_queue_iam_member" "worker_enqueues" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_tasks_queue.scoring.name
+  role     = "roles/cloudtasks.enqueuer"
+  member   = google_service_account.worker.member
+}
+
+resource "google_service_account_iam_member" "worker_acts_as_caller" {
+  service_account_id = google_service_account.task_caller.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = google_service_account.worker.member
+}
+
 # --- Only the caller account may invoke the worker ---
 
 resource "google_cloud_run_v2_service_iam_member" "caller_invokes_worker" {

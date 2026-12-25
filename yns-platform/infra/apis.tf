@@ -2,6 +2,7 @@ resource "google_project_service" "required" {
   for_each = toset([
     "aiplatform.googleapis.com",
     "cloudresourcemanager.googleapis.com",
+    "cloudscheduler.googleapis.com",
     "cloudtasks.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",

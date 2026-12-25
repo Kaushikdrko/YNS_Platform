@@ -71,6 +71,25 @@ resource "google_cloud_run_v2_service" "worker" {
         name  = "GEMINI_MODEL"
         value = var.gemini_model
       }
+      # The worker queues tasks too: a report after the last score, and lost
+      # work found by the sweep. A service can't refer to its own `uri`, so this
+      # is Cloud Run's other URL for it, which is known in advance.
+      env {
+        name  = "SCORING_MODE"
+        value = "queue"
+      }
+      env {
+        name  = "SCORING_QUEUE"
+        value = google_cloud_tasks_queue.scoring.id
+      }
+      env {
+        name  = "SCORING_WORKER_URL"
+        value = "https://${var.worker_service_name}-${data.google_project.current.number}.${var.region}.run.app"
+      }
+      env {
+        name  = "SCORING_CALLER_ACCOUNT"
+        value = google_service_account.task_caller.email
+      }
       env {
         name = "DATABASE_URL"
         value_source {
