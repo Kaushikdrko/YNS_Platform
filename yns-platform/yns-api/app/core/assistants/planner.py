@@ -52,6 +52,8 @@ def plan_session(
     student_profile: StudentProfile,
     session_type: str,
     n_questions: int = 6,
+    *,
+    company_research: list[str] | None = None,
 ) -> SessionPlan:
     resume_summary = _summarize_resume(student_profile)
     job_posting_summary = _summarize_job_posting(student_profile)
@@ -62,6 +64,7 @@ def plan_session(
         job_posting_summary=job_posting_summary,
         session_type=session_type,
         n_questions=n_questions,
+        company_research=company_research,
     )
 
     raw = call_gemini(

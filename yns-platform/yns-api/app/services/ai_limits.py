@@ -20,6 +20,7 @@ TASK_TIME_LIMITS: dict[str, float] = {
     "parse_resume": 60,
     # Up to 50,000 characters of page text, copied back out in part.
     "import_job_posting": 45,
+    "company_research": 8,
 }
 
 # The most one attempt may take, for tasks that have been measured. A stalled call

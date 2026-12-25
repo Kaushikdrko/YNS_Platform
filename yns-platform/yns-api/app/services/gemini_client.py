@@ -70,6 +70,11 @@ def call_gemini(
     model: str = settings.gemini_model,
     response_model: type[BaseModel] | None = None,
     retry_temporary: bool = True,
+    timeout_seconds: float | None = None,
+    max_output_tokens: int | None = None,
+    thinking_config: types.ThinkingConfig | None = None,
+    json_output: bool = False,
+    include_usage: bool = False,
 ) -> Any:
     """Run one AI task within its time limit.
 
@@ -77,16 +82,27 @@ def call_gemini(
     rate limit, outage or timeout then ends the call, and only output that does
     not fit the schema gets its one retry.
 
+    A caller can shorten the task deadline with `timeout_seconds`.
+    `include_usage` returns the result and the SDK's usage metadata as a pair.
+
     Raises AITimeoutError, AIOutputError or AIUnavailableError, or the
     provider's APIError or GoogleAuthError.
     """
     config_kwargs: dict[str, Any] = {"system_instruction": system}
-    if response_model is not None:
+    if max_output_tokens is not None:
+        config_kwargs["max_output_tokens"] = max_output_tokens
+    if thinking_config is not None:
+        config_kwargs["thinking_config"] = thinking_config
+    if response_model is not None or json_output:
         config_kwargs["response_mime_type"] = "application/json"
+    if response_model is not None:
         config_kwargs["response_schema"] = response_model
 
     contents_list: list[Any] = contents if isinstance(contents, list) else [contents]
-    deadline = time.monotonic() + TASK_TIME_LIMITS[task]
+    time_limit = TASK_TIME_LIMITS[task]
+    if timeout_seconds is not None:
+        time_limit = min(time_limit, timeout_seconds)
+    deadline = time.monotonic() + time_limit
     schema_retried = False
     call_start = time.monotonic()
 
@@ -131,6 +147,8 @@ def call_gemini(
         )
 
         if error is None:
+            if include_usage:
+                return result, getattr(response, "usage_metadata", None)
             return result
         if delay is None:
             break
@@ -159,7 +177,7 @@ def _generate(model: str, contents: list[Any], config_kwargs: dict, seconds: flo
             retry_options=types.HttpRetryOptions(attempts=1),
         ),
     )
-    return _wait_for(
+    return wait_for_provider_call(
         lambda: get_genai_client().models.generate_content(
             model=model, contents=contents, config=config
         ),
@@ -167,7 +185,7 @@ def _generate(model: str, contents: list[Any], config_kwargs: dict, seconds: flo
     )
 
 
-def _wait_for(call: Callable[[], Any], seconds: float) -> Any:
+def wait_for_provider_call(call: Callable[[], Any], seconds: float) -> Any:
     """Return ``call()``, or raise AITimeoutError after ``seconds``.
 
     A thread cannot be stopped, so an abandoned request runs on until the SDK's

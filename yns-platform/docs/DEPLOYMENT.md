@@ -74,7 +74,7 @@ Secret Manager instead (below), not here.
 | `GCP_DEPLOY_SA` | `github-deployer@yns-interview-staging.iam.gserviceaccount.com` |
 | `GCP_RUNTIME_SA` | `yns-api-runtime@yns-interview-staging.iam.gserviceaccount.com` |
 | `SUPABASE_URL` | `https://zsypfhmmuyqpuvbniaxs.supabase.co` (still needed — Storage + `interview_sessions`/`interview_turns`/`session_reports`, see `docs/migration.md` Phase 3) |
-| `NEXT_PUBLIC_FIREBASE_API_KEY` | `AIzaSyAevg9MA8ARO6yEwRijzNp65h4CUgM_umY` |
+| `NEXT_PUBLIC_FIREBASE_API_KEY` | `<Firebase web API key for this environment>` |
 | `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` | `yns-interview-staging.firebaseapp.com` |
 | `NEXT_PUBLIC_FIREBASE_PROJECT_ID` | `yns-interview-staging` |
 | `FRONTEND_URL` | `https://yns-web-899993224058.us-central1.run.app` |
