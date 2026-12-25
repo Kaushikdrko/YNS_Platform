@@ -4,6 +4,7 @@ import logging
 
 from fastapi import HTTPException
 
+from app.api.company_research.service import ready_claims
 from app.api.sessions.errors import api_error
 from app.api.sessions.models import CreateSessionRequest
 from app.config import settings
@@ -156,7 +157,16 @@ def create_session(user_id: str, body: CreateSessionRequest, creation_key: str |
         _ensure_resume_ready_for_session(user_id)
 
     profile = load_profile(user_id, body.use_job_posting, body.job_posting_id)
-    plan = plan_session(profile, body.session_type)
+    posting = profile.job_posting_facts
+    claims = (
+        ready_claims(user_id, body.job_posting_id, posting.company, posting.job_title)
+        if body.use_job_posting and body.job_posting_id and posting is not None
+        else []
+    )
+    if claims:
+        plan = plan_session(profile, body.session_type, company_research=[claim.text for claim in claims])
+    else:
+        plan = plan_session(profile, body.session_type)
     plan.job_posting_context = profile.job_posting_facts
     plan.use_job_posting = body.use_job_posting
 

@@ -6,6 +6,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.attempts.router import router as attempts_router
 from app.api.champion.router import router as champion_router
+from app.api.company_research.router import router as company_research_router
 from app.api.profile.router import router as profile_router
 from app.api.reports.router import router as reports_router
 from app.api.resume.router import router as resume_router
@@ -68,6 +69,7 @@ app.include_router(high_school_profiles.router, prefix="/api")
 app.include_router(user_skills.router, prefix="/api")
 app.include_router(resumes.router, prefix="/api")
 app.include_router(job_postings.router, prefix="/api")
+app.include_router(company_research_router, prefix="/api")
 
 # The onboarding summary endpoint returns a single AI-ready context object for
 # the interview generator, so AI code does not need to query individual tables.

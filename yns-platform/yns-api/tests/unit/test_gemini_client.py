@@ -357,3 +357,33 @@ def test_logs_hold_no_student_content(provide, lines, capsys, outcomes):
     assert MARKER not in json.dumps(lines())
     captured = capsys.readouterr()
     assert MARKER not in captured.out + captured.err
+
+
+def test_research_decision_caps_one_json_request(provide):
+    from app.services.company_research.providers import gemini_decision
+
+    fake = provide(response(None))
+    decision = gemini_decision("{}", timeout_seconds=2)
+    assert decision.text == MARKER
+    assert decision.input_tokens == 11
+    assert decision.output_tokens == 10
+
+    request, = fake.calls
+    config = request["config"]
+    assert request["model"] == "gemini-3.5-flash-lite"
+    assert config.http_options.timeout == 2000
+    assert config.http_options.retry_options.attempts == 1
+    assert config.max_output_tokens == 2048
+    assert config.thinking_config.thinking_level == types.ThinkingLevel.LOW
+    assert config.response_mime_type == "application/json"
+    assert config.response_schema is None
+
+
+def test_research_decision_does_not_retry_transient_provider_error(provide):
+    from app.services.company_research.providers import gemini_decision
+
+    fake = provide(api_error(503), response(None))
+    with pytest.raises(APIError):
+        gemini_decision("{}", timeout_seconds=8)
+
+    assert len(fake.calls) == 1
