@@ -11,6 +11,13 @@ STYLE_LIMIT: float | None = 0.25
 # change it before the first run; each run saves the value it was made with.
 MIN_REGRESSION_CHANGE = 0.1
 
+# The answers the second scorer is planned to score in each split (engineering
+# plan, 14a). Their sheet can't be locked with fewer.
+SECOND_SCORER_ANSWERS = {"tuning": 25, "holdout": 25}
+
+# The only place prices are kept. Change the date whenever a price changes.
+PRICES_DATE = "2026-12-24"
+
 # US dollars per million tokens: (input, output). Thinking tokens bill as output.
 # Read from Google's Vertex AI pricing page on 2026-12-24: $0.30 in and $2.50 out,
 # plus 10% on non-global locations. The app uses "us", so the figures include it.

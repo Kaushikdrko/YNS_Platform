@@ -9,6 +9,7 @@ import hashlib
 import json
 import logging
 import sys
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,7 +21,8 @@ from app.core.prompts.evaluator_prompt import (
 )
 from app.core.schemas.session import PlannedQuestion
 from app.core.schemas.student import StudentProfile
-from evals import common, eval_settings
+from evals import common, eval_settings, rules
+from evals.errors import Refused
 
 STAGES = {"high_school": "high_school", "college": "college_student", "recent_grad": "recent_graduate"}
 TOKEN_FIELDS = ("input_tokens", "cached_tokens", "output_tokens", "thought_tokens")
@@ -28,13 +30,9 @@ TOKEN_FIELDS = ("input_tokens", "cached_tokens", "output_tokens", "thought_token
 MAX_FAILURES_IN_A_ROW = 3
 
 
-class Refused(Exception):
-    pass
-
-
-def check_sheet(sheet: Path) -> None:
+def check_sheet(sheet: Path, answers: frozenset[str] | None = None) -> None:
     """No AI score is made or shown before the owner has scored everything."""
-    missing = common.missing_scores(sheet)
+    missing = common.missing_scores(sheet, answers)
     if missing:
         raise Refused(
             f"{missing} scores in {sheet.name} are not filled in. No AI scores are made or "
@@ -131,7 +129,9 @@ def captured_logs():
             logger.setLevel(level)
 
 
-def score(set_name: str, items: list[dict], repeats: int, evaluator, path: Path, model: str) -> dict:
+def score(
+    set_name: str, items: list[dict], repeats: int, evaluator, path: Path, model: str, rule: dict | None = None
+) -> dict:
     """Call ``evaluator`` for every item ``repeats`` times, saving after each call."""
     saved = {
         "set": set_name,
@@ -144,6 +144,8 @@ def score(set_name: str, items: list[dict], repeats: int, evaluator, path: Path,
         "min_regression_change": eval_settings.MIN_REGRESSION_CHANGE,
         "results": [],
     }
+    if rule is not None:
+        saved["rule"] = rule
 
     def save() -> None:
         path.write_text(json.dumps(saved, indent=1), encoding="utf-8")
@@ -155,6 +157,7 @@ def score(set_name: str, items: list[dict], repeats: int, evaluator, path: Path,
     for repeat in range(1, repeats + 1):
         for item in items:
             record = {"id": item["id"], "repeat": repeat}
+            start = time.monotonic()
             with captured_logs() as logs:
                 try:
                     record["evaluation"] = evaluator(*to_inputs(item)).model_dump(mode="json")
@@ -163,10 +166,17 @@ def score(set_name: str, items: list[dict], repeats: int, evaluator, path: Path,
                     # The type only: messages can carry prompt or account details.
                     record["error"] = type(error).__name__
                     failures += 1
+            # The whole call, with its retries and waits.
+            record["latency_ms"] = round((time.monotonic() - start) * 1000)
             record["quotes_removed"] = logs.quotes_removed
             record["attempts"] = len(logs.attempts)
             for field in TOKEN_FIELDS:
                 record[field] = sum(attempt.get(field) or 0 for attempt in logs.attempts)
+            # A timed out attempt reports no tokens, so the sums above are short.
+            record["usage_missing"] = sum(
+                attempt.get("input_tokens") is None or attempt.get("output_tokens") is None
+                for attempt in logs.attempts
+            )
             if logs.attempts:
                 saved["model"] = logs.attempts[-1]["model"]
             saved["results"].append(record)
@@ -191,6 +201,7 @@ def main(argv: list[str] | None = None, evaluator=None) -> int:
     parser.add_argument("--spend", action="store_true", help="really call Gemini, which costs money")
     parser.add_argument("--out", type=Path, default=common.RESULTS, help="folder for the saved JSON")
     parser.add_argument("--price", type=float, nargs=2, metavar=("INPUT", "OUTPUT"), help="dollars per million tokens")
+    parser.add_argument("--rule", type=Path, help="decision rule to save with this run, for evals.compare")
     args = parser.parse_args(argv)
     if args.repeats < 1:
         parser.error("--repeats must be at least 1")
@@ -206,6 +217,7 @@ def main(argv: list[str] | None = None, evaluator=None) -> int:
     print(f"Estimated cost: {money}. Retries can raise it, up to three attempts a call.")
 
     try:
+        rule = rules.load_rule(args.rule) if args.rule else None
         check_allowed(args.set)
     except Refused as refusal:
         print(f"Refused: {refusal}", file=sys.stderr)
@@ -223,7 +235,7 @@ def main(argv: list[str] | None = None, evaluator=None) -> int:
     prepare_folder(args.out)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
     path = args.out / f"{args.set}-v{EVALUATOR_PROMPT_VERSION}-{stamp}.json"
-    saved = score(args.set, items, args.repeats, evaluator, path, settings.gemini_model)
+    saved = score(args.set, items, args.repeats, evaluator, path, settings.gemini_model, rule)
 
     results = saved["results"]
     failed = sum("error" in record for record in results)

@@ -150,9 +150,9 @@ def test_report_compares_two_versions(tmp_path):
     )
     assert "one person's judgment" in text
     assert "Holdout results are not included" in text
-    assert "**worse**, on 25 answers" in text
+    assert f"**worse**, on {len(ids)} answers" in text
     assert "second sheet vs first | 10 |" in text
-    assert "baseline vs owner, all scored | 25 |" in text
+    assert f"baseline vs owner, all scored | {len(ids)} |" in text
 
 
 @pytest.mark.parametrize("set_name", ["tuning", "style"])

@@ -43,16 +43,30 @@ def stability(repeated: list[list[int]]) -> dict | None:
     }
 
 
-def bootstrap_interval(by_answer: dict[str, list[float]], rounds: int = 2000) -> tuple[float, float]:
-    """95% interval for a mean, resampling whole answers, with a fixed seed.
+def resample(groups: list, statistic, rounds: int = 2000) -> list:
+    """``statistic`` of each resample of whole groups (answers), with a fixed seed.
 
     Whole answers, because the skills scored on one answer move together.
     """
-    groups = [by_answer[key] for key in sorted(by_answer)]
     chooser = random.Random(0)
-    means = []
-    for _ in range(rounds):
-        sample = [value for group in chooser.choices(groups, k=len(groups)) for value in group]
-        means.append(fmean(sample))
-    means.sort()
-    return means[int(rounds * 0.025)], means[int(rounds * 0.975) - 1]
+    return [
+        statistic([value for group in chooser.choices(groups, k=len(groups)) for value in group])
+        for _ in range(rounds)
+    ]
+
+
+def interval(values: list[float]) -> tuple[float, float]:
+    """The middle 95% of the resampled values."""
+    ordered = sorted(values)
+    return ordered[int(len(ordered) * 0.025)], ordered[int(len(ordered) * 0.975) - 1]
+
+
+def bootstrap_interval(by_answer: dict[str, list[float]], rounds: int = 2000) -> tuple[float, float]:
+    """95% interval for a mean, resampling whole answers."""
+    return interval(resample([by_answer[key] for key in sorted(by_answer)], fmean, rounds))
+
+
+def percentile(values: list[float], percent: int) -> float:
+    """Nearest rank: the smallest value with at least ``percent`` of values at or below it."""
+    ordered = sorted(values)
+    return ordered[max(0, -(-percent * len(ordered) // 100) - 1)]

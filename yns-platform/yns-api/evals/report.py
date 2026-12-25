@@ -15,14 +15,17 @@ from pydantic import ValidationError
 
 from app.core.assistants.quotes import checked_quote
 from app.core.schemas.evaluation import TurnEvaluation
-from evals import common, metrics
-from evals.run import Refused, check_sheet, prepare_folder
+from evals import common, cost, gate, metrics, sheets
+from evals.errors import Refused
+from evals.run import check_sheet, prepare_folder
+from evals.tables import number as _number
+from evals.tables import table as _table
 
 # Below this many shared answers, no better or worse verdict is given.
 MIN_ANSWERS_FOR_VERDICT = 10
 
 
-def load_version(paths: list[Path], include_holdout: bool) -> dict:
+def load_version(paths: list[Path], include_holdout: bool, original_only: bool = False) -> dict:
     """The runs of one version, with holdout results dropped unless asked for.
 
     Holdout answers are recognised by id, whatever the file says it holds.
@@ -33,15 +36,21 @@ def load_version(paths: list[Path], include_holdout: bool) -> dict:
     if len(identities) > 1:
         raise ValueError("Files given for one version differ in prompt version or model.")
     records, dropped = [], 0
-    times = Counter()
+    times, asked, set_of = Counter(), Counter(), {}
     style_limits, min_changes = set(), set()
     for run in runs:
+        # A file that doesn't say how many runs it asked for can't have enough.
+        asked[run.get("set")] += run.get("repeats", float("inf"))
         for record in run["results"]:
+            new = ":" not in record["id"] and record["id"] not in common.ORIGINAL_ANSWERS
+            if original_only and new:
+                continue
             if record["id"] in holdout and not include_holdout:
                 dropped += 1
                 continue
             # Run n is the nth scoring of each answer, across all the files.
             times[record["id"]] += 1
+            set_of[record["id"]] = run.get("set")
             records.append({**record, "repeat": times[record["id"]]})
             # Each setting matters only to the runs it is used to judge.
             if ":" in record["id"]:
@@ -63,6 +72,7 @@ def load_version(paths: list[Path], include_holdout: bool) -> dict:
         "fingerprints": sorted({run["prompt_fingerprint"] for run in runs}),
         "dates": sorted(run["date"] for run in runs),
         "records": records,
+        "expected": {item_id: asked[name] for item_id, name in set_of.items()},
         "dropped": dropped,
         "style_limit": next(iter(style_limits), None),
         "min_change": next(iter(min_changes), None),
@@ -106,6 +116,12 @@ def check_format(records: list[dict], items: dict[str, dict]) -> dict:
             if checked_quote(dimension.quote, item["answer"]) is None:
                 found["bad_quote"].append(record["id"])
     return found
+
+
+def short_of_runs(version: dict, items: dict[str, dict]) -> int:
+    """Answers with fewer well formed evaluations than the runs asked for."""
+    usable = Counter(r["id"] for r in version["records"] if valid_evaluation(r, items[r["id"]]))
+    return sum(usable[item_id] < runs for item_id, runs in version["expected"].items())
 
 
 def scores_by_key(records: list[dict], items: dict[str, dict]) -> dict[tuple[str, str], dict]:
@@ -200,23 +216,19 @@ def regression(old: dict, new: dict, owner: dict, minimum: float) -> dict | None
     }
 
 
-def _number(value: float | None) -> str:
-    return "undefined" if value is None else f"{value:.2f}"
-
-
-def _table(head: list[str], rows: list[list]) -> list[str]:
-    lines = [head, ["---"] * len(head), *rows]
-    return ["| " + " | ".join(str(cell) for cell in line) + " |" for line in lines] + [""]
-
-
 def build_report(
     versions: dict[str, dict],
     sheet: Path | None = None,
     second_sheet: Path = common.SECOND_SHEET,
     include_holdout: bool = False,
+    original_only: bool = False,
 ) -> str:
     sheet = sheet or common.SHEET
-    check_sheet(sheet)
+    check_sheet(sheet, common.ORIGINAL_ANSWERS if original_only else None)
+    if common.expanded() and not original_only:
+        # Refused unless both sheets are locked and the people were compared.
+        sheets.locked_scores()
+        sheets.require_agreement()
     items = all_items()
     names = list(versions)
     scores = {name: scores_by_key(v["records"], items) for name, v in versions.items()}
@@ -225,9 +237,14 @@ def build_report(
     if not include_holdout:
         holdout = common.holdout_ids()
         second = {key: value for key, value in second.items() if key[0] not in holdout}
+    answers = set(common.answer_skills())
+    if original_only:
+        answers &= common.ORIGINAL_ANSWERS
+        owner = {key: value for key, value in owner.items() if key[0] in answers}
+        second = {key: value for key, value in second.items() if key[0] in answers}
 
     lines = ["# Evaluator report", ""]
-    lines += ["Owner scores are **one person's judgment**, not a ground truth. With 40 answers only large differences show.", ""]
+    lines += [f"Owner scores are **one person's judgment**, not a ground truth. With {len(answers)} answers only large differences show.", ""]
     if include_holdout:
         lines += ["**Includes holdout results. Do not use this report to adjust prompts.**", ""]
     else:
@@ -250,6 +267,8 @@ def build_report(
             f"{found['removed']} of {found['removed'] + found['quotes']}", len(found["bad_quote"]),
         ])
     lines += _table(["Version", "Calls", "Failed", "Bad format", "Invented quotes removed", "Invented quotes kept"], rows)
+
+    lines += cost.section(versions)
 
     lines += ["## Stability", "", "Spread of one answer's score on one skill across repeated runs.", ""]
     rows = []
@@ -297,7 +316,7 @@ def build_report(
             found = agreement(scores[name], chosen)
             if found:
                 rows.append([f"{name} vs owner, {label}", found["answers"], found["scores"], _number(found["mad"]), f"{found['within_one']:.0%}", _number(found["kappa"])])
-    lines += _table(head, rows) if rows else ["No results for the 40 answers.", ""]
+    lines += _table(head, rows) if rows else ["No results for the scored answers.", ""]
 
     lines += ["## Owner's own consistency", ""]
     if rescored:
@@ -342,13 +361,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--candidate", type=Path, nargs="+", help="saved runs of the new version")
     parser.add_argument("--second-sheet", type=Path, default=common.SECOND_SHEET)
     parser.add_argument("--include-holdout", action="store_true", help="final checks only, never while tuning")
+    parser.add_argument(
+        "--original-set",
+        action="store_true",
+        help="only the 40 answers the owner scored alone, and the style pairs; needs no second scorer",
+    )
     parser.add_argument("--out", type=Path, help="report file (default: evals/results/report-<time>.md)")
+    parser.add_argument(
+        "--fail-if-worse",
+        action="store_true",
+        help=f"exit {gate.WORSE} if the candidate is worse, {gate.CANNOT_JUDGE} if that can't be judged",
+    )
     args = parser.parse_args(argv)
+    if args.fail_if_worse and not args.candidate:
+        parser.error("--fail-if-worse needs --candidate")
     try:
-        versions = {"baseline": load_version(args.baseline, args.include_holdout)}
+        chosen = (args.include_holdout, args.original_set)
+        versions = {"baseline": load_version(args.baseline, *chosen)}
         if args.candidate:
-            versions["candidate"] = load_version(args.candidate, args.include_holdout)
-        text = build_report(versions, second_sheet=args.second_sheet, include_holdout=args.include_holdout)
+            versions["candidate"] = load_version(args.candidate, *chosen)
+        text = build_report(
+            versions,
+            second_sheet=args.second_sheet,
+            include_holdout=args.include_holdout,
+            original_only=args.original_set,
+        )
     except (ValueError, Refused) as refusal:
         print(f"Refused: {refusal}", file=sys.stderr)
         return 2
@@ -358,7 +395,24 @@ def main(argv: list[str] | None = None) -> int:
         out = common.RESULTS / f"report-{datetime.now(timezone.utc):%Y%m%d-%H%M%S}.md"
     out.write_text(text, encoding="utf-8")
     print(f"Wrote {out}")
-    return 0
+    if not args.fail_if_worse:
+        return 0
+    items = all_items()
+    old, new = (scores_by_key(v["records"], items) for v in versions.values())
+    owner = common.read_sheet(common.SHEET)
+    minimums = {v["min_change"] for v in versions.values()}
+    found = None
+    if len(minimums) == 1 and None not in minimums:
+        found = regression(old, new, owner, minimums.pop())
+    outputs = check_format(versions["candidate"]["records"], items)
+    code, message = gate.judge(
+        found,
+        gate.lost_pairs(old, new, owner),
+        sum(short_of_runs(v, items) for v in versions.values()),
+        len(outputs["bad_format"]) + len(outputs["bad_quote"]),
+    )
+    print(f"Gate: {message}", file=sys.stderr if code else sys.stdout)
+    return code
 
 
 if __name__ == "__main__":
