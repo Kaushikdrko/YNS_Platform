@@ -22,6 +22,7 @@ from google.genai import types
 from google.genai.errors import APIError
 from pydantic import BaseModel
 
+from app import tracing
 from app.config import settings
 from app.services.ai_errors import AIOutputError, AITimeoutError, AIUnavailableError
 from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
@@ -107,44 +108,46 @@ def call_gemini(
     call_start = time.monotonic()
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        start = time.monotonic()
-        response = None
-        error: Exception | None = None
-        try:
-            seconds = min(deadline - start, ATTEMPT_TIME_LIMITS.get(task, float("inf")))
-            response = _generate(model, contents_list, config_kwargs, seconds)
-            result = _read_result(response, response_model)
-        except Exception as exc:
-            error = exc
+        with tracing.gemini_attempt() as span:
+            start = time.monotonic()
+            response = None
+            error: Exception | None = None
+            try:
+                seconds = min(deadline - start, ATTEMPT_TIME_LIMITS.get(task, float("inf")))
+                response = _generate(model, contents_list, config_kwargs, seconds)
+                result = _read_result(response, response_model)
+            except Exception as exc:
+                error = exc
 
-        now = time.monotonic()
-        outcome = "ok" if error is None else _classify(error)
-        # A failure that used up the time is a timeout, whatever it looked like.
-        if error is not None and outcome in ("rate_limited", "unavailable") and now >= deadline - TIMER_TOLERANCE:
-            outcome = "timeout"
+            now = time.monotonic()
+            outcome = "ok" if error is None else _classify(error)
+            # A failure that used up the time is a timeout, whatever it looked like.
+            if error is not None and outcome in ("rate_limited", "unavailable") and now >= deadline - TIMER_TOLERANCE:
+                outcome = "timeout"
 
-        delay = None
-        if attempt < MAX_ATTEMPTS:
-            if retry_temporary and outcome in ("rate_limited", "unavailable", "timeout"):
-                delay = FIRST_RETRY_DELAY * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
-            elif outcome == "schema_mismatch" and not schema_retried:
-                delay = 0.0
-        if delay is not None and deadline - now - delay < MIN_ATTEMPT_SECONDS:
             delay = None
+            if attempt < MAX_ATTEMPTS:
+                if retry_temporary and outcome in ("rate_limited", "unavailable", "timeout"):
+                    delay = FIRST_RETRY_DELAY * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
+                elif outcome == "schema_mismatch" and not schema_retried:
+                    delay = 0.0
+            if delay is not None and deadline - now - delay < MIN_ATTEMPT_SECONDS:
+                delay = None
 
-        _log_attempt(
-            task=task,
-            prompt_version=prompt_version,
-            model=model,
-            attempt=attempt,
-            duration_ms=int((now - start) * 1000),
-            # Since the call began, so the last line of a call includes retries and waits.
-            elapsed_ms=int((now - call_start) * 1000),
-            result=outcome,
-            will_retry=delay is not None,
-            error=error,
-            response=response,
-        )
+            _log_attempt(
+                span,
+                task=task,
+                prompt_version=prompt_version,
+                model=model,
+                attempt=attempt,
+                duration_ms=int((now - start) * 1000),
+                # Since the call began, so the last line of a call includes retries and waits.
+                elapsed_ms=int((now - call_start) * 1000),
+                result=outcome,
+                will_retry=delay is not None,
+                error=error,
+                response=response,
+            )
 
         if error is None:
             if include_usage:
@@ -236,7 +239,7 @@ def _classify(error: Exception) -> str:
     return "error"
 
 
-def _log_attempt(*, error: Exception | None, response: Any, **fields: Any) -> None:
+def _log_attempt(span: Any, *, error: Exception | None, response: Any, **fields: Any) -> None:
     """Metadata only. Never the prompt, the output or an error message."""
     usage = getattr(response, "usage_metadata", None)
     fields.update(
@@ -247,5 +250,6 @@ def _log_attempt(*, error: Exception | None, response: Any, **fields: Any) -> No
         error_type=type(error).__name__ if error is not None else None,
         status_code=error.code if isinstance(error, APIError) else None,
     )
+    tracing.describe_attempt(span, fields)
     level = logging.INFO if error is None else logging.WARNING
     logger.log(level, "ai_attempt", extra={"data": fields})

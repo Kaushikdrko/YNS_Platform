@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
+from app import tracing
 from app.api.attempts.router import router as attempts_router
 from app.api.champion.router import router as champion_router
 from app.api.company_research.router import router as company_research_router
@@ -13,6 +14,7 @@ from app.api.resume.router import router as resume_router
 from app.api.sessions.router import router as sessions_router
 from app.api.speech.router import router as speech_router
 from app.config import settings
+from app.database import engine
 from app.log_config import configure_logging
 from app.middleware.error_handler import error_response, register_error_handlers
 from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
@@ -85,3 +87,6 @@ app.include_router(profile_router, prefix="/api/profile", tags=["profile"])
 # Champion Dashboard (organization-wide student engagement). Every route
 # requires an allowlisted champion email — see app/api/champion/router.py.
 app.include_router(champion_router, prefix="/api/champion", tags=["champion"])
+
+# Last, once every route is added. Does nothing unless TRACING is on.
+tracing.setup(app, "yns-api", engine)

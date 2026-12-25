@@ -14,8 +14,10 @@ from uuid import UUID
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app import tracing
 from app.api.attempts import service as attempts
 from app.api.sessions import scoring
+from app.database import engine
 from app.log_config import configure_logging
 from app.middleware.error_handler import register_error_handlers
 from app.middleware.request_context import RequestContextMiddleware
@@ -71,3 +73,7 @@ def _score(run: Callable[[], str]):
         # Retry this delivery if the active worker dies before it saves a score.
         raise HTTPException(status_code=503, detail="Scoring is already in progress.")
     return {"result": result}
+
+
+# Only Cloud Tasks can call this service, so its trace header can be trusted.
+tracing.setup(app, "yns-worker", engine, trust_caller=True)

@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app import tracing
 from app.log_config import request_id_var
 
 logger = logging.getLogger(__name__)
@@ -33,11 +34,13 @@ class RequestContextMiddleware:
         request_id = uuid.uuid4().hex
         token = request_id_var.set(request_id)
         start = time.monotonic()
+        traced = tracing.start_request()
         status: int | None = None
 
         async def send_with_id(message: Message) -> None:
             nonlocal status
             if message["type"] == "http.response.start":
+                tracing.record_thread_wait(traced)
                 status = message["status"]
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
             await send(message)
@@ -47,6 +50,7 @@ class RequestContextMiddleware:
                 await self.app(scope, receive, send_with_id)
             except Exception as exc:
                 logger.error("unhandled_error", exc_info=exc)
+                tracing.record_error(traced, exc)
                 # Once a response has started it cannot be replaced.
                 if status is None:
                     response = JSONResponse(
@@ -72,4 +76,5 @@ class RequestContextMiddleware:
                     }
                 },
             )
+            tracing.finish_request(traced)
             request_id_var.reset(token)
