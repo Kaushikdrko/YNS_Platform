@@ -244,7 +244,9 @@ def submit_turn(
 ):
     """Save an answer, or a skip when the text is blank. Makes no AI call."""
     service.get_owned_session(session_id, user_id)
-    return answers.submit_answer(session_id, body)
+    turn = answers.submit_answer(session_id, body)
+    scoring.queue_answer(turn)
+    return turn
 
 
 @router.post("/{session_id}/turns/{turn_index}/evaluate", response_model=SessionTurnDetail)
@@ -253,6 +255,7 @@ def evaluate_saved_turn(
     turn_index: int,
     user_id: str = Depends(get_current_student),
 ):
+    """Score a saved answer. In queue mode the worker does that, so this only reads it."""
     return scoring.score_turn(service.get_owned_session(session_id, user_id), turn_index)
 
 
@@ -263,7 +266,9 @@ def finish_session(
     user_id: str = Depends(get_current_student),
 ):
     service.get_owned_session(session_id, user_id)
-    return answers.finish_session(session_id, body.answer if body else None)
+    finished = answers.finish_session(session_id, body.answer if body else None)
+    scoring.queue_remaining_answers(session_id)
+    return finished
 
 
 @router.patch("/{session_id}", response_model=AbandonSessionResponse)

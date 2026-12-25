@@ -111,13 +111,14 @@ def lines(caplog):
     return read
 
 
-def call(task="evaluate_answer"):
+def call(task="evaluate_answer", **options):
     return gemini_client.call_gemini(
         contents=MARKER,
         system=MARKER,
         task=task,
         prompt_version="1",
         response_model=Answer,
+        **options,
     )
 
 
@@ -147,6 +148,31 @@ def test_attempts_per_error_type(provide, lines, failure, raised, attempts, resu
     assert len(provider.calls) == attempts
     assert [line["result"] for line in lines()] == [result] * attempts
     assert [line["attempt"] for line in lines()] == list(range(1, attempts + 1))
+
+
+@pytest.mark.parametrize(
+    "outcomes, raised, attempts",
+    [
+        ([api_error(429)], APIError, 1),
+        ([api_error(503)], APIError, 1),
+        ([httpx.ConnectError(MARKER)], AIUnavailableError, 1),
+        ([(TASK_TIME_LIMITS["evaluate_answer"], GOOD)], AIUnavailableError, 1),
+        ([BAD], AIOutputError, 2),
+        ([BAD, api_error(429)], APIError, 2),
+    ],
+    ids=["rate-limit", "provider-down", "network", "stalled", "wrong-output", "wrong-then-limit"],
+)
+def test_a_caller_that_retries_later_gets_one_try_on_temporary_errors(
+    provide, clock, lines, outcomes, raised, attempts
+):
+    provider = provide(*outcomes)
+
+    with pytest.raises(raised):
+        call(retry_temporary=False)
+
+    assert len(provider.calls) == attempts
+    assert sum(clock.sleeps) == 0
+    assert lines()[-1]["will_retry"] is False
 
 
 def test_temporary_failure_then_success_waits_with_backoff(provide, clock):

@@ -38,7 +38,7 @@ Where they disagree with this plan, follow this plan.
 | 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Done |
 | 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | Done |
 | 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Done, except the budget alert, which is on hold |
-| 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Not started |
+| 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Local part done. Creating the resources waits for staging |
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
@@ -371,7 +371,7 @@ flowchart LR
 - It uses the same code and image as the API, but starts a separate small app.
 - Only Cloud Tasks can call it. Cloud Run checks this before our code runs.
 - A task contains the session ID, question index and answer version, never the answer itself.
-- It skips the AI call if the answer has changed or is already scored.
+- It skips the AI call if the answer has changed, is already scored, or its interview already has a report.
 - Temporary errors return a failure so the queue tries again. Permanent errors mark the answer `failed` and return success, so it stops.
 - Duplicate tasks are normal. The version check makes them harmless.
 
@@ -413,12 +413,12 @@ The answer is already saved, so the submission still succeeds and the answer sta
 **Done when**
 
 - [ ] Closing the tab right after submitting still produces a score.
-- [ ] Delivering a task twice saves one score.
+- [x] Delivering a task twice saves one score.
 - [ ] Stopping the worker mid-task leads to a successful retry.
 - [ ] Public requests to the worker are refused.
 - [ ] The web app still works with its own account.
 - [ ] The queue, worker and permissions can be rebuilt from code.
-- [ ] Load-test results and chosen limits are in the build notes.
+- [x] Load-test results and chosen limits are in the build notes.
 
 **Source:** R-I3, R-I5, A-F9, A-H1, A-H2.
 

@@ -20,6 +20,8 @@ def evaluate_turn(
     question: PlannedQuestion,
     answer_text: str,
     student_profile: StudentProfile,
+    *,
+    retry_temporary: bool = True,
 ) -> TurnEvaluation:
     # A question planned before the fixed list may name none of the skills.
     attached = [name for name in dict.fromkeys(question.rubric_focus) if name in get_args(Skill)]
@@ -42,6 +44,7 @@ def evaluate_turn(
         response_model=new_evaluation_schema(skills, score_all=bool(attached)),
         task="evaluate_answer",
         prompt_version=EVALUATOR_PROMPT_VERSION,
+        retry_temporary=retry_temporary,
     )
 
     evaluation, removed = check_evaluation_quotes(TurnEvaluation(**raw), answer_text)

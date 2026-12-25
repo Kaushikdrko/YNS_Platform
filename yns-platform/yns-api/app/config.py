@@ -27,6 +27,15 @@ class Settings:
     # New interviews a student can start per day (US Central time).
     daily_session_limit: int = int(os.getenv("DAILY_SESSION_LIMIT", "10"))
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
+    # "direct" scores answers in the API. "queue" hands them to app/worker.py
+    # through Cloud Tasks, and needs the three settings below it.
+    scoring_mode: str = os.getenv("SCORING_MODE", "direct")
+    # projects/P/locations/L/queues/scoring
+    scoring_queue: str = os.getenv("SCORING_QUEUE", "")
+    # The worker's base URL, which is also the audience of each task's token.
+    scoring_worker_url: str = os.getenv("SCORING_WORKER_URL", "")
+    # The service account Cloud Tasks signs in to the worker as.
+    scoring_caller_account: str = os.getenv("SCORING_CALLER_ACCOUNT", "")
 
     def __post_init__(self) -> None:
         if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
@@ -34,6 +43,17 @@ class Settings:
                 f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "
                 "Turn it off to start the API."
             )
+        if self.scoring_mode not in ("direct", "queue"):
+            raise RuntimeError("SCORING_MODE must be 'direct' or 'queue'.")
+        if self.scoring_mode == "queue":
+            needed = {
+                "SCORING_QUEUE": self.scoring_queue,
+                "SCORING_WORKER_URL": self.scoring_worker_url,
+                "SCORING_CALLER_ACCOUNT": self.scoring_caller_account,
+            }
+            missing = [name for name, value in needed.items() if not value.strip()]
+            if missing:
+                raise RuntimeError(f"SCORING_MODE=queue also needs {', '.join(missing)}.")
 
     @property
     def cors_origins(self) -> list[str]:
