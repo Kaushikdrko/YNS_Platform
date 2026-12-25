@@ -2,7 +2,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from app.core.prompts.interviewer_prompt import INTERVIEWER_SYSTEM, build_interviewer_prompt
+from app.core.prompts.interviewer_prompt import (
+    INTERVIEWER_PROMPT_VERSION,
+    INTERVIEWER_SYSTEM,
+    build_interviewer_prompt,
+)
 from app.services.gemini_client import call_gemini
 
 
@@ -22,6 +26,8 @@ def get_interviewer_response(
         contents=prompt,
         system=INTERVIEWER_SYSTEM,
         response_model=InterviewerResponse,
+        task="interviewer_reply",
+        prompt_version=INTERVIEWER_PROMPT_VERSION,
     )
 
     return InterviewerResponse(**raw)
