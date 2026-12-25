@@ -37,6 +37,33 @@ export function SessionSidebar({ interview }: { interview: Interview }) {
         </div>
         <Progress value={progressValue} aria-label="Interview question progress" className="mt-4 h-2 bg-[#f1e5d9] [&>div]:bg-none [&>div]:bg-[#ad2d1f]" />
 
+        <nav aria-label="Questions" className="mt-4 flex flex-wrap gap-2">
+          {Array.from({ length: totalQuestions }, (_, index) => {
+            const status = interview.question.statusOf(index);
+            const isCurrent = index + 1 === questionNumber;
+            const label = status === 'empty' ? 'not answered' : status === 'conflict' || status === 'failed' ? 'not saved' : status;
+
+            return (
+              <button
+                key={index}
+                type="button"
+                onClick={() => interview.question.goTo(index)}
+                disabled={!interview.question.canOpen(index) || isVoiceActive || interview.session.isCompleting}
+                aria-current={isCurrent ? 'step' : undefined}
+                aria-label={`Question ${index + 1}, ${label}`}
+                title={`Question ${index + 1}, ${label}`}
+                className={cn(
+                  'h-9 w-9 rounded-lg border text-sm font-extrabold transition disabled:cursor-not-allowed disabled:opacity-40',
+                  status === 'saved' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : status === 'unsaved' || status === 'failed' || status === 'conflict' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-[#e8ded4] bg-white text-[#71645e]',
+                  isCurrent && 'ring-2 ring-[#ad2d1f]',
+                )}
+              >
+                {index + 1}
+              </button>
+            );
+          })}
+        </nav>
+
         <div className="mt-5 space-y-3">
           <div className="flex items-center gap-3 text-[#8a7c75]">
             <Clock3 className="h-5 w-5" aria-hidden="true" />

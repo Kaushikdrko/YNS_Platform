@@ -11,7 +11,9 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.api.sessions import router as sessions
+from app.api.reports import service as reports
+from app.api.sessions import scoring
+from app.api.sessions import service as sessions
 from app.core.schemas.evaluation import TurnEvaluation
 from app.core.schemas.student import StudentProfile
 from app.dependencies import get_current_student
@@ -123,8 +125,8 @@ def test_browser_can_read_the_id_of_a_crash(client):
     assert "X-Request-ID" in response.headers["access-control-expose-headers"]
 
 
-def test_both_ai_calls_of_a_turn_log_the_request_id(client, lines, monkeypatch):
-    """The live turn route runs them in its own thread pool."""
+def test_answers_scored_for_a_report_log_the_request_id(client, lines, monkeypatch):
+    """They are scored in a thread pool, which does not inherit the request ID."""
     question = {
         "id": "q1",
         "text": "What problem do you want to solve?",
@@ -133,37 +135,47 @@ def test_both_ai_calls_of_a_turn_log_the_request_id(client, lines, monkeypatch):
         "intent": "purpose",
         "rubric_focus": ["specificity"],
     }
-    session = {"user_id": "student", "session_plan": {"questions": [question]}}
-    monkeypatch.setattr(sessions, "get_session_with_plan", lambda _id: session)
+    session = {
+        "id": "s1",
+        "user_id": "student",
+        "status": "completed",
+        "session_plan": {"questions": [question, question]},
+    }
+    turns = [
+        {
+            "turn_index": index,
+            "question": question,
+            "answer_text": MARKER,
+            "evaluation_status": "pending",
+            "evaluation": None,
+        }
+        for index in range(2)
+    ]
     profile = StudentProfile.model_construct(target_role=None, goals=[])
-    monkeypatch.setattr(sessions, "_load_profile", lambda *_args, **_kwargs: profile)
-    monkeypatch.setattr(sessions, "get_last_n_turns", lambda *_args, **_kwargs: [])
-    monkeypatch.setattr(sessions, "write_turn", lambda _turn: None)
-    monkeypatch.setattr(sessions, "update_session_status", lambda *_args: None)
+    monkeypatch.setattr(sessions, "get_session_with_plan", lambda _id: session)
+    monkeypatch.setattr(scoring, "load_profile", lambda *_args, **_kwargs: profile)
+    monkeypatch.setattr(scoring, "get_turns_for_session", lambda _id: turns)
+    monkeypatch.setattr(scoring, "save_score", lambda *_args: None)
+    monkeypatch.setattr(reports, "get_report_for_session", lambda _id: None)
+    monkeypatch.setattr(reports, "get_turns_for_session", lambda _id: turns)
+    monkeypatch.setattr(reports, "get_student_profile", lambda _id: {})
+    monkeypatch.setattr(reports, "build_student_profile", lambda _raw: profile)
 
-    def generate_content(*, config, **_kwargs):
-        if config.response_schema is TurnEvaluation:
-            parsed = TurnEvaluation(
-                dimensions=[], overall=3, notable_strengths=["a"], notable_gaps=["b"]
-            )
-        else:
-            parsed = config.response_schema(
-                action="ACKNOWLEDGE_AND_ADVANCE", response_text="Thanks."
-            )
+    def generate_content(**_kwargs):
+        parsed = TurnEvaluation(
+            dimensions=[], overall=3, notable_strengths=["a"], notable_gaps=["b"]
+        )
         return SimpleNamespace(parsed=parsed, usage_metadata=None)
 
     provider = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
     monkeypatch.setattr(gemini_client, "get_genai_client", lambda: provider)
     monkeypatch.setitem(app.dependency_overrides, get_current_student, lambda: "student")
 
-    response = client.post(
-        "/api/sessions/s1/turns", json={"turn_index": 0, "answer_text": MARKER}
-    )
+    response = client.post("/api/reports/s1")
 
-    assert response.status_code == 200
+    # The fake save keeps nothing, so the report finds no scores and stops there.
+    assert response.status_code == 502
     attempts = [line for line in lines() if line["event"] == "ai_attempt"]
-    assert sorted(line["task"] for line in attempts) == [
-        "evaluate_answer",
-        "interviewer_reply",
-    ]
+    assert [line["task"] for line in attempts] == ["evaluate_answer", "evaluate_answer"]
     assert {line["request_id"] for line in attempts} == {response.headers["x-request-id"]}
+    assert MARKER not in json.dumps(lines())

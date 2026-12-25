@@ -1,4 +1,4 @@
-import type { PlannedQuestion, TurnEvaluation } from '@/lib/services/interview-assistant';
+import type { PlannedQuestion } from '@/lib/services/interview-assistant';
 
 export type PracticeMode = 'behavioral' | 'technical' | 'resume' | 'job_posting' | 'general';
 
@@ -9,21 +9,6 @@ export type InterviewQuestion = {
   intent?: string;
   rubricFocus?: string[];
 };
-
-export type SubmittedAnswer = {
-  questionId: string;
-  questionNumber: number;
-  question: string;
-  answer: string;
-  timeSpentSeconds: number;
-  submittedAt: string;
-  aiFeedback?: string;
-  score?: number;
-  strengths?: string[];
-  improvements?: string[];
-};
-
-export type AnswerFeedback = Pick<SubmittedAnswer, 'aiFeedback' | 'score' | 'strengths' | 'improvements'>;
 
 export const modeLabels: Record<PracticeMode, string> = {
   behavioral: 'Behavioral Interview',
@@ -41,6 +26,28 @@ export function getPracticeMode(value: string | null): PracticeMode {
   return 'behavioral';
 }
 
+// A general interview is saved as "mixed".
+export function modeForSessionType(sessionType: string): PracticeMode {
+  return sessionType === 'mixed' ? 'general' : getPracticeMode(sessionType);
+}
+
+export function sessionPath(mode: PracticeMode, sessionId?: string) {
+  return `/practice/session?mode=${mode}${sessionId ? `&session=${encodeURIComponent(sessionId)}` : ''}`;
+}
+
+export function feedbackPath(sessionId: string) {
+  return `/practice/session/${sessionId}/feedback`;
+}
+
+// A short stand-in for long text, so the text itself isn't kept in storage.
+export function fingerprint(value: string) {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (Math.imul(hash, 31) + value.charCodeAt(index)) | 0;
+  }
+  return `${value.length}:${hash >>> 0}`;
+}
+
 export function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
@@ -48,18 +55,18 @@ export function formatTime(totalSeconds: number) {
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
-export function countWords(value: string) {
-  return value.trim().split(/\s+/).filter(Boolean).length;
+const MAX_PRACTICE_SECONDS = 4 * 60 * 60;
+
+/** Start to finish, or null past 4 hours: it was resumed, so the span isn't practice time. */
+export function practiceSeconds(startedAt: string, endedAt: string) {
+  const seconds = Math.round((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000);
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+
+  return seconds > MAX_PRACTICE_SECONDS ? null : seconds;
 }
 
-export function upsertSubmittedAnswer(answers: SubmittedAnswer[], submittedAnswer: SubmittedAnswer) {
-  const existingIndex = answers.findIndex((item) => item.questionId === submittedAnswer.questionId);
-
-  if (existingIndex === -1) {
-    return [...answers, submittedAnswer];
-  }
-
-  return answers.map((item, index) => (index === existingIndex ? submittedAnswer : item));
+export function countWords(value: string) {
+  return value.trim().split(/\s+/).filter(Boolean).length;
 }
 
 export function mapPlannedQuestion(question: PlannedQuestion, mode: PracticeMode): InterviewQuestion {
@@ -69,16 +76,5 @@ export function mapPlannedQuestion(question: PlannedQuestion, mode: PracticeMode
     question: question.text,
     intent: question.intent,
     rubricFocus: question.rubric_focus,
-  };
-}
-
-export function getEvaluationFeedback(evaluation: TurnEvaluation): AnswerFeedback {
-  const dimensionFeedback = evaluation.dimensions.map((dimension) => `${dimension.name}: ${dimension.rationale}`);
-
-  return {
-    aiFeedback: [`Overall score: ${evaluation.overall}/5.`, ...dimensionFeedback].join(' '),
-    score: Math.round((evaluation.overall / 5) * 100),
-    strengths: evaluation.notable_strengths,
-    improvements: evaluation.notable_gaps,
   };
 }
