@@ -13,6 +13,7 @@ from typing import Any
 import google.auth
 from google.auth.transport.requests import AuthorizedSession
 
+from app import tracing
 from app.config import settings
 
 logger = logging.getLogger(__name__)
@@ -64,11 +65,13 @@ def _enqueue(path: str, body: dict[str, Any], log_data: dict[str, Any]) -> None:
 
 
 def _task(path: str, body: dict[str, Any]) -> dict[str, Any]:
+    headers = {"Content-Type": "application/json"}
+    tracing.add_trace_header(headers)
     return {
         "httpRequest": {
             "httpMethod": "POST",
             "url": f"{settings.scoring_worker_url.rstrip('/')}{path}",
-            "headers": {"Content-Type": "application/json"},
+            "headers": headers,
             "body": base64.b64encode(json.dumps(body).encode()).decode(),
             "oidcToken": {
                 "serviceAccountEmail": settings.scoring_caller_account,
