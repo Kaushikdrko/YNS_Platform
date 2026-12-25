@@ -1,66 +1,8 @@
-# CLAUDE.md
+# Architecture reference
 
-Context for the **YNS Interview Platform**. Read this before making changes.
-
----
-
-## Project overview
-
-**Your Next Steps (YNS)** is a nonprofit career mentorship org (founded by Dr.
-Klyne Smith, UTD professor). The platform helps students practice interviews
-using AI assistants tailored to their resume, career stage, and goals.
-
-Four workflows: **onboarding** (built), **interview assistants** (built,
-wired into the frontend), **session history** (built, real backend),
-**Champions portal** (mentor/admin dashboard — built, real backend, gated by an
-email allowlist).
-
-Staging is deployed on Google Cloud (Cloud Run for both apps) — see
-`docs/DEPLOYMENT.md` for the pipeline, current URLs, and gotchas. The
-database/auth migration off Supabase onto Cloud SQL + Google Identity
-Platform is **in progress** — Phases 0-3 are written (backup, Cloud SQL
-provisioned + loaded, Identity Platform users imported with preserved UIDs,
-and all auth code — both apps — now targets Firebase/Cloud SQL instead of
-Supabase). **Not yet actually live**, though: a few manual steps (DB
-migration, GitHub Environment vars, Resend sender domain) are still
-outstanding — see `docs/migration.md`'s Phase 3 section before assuming
-staging is running the new stack. Read `docs/migration.md` before touching
-anything auth- or database-connection-related.
-
-**What makes YNS different:** not a recording booth like Big Interview or
-Quinncia — no filler-word/eye-contact/delivery scoring. YNS methodology
-centers on one question: *"What problem do you want to solve?"* Every prompt
-scores substance (specificity, self-awareness, passion alignment), never
-speaking style. Feedback is written in a warm, direct mentor voice with real
-quotes — never generic ("good communication skills" fails the bar).
-
----
-
-## Tech stack (locked — do not change without asking)
-
-| Layer | Tool |
-|---|---|
-| Web framework | Next.js 16 App Router, TypeScript, React 19 |
-| Styling | Tailwind v4 + shadcn/ui (`components/ui/`) |
-| Auth | Firebase Auth / Google Identity Platform (email + password), via the Firebase JS SDK (`yns-web/lib/firebase/client.ts`) and `firebase-admin` (`yns-api`). Staging only — see migration status above. |
-| AI service | FastAPI (Python 3.12) |
-| LLM | Gemini Flash-Lite via Vertex AI (`gemini-3.5-flash-lite`, `us` location) |
-| Database | Cloud SQL Postgres 15 (`yns-interview-postgres`, staging), no RLS — `require_*` dependency checks in `app/dependencies.py` are the sole authorization layer. Every table, including `interview_sessions`/`interview_turns`/`session_reports`, lives here now. |
-| Storage | Supabase Storage, bucket `resumes` — the only thing still on Supabase; deliberately not part of the Cloud SQL/Identity Platform migration |
-| Hosting | Cloud Run, both apps (staging: `yns-interview-staging`; prod: `yns-interview-platform`) |
-
-**Rules:** `google-genai` SDK only lives in `yns-api/` — never import it in
-`yns-web/`. `yns-web` has no direct database access at all anymore (writes
-that used to go through Next.js server actions straight to Supabase now call
-authenticated `yns-api` endpoints with a Firebase bearer token, same pattern
-as the AI routes). Anything involving Gemini goes through a FastAPI endpoint.
-
-Repo layout: `yns-web/` (Next.js), `yns-api/` (FastAPI), both containerized
-and deployed to Cloud Run via `.github/workflows/deploy.yml` at the **true
-repo root** (`NextStepsInterviewPlatform/.github/workflows/`, not under
-`yns-platform/` — see `docs/DEPLOYMENT.md`). `docs/` (schema.sql,
-rls-policies.sql, champion-dashboard.md, DEPLOYMENT.md). Independent apps,
-HTTP only, no shared tooling.
+How the platform fits together. Rules and commands are in the root `AGENTS.md`.
+Parts of this were written during the Supabase migration, so trust the code if
+they disagree.
 
 ---
 
@@ -78,6 +20,8 @@ job_postings         optional, one row per user, filled if prepping for a specif
 resumes              file metadata + storage_path; extracted_text populated by
                       /api/resume/parse (Gemini-based parsing, not a local PDF lib)
 onboarding_status     tracks wizard completion
+weekly_goals         each user's weekly practice goal
+speech_transcription_jobs  temporary voice transcription jobs
 signup_otp_codes     sign-up email-verification codes (hashed, 10 min TTL) — not
                       part of the original Supabase schema, added in Phase 3
 interview_sessions   user_id, session_type, status, session_plan (jsonb SessionPlan),
@@ -242,6 +186,10 @@ POST   /api/reports/{session_id}      → generate full report from all turns
 
 GET    /api/sessions/                 → list current user's completed sessions (history)
 GET    /api/sessions/{id}             → session detail incl. turns (history)
+GET    /api/sessions/stats, /weekly-progress, /focus-area   → dashboard
+GET/PUT /api/sessions/weekly-goal
+POST   /api/sessions/{id}/transcriptions             → upload WAV audio (needs VOICE_BUCKET)
+GET/DELETE /api/sessions/{id}/transcriptions/{job_id}
 
 GET    /api/users, /api/users/{id}
 POST   /api/onboarding/submit         → full onboarding write (Phase 3, was direct-to-Supabase)
@@ -308,20 +256,13 @@ on completion redirects to `/practice/session/{sessionId}/feedback`
 (`components/practice/InterviewFeedbackPage.tsx`). Linked from the
 dashboard via `components/dashboard/PracticeCards.tsx`.
 
-Turn-by-turn, `PracticeSession` calls `submitAssistantTurn` (real AI
-evaluation). On completion it builds a `localStorage`-backed
-`InterviewFeedbackSession` (`lib/services/interview-feedback.ts`, keys
-`yns.interviewFeedback.*` — falls back to a local heuristic scorer only if
-no AI feedback attached). `InterviewFeedbackPage` loads that record and, if
-it has an `assistantSessionId`, calls `generateAssistantReport(id)` → `POST
-/api/reports/{id}` for the real `SessionReport`, rendered via
-`AssistantReportCard`/`FeedbackSummaryCard`/`FeedbackQuestionCard`.
+Turn-by-turn, `PracticeSession` calls `submitAssistantTurn`.
+`InterviewFeedbackPage` loads the session with `getSessionDetail(id)` and the
+report with `generateAssistantReport(id)`.
 
-**Dashboard** (`app/dashboard/page.tsx`): `Sidebar`, `WelcomeSection`,
-`StatsSection` + `PracticeProgressGraph` (both computed client-side from the
-`localStorage` feedback index — **no cross-device sync**, a real gap),
-`ProfileSummaryCard` (`getProfileSummary()` → `/api/onboarding-summary/{id}`),
-`NextStep` (resume upload widget).
+**Dashboard** (`app/dashboard/page.tsx`): stats, weekly progress, weekly goal
+and focus area come from `/api/sessions/stats`, `/weekly-progress`,
+`/weekly-goal` (GET and PUT) and `/focus-area`.
 
 **Two API-calling conventions in active use, both authenticated:**
 - `lib/utils/api-client.ts` — `apiFetch`, attaches `Authorization: Bearer
@@ -351,7 +292,7 @@ badge), each linking to `app/history/[sessionId]/page.tsx` →
 `HistoryQuestionCard` per turn + an `AssistantReportCard` generated via
 `generateAssistantReport`).
 
-Unlike the dashboard stats, this is **real backend data, not localStorage**:
+Data comes from the API:
 `getSessionHistory()`/`getSessionDetail(id)` in
 `lib/services/interview-assistant.ts` call `GET /api/sessions/` and `GET
 /api/sessions/{id}` with a Firebase bearer token.
@@ -445,127 +386,3 @@ a stored duration.
 - `app/profile/page.tsx` uses `components/profile/ProfileSummaryCard.tsx`,
   `components/profile/NextStep.tsx` (resume re-upload), and
   `components/profile/ResumeCard.tsx`.
-
----
-
-## Critical patterns and rules
-
-1. **All Gemini calls go through `call_gemini()`** — see Shared plumbing above.
-2. **Pydantic model as `response_schema`** — every assistant passes its
-   Pydantic `response_model` straight to `call_gemini()`; there's no
-   separate hand-written JSON-schema tool definition to keep in sync
-   (that was an Anthropic-tool-use artifact, removed in the Gemini
-   migration).
-3. **Pydantic validates everything** — every assistant returns a model, not
-   a dict; two failed validations → raise → clean error response.
-4. **Concurrent interviewer + evaluator** in the turns endpoint via
-   `asyncio.gather()` — they don't depend on each other, roughly halves
-   per-turn latency.
-5. **`yns-web` has no direct database access at all (Phase 3)** — every
-   read and write goes through an authenticated `yns-api` endpoint with a
-   Firebase bearer token. This replaced the old "server actions straight to
-   Supabase" pattern entirely, not just for writes.
-6. **`require_*` dependency checks are the *only* authorization layer —
-   there is no RLS anywhere in this stack anymore for the tables that
-   matter for authz.** Cloud SQL doesn't have RLS as a feature at all — every
-   table, including `interview_sessions`/`interview_turns`/`session_reports`,
-   is reachable by any query the app code writes. Every endpoint must
-   explicitly enforce ownership/role via `app/dependencies.py`'s
-   `get_current_student`/`require_admin_user`/`require_champion_user`/
-   `require_user_ownership` — there is nothing underneath to catch a miss.
-   Verified across every existing endpoint in Phase 3's authz audit (see
-   `docs/migration.md`); any *new* endpoint needs the same explicit check.
-7. **`resumes` bucket is private** — only a signed URL or the service role
-   key can read it; `/api/resume/parse` uses the service role.
-
----
-
-## Deployment
-
-Full detail in **`docs/DEPLOYMENT.md`** — read it before touching
-`.github/workflows/deploy.yml`/`ci.yml`, either Dockerfile, or GCP IAM/Secret
-Manager for this project. Key points:
-
-- Both apps are containerized and deploy to **Cloud Run** in
-  `yns-interview-staging` on every push to `main`, via keyless Workload
-  Identity Federation (no service account keys anywhere).
-- The workflow files live at the **true repo root**
-  (`NextStepsInterviewPlatform/.github/workflows/`) — a duplicate under
-  `yns-platform/.github/workflows/` existed briefly during setup and is
-  **not** read by GitHub Actions; it has been deleted. If it ever reappears,
-  delete it again.
-- Sensitive config (`DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) comes from
-  GCP Secret Manager via `--set-secrets`; everything else comes from GitHub
-  Environment variables on the `staging` environment.
-- CORS on `yns-api` is driven by the `FRONTEND_URL` env var — if it doesn't
-  exactly match the deployed web origin, every browser call to the API fails
-  as an opaque "failed to fetch" with no server-side error. See
-  DEPLOYMENT.md's gotchas section before chasing that as a code bug.
-
----
-
-## Development commands
-
-```
-# yns-web/
-npm run dev          # localhost:3000
-npm run build        # must pass before commits
-npm run lint
-
-# yns-api/
-source .venv/bin/activate
-uvicorn app.main:app --reload --port 8000
-pytest tests/unit -v               # mocked Gemini, fast
-pytest tests/integration -v        # real Gemini Flash-Lite API, requires
-                                    # `gcloud auth application-default login`
-```
-
----
-
-## Open items / next work
-
-- **Database/auth migration off Supabase → Cloud SQL + Google Identity
-  Platform** — Phases 0-3 are written as of 2026-08-06 (see
-  `docs/migration.md` for full detail), but **Phase 3 isn't actually live
-  yet** — the branch hasn't been merged to `main`, and a real sender domain
-  in Resend still isn't verified (currently the sandbox address, which only
-  delivers to the account owner). Phase 4 (prove it on staging) can't start
-  for real until both are done.
-- Delete or archive the dead code listed above (`app/sessions/[id]/*`,
-  `components/interview/*`, `components/report/*`, empty
-  `app/actions/session.ts`). (`lib/services/onboarding.ts` was deleted in
-  Phase 3.)
-- Dashboard stats are `localStorage`-only — no server-side practice history,
-  so nothing syncs across devices/browsers.
-- `middleware.ts` protects `/onboarding`, `/dashboard`, `/sessions`,
-  `/champion` — `/history`, `/profile`, `/settings` still aren't in
-  `PROTECTED_PREFIXES` and are reachable without a session at the route
-  level (though `/history`'s API calls still require a valid token).
-- Auth is email/password only right now; no Google SSO. (Magic-link/OAuth
-  callback support was removed in Phase 3 along with the rest of
-  `@supabase/ssr` — Firebase's redirect-based OAuth flow would need its own
-  design if this comes back, not a revival of the old callback route.)
-- Production (`yns-interview-platform`) deploy path exists in
-  `deploy.yml` (manual `workflow_dispatch` + required reviewer) but hasn't
-  been exercised — staging is the only environment actually proven end to
-  end so far, and even staging hasn't proven Phase 3 live yet (see above).
-- `google-genai` has never actually been pinned in `yns-api/requirements.txt`
-  — pip silently resolves it to an older version (`2.8.0`) on every install
-  to satisfy the `pydantic==2.11.7` pin (found during Phase 3, unrelated to
-  auth — left alone rather than changing Gemini-layer behavior mid-migration).
-
----
-
-## Things to never do
-
-- Never put the `google-genai` SDK in `yns-web/`.
-- Never add a new endpoint without an explicit `require_*`/ownership check
-  from `app/dependencies.py` — there is no RLS backstop anywhere in this
-  stack to catch a miss (see Critical patterns #6).
-- Never store service-role/API keys (`SUPABASE_SERVICE_ROLE_KEY`,
-  `RESEND_API_KEY`) in `NEXT_PUBLIC_*` env vars. (Gemini and Firebase client
-  auth have no secret key to leak — Gemini is ADC-based, Firebase's client
-  `apiKey` is not a secret by design.)
-- Never deduct points for filler words, accent, or speaking style in the evaluator.
-- Never write generic feedback in the reporter — reference a real quote or rewrite it.
-- Never commit `.env`/`.env.local` files.
