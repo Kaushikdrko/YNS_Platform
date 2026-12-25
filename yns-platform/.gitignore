@@ -25,6 +25,7 @@ __pycache__
 .claude
 .agents
 docs/agentProgress.md
+docs/build-notes/
 
 # local tooling downloads
 cloud-sql-proxy

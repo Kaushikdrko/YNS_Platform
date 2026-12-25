@@ -79,18 +79,22 @@ yns-platform/
   yns-web/                Next.js frontend
   yns-api/                FastAPI backend + the Gemini-powered interview assistants
   docs/
-    claude.md             Full architecture reference — read this first if you're working in the code
+    architecture.md       Data model, endpoints, flows and auth
+    local-development.md  Starting and stopping the app and database
     DEPLOYMENT.md          CI/CD pipeline, environments, deployment gotchas
     migration.md           History of the Supabase → Cloud SQL + Identity Platform migration
     champion-dashboard.md  Champion Dashboard design + data model
     cloudsql-schema.sql    The real, current Postgres schema
 ```
 
-`docs/claude.md` is the canonical, continuously-updated architecture doc —
-data model, every API endpoint, auth flow, critical patterns, and open items.
-Start there.
+`AGENTS.md` at the repo root holds the rules and commands for coding agents
+(`CLAUDE.md` imports it). `yns-platform/docs/architecture.md` has the detail.
 
 ## Running it locally
+
+For the full start and stop steps, including turning the staging Cloud SQL
+database on only while you need it, see
+[`yns-platform/docs/local-development.md`](yns-platform/docs/local-development.md).
 
 **API** (`yns-platform/yns-api/`):
 ```
