@@ -630,6 +630,7 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 | Story bank | Students are active. This is the first feature to reconsider |
 | Live voice, skill profiles, audience tracks, Champion review | There are active students, and people to review the results |
 | Tracing | Logs can't explain slow requests |
+| Faster voice transcription: another service, live streaming, or a direct call for clips under a minute instead of upload-and-poll. Compare speed, cost, accuracy across accents, and privacy. Low priority, may not happen | Students use voice often, or say the wait bothers them |
 
 ### Optional
 
