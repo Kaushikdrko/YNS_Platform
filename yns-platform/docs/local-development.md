@@ -69,15 +69,30 @@ instance charges. Storage and backups are still billed while it is off.
   data while the instance is off, so check that nobody else needs it first.
 - **Local runs use real staging services.** Accounts are created in staging
   Firebase, data is written to the staging database, and Gemini calls are billed.
-- **`OTP_BYPASS=true`** in `yns-api/.env` accepts any signup code. Use it only
-  for local development.
+- **`OTP_BYPASS=true`** in `yns-api/.env` accepts any signup code, except for
+  Champion-listed emails, which still need the real code. Accounts made with the
+  bypass are unverified. The API only starts with it on when `GCP_PROJECT_ID` is
+  `yns-interview-staging`. Use it only for local development.
 
-## Checks that don't need the database
+## Checks
 
-```bash
-cd yns-api && .venv/bin/python -m pytest -m "not integration"
-cd yns-web && npx tsc --noEmit && npm run lint && node --test tests/*.cjs && npm run build
-```
+These need no Google Cloud access and no staging database.
 
-Run each line from `yns-platform/`. Database tests are skipped unless
-`CHAMPION_TEST_DATABASE_URL` is set.
+1. Start the test database (Postgres 17 in Docker, on `127.0.0.1:55432`):
+   ```bash
+   docker compose -f docker-compose.test.yml up -d --wait
+   ```
+2. Run every API and web check:
+   ```bash
+   ./scripts/check.sh
+   ```
+3. Stop the test database. Its data is thrown away:
+   ```bash
+   docker compose -f docker-compose.test.yml down
+   ```
+
+Run these from `yns-platform/`. Without the test database, database tests are
+skipped and the script exits with status 2. Each database test makes its own
+database and drops it afterwards.
+
+For schema changes, see [migrations/README.md](migrations/README.md).
