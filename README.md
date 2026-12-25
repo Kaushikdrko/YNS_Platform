@@ -4,7 +4,7 @@
 
 That question anchors the interview practice platform built for Your Next Steps, a nonprofit serving high school students, college students, and recent graduates.
 
-[Student experience](#student-experience) · [Mentor dashboard](#mentor-dashboard) · [Architecture](#architecture) · [Google Cloud](#google-cloud-infrastructure) · [Terraform](#terraform-and-capacity-planning) · [Local development](#local-development)
+[Student experience](#student-experience) · [Mentor dashboard](#mentor-dashboard) · [Architecture](#architecture) · [Google Cloud](#google-cloud-infrastructure) · [Terraform](#terraform-and-capacity-planning) · [Try the demo](#try-the-demo) · [Local development](#local-development)
 
 ## Why YNS
 
@@ -120,6 +120,54 @@ The [Terraform defaults](yns-platform/infra/variables.tf) limit Cloud Tasks to f
 Student access is enforced separately. [FastAPI dependencies](yns-platform/yns-api/app/dependencies.py) verify Firebase identity and role requirements. Student routes check resource ownership, and Champion access requires server-side authorization.
 
 Explore the [architecture reference](yns-platform/docs/architecture.md) and [infrastructure guide](yns-platform/docs/infra.md) for implementation details.
+
+## Try the demo
+
+Run a full interview on your own machine, from sign-in to report. You need [Docker](https://docs.docker.com/get-docker/) Engine 28 or later, and no accounts, keys or `.env` file. It costs nothing. (Older engines can expose the demo's ports to your local network, even though it publishes them on this machine only.)
+
+```bash
+cd yns-platform
+docker compose -f docker-compose.demo.yml up --build
+```
+
+Once the images are built, it can run with the internet off:
+
+```bash
+docker compose -f docker-compose.demo.yml up --no-build --pull never
+```
+
+Open [localhost:3000](http://localhost:3000). The password is `demo-password` for every account.
+
+| Account | What to try |
+| --- | --- |
+| `new.student@example.com` | Onboarding and a first interview. Give one vague answer to get a follow-up. |
+| `practiced.student@example.com` | Four past interviews, their feedback, and retrying an answer. |
+| `champion@example.com` | The mentor dashboard. Choose **Champion** on the sign-in page. |
+
+**What is real:** the web app, API, scoring worker, database migrations, permission checks, retries, and the check that every quote is in the student's answer.
+
+**What is simulated:** no AI model runs. Fixed rules write the plans, follow-ups and feedback, so every page says "Demo: simulated AI feedback". The one exception is the five-question interview from four days ago: its answers are made up, but [Gemini wrote its feedback](yns-platform/yns-api/demo/record.py), which was saved in advance and is labelled as recorded. The [Firebase Auth emulator](https://firebase.google.com/docs/emulator-suite/connect_auth) handles sign-in, and a [small stand-in](yns-platform/yns-api/demo/queue.py) replaces Cloud Tasks and Cloud Scheduler. Sign-up, voice, company research, reading a résumé and importing a posting from a link are off. You can type answers and paste a posting.
+
+With the demo running, use a second terminal in `yns-platform`:
+
+```bash
+# Check sign-in, permissions and a whole interview through the API
+docker compose -f docker-compose.demo.yml exec demo-api python -m demo.check
+# Follow a report through the worker, the database and the simulated AI
+docker compose -f docker-compose.demo.yml exec demo-api python -m demo.traces --route write-report
+# Kill the worker while a report is being written. The report still arrives, in about three minutes
+docker compose -f docker-compose.demo.yml restart -t 0 demo-worker
+# Load test: 10, then 30 students finishing together, on a database of its own
+docker compose -f docker-compose.demo.yml run --rm load-test
+```
+
+The load test saves its results in `yns-platform/.local-logs/load-test/`. Compare them with the [recorded benchmarks](yns-platform/docs/benchmarks/after-queue.md).
+
+To stop everything and delete its data:
+
+```bash
+docker compose -f docker-compose.demo.yml --profile load-test down -v
+```
 
 ## Local development
 

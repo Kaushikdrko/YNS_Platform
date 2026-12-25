@@ -1,5 +1,7 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth, onIdTokenChanged, type Auth, type User } from "firebase/auth";
+import { connectAuthEmulator, getAuth, onIdTokenChanged, type Auth, type User } from "firebase/auth";
+
+import { isDemo } from "@/lib/demo";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -37,6 +39,11 @@ export function getFirebaseAuth(): Auth {
   }
   if (!auth) {
     auth = getAuth(app);
+    if (isDemo()) {
+      // Must come before any other use of `auth`. DemoLabel replaces Firebase's own
+      // banner, which covers the bottom of the page.
+      connectAuthEmulator(auth, "http://localhost:9099", { disableWarnings: true });
+    }
 
     if (typeof document !== "undefined") {
       onIdTokenChanged(auth, (user) => {

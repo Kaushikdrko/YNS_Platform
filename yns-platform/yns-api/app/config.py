@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
+from app.demo_mode import check_demo_mode, demo_mode_requested
+
 load_dotenv()
 
 # The only project where OTP_BYPASS may be on. Naming the one safe project,
@@ -41,6 +43,8 @@ class Settings:
     db_pool_size: int = int(os.getenv("DB_POOL_SIZE", "5"))
     db_max_overflow: int = int(os.getenv("DB_MAX_OVERFLOW", "10"))
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
+    # The local demo only. See app/demo_mode.py.
+    demo_mode: bool = demo_mode_requested()
     # "direct" scores answers in the API. "queue" hands them to app/worker.py
     # through Cloud Tasks, and needs the three settings below it.
     scoring_mode: str = os.getenv("SCORING_MODE", "direct")
@@ -54,6 +58,7 @@ class Settings:
     attempt_score_variation: float | None = _attempt_score_variation()
 
     def __post_init__(self) -> None:
+        check_demo_mode(self.demo_mode, self.gcp_project_id, self.database_url)
         variation = self.attempt_score_variation
         if variation is not None and (not math.isfinite(variation) or variation < 0):
             raise RuntimeError("ATTEMPT_SCORE_VARIATION must be finite and nonnegative.")

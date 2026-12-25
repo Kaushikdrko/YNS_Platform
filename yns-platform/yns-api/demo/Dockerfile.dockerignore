@@ -1,0 +1,18 @@
+# Only what the image copies, so no .env or other local file can get in.
+*
+!infra/variables.tf
+!infra/scheduler.tf
+!yns-api/requirements.txt
+!yns-api/alembic.ini
+!yns-api/migrations
+!yns-api/scripts
+!yns-api/app
+!yns-api/demo
+!yns-api/tests/__init__.py
+!yns-api/tests/integration/__init__.py
+!yns-api/tests/integration/local_db.py
+**/__pycache__
+**/.env*
+**/*.env
+**/.DS_Store
+**/node_modules

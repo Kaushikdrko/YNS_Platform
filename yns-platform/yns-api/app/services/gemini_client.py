@@ -28,6 +28,7 @@ from pydantic import BaseModel
 
 from app import tracing
 from app.config import settings
+from app.demo_mode import allows_fake_ai
 from app.services.ai_errors import AIBusyError, AIOutputError, AITimeoutError, AIUnavailableError
 from app.services.ai_limits import ATTEMPT_TIME_LIMITS, TASK_TIME_LIMITS
 
@@ -62,6 +63,10 @@ _place_wait_ms: ContextVar[int | None] = ContextVar("place_wait_ms", default=Non
 
 def get_genai_client() -> genai.Client:
     global _client
+    if _client is None and allows_fake_ai(settings.demo_mode):
+        from app.services.fake_gemini import FakeGemini
+
+        _client = FakeGemini()
     if _client is None:
         _client = genai.Client(
             vertexai=True,

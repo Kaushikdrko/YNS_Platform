@@ -1,0 +1,323 @@
+{
+  "recorded_on": "2026-12-25",
+  "model": "gemini-3.5-flash-lite",
+  "report_prompt_version": "6",
+  "session_plan": {
+    "session_type": "behavioral",
+    "questions": [
+      {
+        "id": "q1",
+        "category": "values",
+        "difficulty": "warmup",
+        "text": "What is something you have spent time on lately that you cared about?",
+        "intent": "Start from something real",
+        "rubric_focus": [
+          "specificity",
+          "alignment_to_passion"
+        ]
+      },
+      {
+        "id": "q2",
+        "category": "values",
+        "difficulty": "core",
+        "text": "What problem do you want to solve, and who has it?",
+        "intent": "Name the problem and the people",
+        "rubric_focus": [
+          "alignment_to_passion",
+          "specificity"
+        ]
+      },
+      {
+        "id": "q3",
+        "category": "behavioral",
+        "difficulty": "core",
+        "text": "Tell me about a time something you tried did not work. What did you change?",
+        "intent": "Learn from a setback",
+        "rubric_focus": [
+          "self_awareness",
+          "problem_solving"
+        ]
+      },
+      {
+        "id": "q4",
+        "category": "behavioral",
+        "difficulty": "core",
+        "text": "Tell me about a disagreement in a team. How did it end?",
+        "intent": "Work with others",
+        "rubric_focus": [
+          "self_awareness",
+          "ownership"
+        ]
+      },
+      {
+        "id": "q5",
+        "category": "values",
+        "difficulty": "stretch",
+        "text": "Five years from now, what would you like to be different because of your work?",
+        "intent": "Connect purpose to action",
+        "rubric_focus": [
+          "alignment_to_passion",
+          "ownership"
+        ]
+      }
+    ],
+    "target_minutes": 20,
+    "job_posting_context": null,
+    "use_job_posting": true
+  },
+  "turns": [
+    {
+      "turn_index": 0,
+      "question": {
+        "id": "q1",
+        "category": "values",
+        "difficulty": "warmup",
+        "text": "What is something you have spent time on lately that you cared about?",
+        "intent": "Start from something real",
+        "rubric_focus": [
+          "specificity",
+          "alignment_to_passion"
+        ]
+      },
+      "answer_text": "I run a help table at our library on Saturdays. Last week a grandmother brought a letter she had been scared to open for a month. We read it together and it only asked for one pay stub.",
+      "follow_up": null,
+      "evaluation": {
+        "dimensions": [
+          {
+            "name": "specificity",
+            "score": 5,
+            "rationale": "You name clear, vivid details like the library help table on Saturdays and the grandmother with her unopened letter. Next time, keep including these exact moments to let the listener picture the scene.",
+            "quote": "Last week a grandmother brought a letter she had been scared to open for a month."
+          },
+          {
+            "name": "alignment_to_passion",
+            "score": 5,
+            "rationale": "You connect your time directly to helping families navigate confusing paperwork, which matches your stated purpose of solving benefit gaps in your town. Next time, maintain this direct link between your weekly actions and your core cause.",
+            "quote": "We read it together and it only asked for one pay stub."
+          }
+        ],
+        "overall": 5,
+        "notable_strengths": [
+          "You tell a complete, grounded story with real characters and specific settings.",
+          "You connect your daily volunteer work directly to the specific community problem you care about solving."
+        ],
+        "notable_gaps": [
+          "Next time, add one sentence about how often you see this specific paperwork issue so the listener understands the broader scale of your work."
+        ]
+      },
+      "prompt_version": "5"
+    },
+    {
+      "turn_index": 1,
+      "question": {
+        "id": "q2",
+        "category": "values",
+        "difficulty": "core",
+        "text": "What problem do you want to solve, and who has it?",
+        "intent": "Name the problem and the people",
+        "rubric_focus": [
+          "alignment_to_passion",
+          "specificity"
+        ]
+      },
+      "answer_text": "I want to help people in my community get the support they need, because everyone deserves a fair chance.",
+      "follow_up": {
+        "kind": "probe",
+        "question": "Who is one person you've seen run into this?",
+        "reply_text": "My neighbor. She lost food benefits for six months because she left one box blank, and nobody told her which box it was."
+      },
+      "evaluation": {
+        "dimensions": [
+          {
+            "name": "alignment_to_passion",
+            "score": 3,
+            "rationale": "You show a clear commitment to helping your local community access basic support, but the initial statement relies on broad ideals rather than what drives you personally. Next time, tie your motivation directly to the specific issue of bureaucratic barriers you care about.",
+            "quote": "everyone deserves a fair chance"
+          },
+          {
+            "name": "specificity",
+            "score": 4,
+            "rationale": "You bring the problem to life by naming your neighbor's exact experience of losing food benefits over a blank form. Next time, include the specific name of the benefit program to make the situation even more concrete.",
+            "quote": "She lost food benefits for six months because she left one box blank"
+          }
+        ],
+        "overall": 4,
+        "notable_strengths": [
+          "You provide a vivid, realistic example of a community member struggling with paperwork."
+        ],
+        "notable_gaps": [
+          "Next time, connect your opening statement about community support directly to the specific benefits process you want to fix."
+        ]
+      },
+      "prompt_version": "5-follow-up"
+    },
+    {
+      "turn_index": 2,
+      "question": {
+        "id": "q3",
+        "category": "behavioral",
+        "difficulty": "core",
+        "text": "Tell me about a time something you tried did not work. What did you change?",
+        "intent": "Learn from a setback",
+        "rubric_focus": [
+          "self_awareness",
+          "problem_solving"
+        ]
+      },
+      "answer_text": "I made a forty-line checklist and I was proud of it. Then I watched two parents give up on the first page. I had written it to show that I knew the rules, not to help them. I cut it to twelve lines and asked a parent to test each version.",
+      "follow_up": null,
+      "evaluation": {
+        "dimensions": [
+          {
+            "name": "self_awareness",
+            "score": 5,
+            "rationale": "You recognize that your initial checklist served your own need to show expertise rather than the families' needs, and you name that shift clearly. Next time, keep pointing to this realization about audience needs.",
+            "quote": "I had written it to show that I knew the rules, not to help them."
+          },
+          {
+            "name": "problem_solving",
+            "score": 5,
+            "rationale": "You trace a direct line from observing the failure to diagnosing the length and testing a simplified version with a parent. Next time, continue using this step-by-step method to show your reasoning.",
+            "quote": "I cut it to twelve lines and asked a parent to test each version."
+          }
+        ],
+        "overall": 5,
+        "notable_strengths": [
+          "You name the exact size of the tool before and after the change.",
+          "You share a clear moment of realization about why the first attempt failed."
+        ],
+        "notable_gaps": [
+          "Next time, add what you learned from the parent's feedback on the twelve-line version."
+        ]
+      },
+      "prompt_version": "5"
+    },
+    {
+      "turn_index": 3,
+      "question": {
+        "id": "q4",
+        "category": "behavioral",
+        "difficulty": "core",
+        "text": "Tell me about a disagreement in a team. How did it end?",
+        "intent": "Work with others",
+        "rubric_focus": [
+          "self_awareness",
+          "ownership"
+        ]
+      },
+      "answer_text": "We had different opinions about how to run the table, but we talked about it and worked it out as a team.",
+      "follow_up": null,
+      "evaluation": {
+        "dimensions": [
+          {
+            "name": "self_awareness",
+            "score": 1,
+            "rationale": "You say that you talked it out and worked it out, but you do not describe what the disagreement actually was or what you learned from it. Name the specific issue at the table and how your view differed from your teammate's view.",
+            "quote": null
+          },
+          {
+            "name": "ownership",
+            "score": 1,
+            "rationale": "You speak entirely in terms of 'we' and 'us,' which hides your individual actions inside the group. Replace the collective pronouns with 'I' and name one specific thing you did yourself to resolve the disagreement.",
+            "quote": null
+          }
+        ],
+        "overall": 1,
+        "notable_strengths": [],
+        "notable_gaps": [
+          "Next time, use 'I' instead of 'we' to name your specific contribution to solving the disagreement."
+        ]
+      },
+      "prompt_version": "5"
+    },
+    {
+      "turn_index": 4,
+      "question": {
+        "id": "q5",
+        "category": "values",
+        "difficulty": "stretch",
+        "text": "Five years from now, what would you like to be different because of your work?",
+        "intent": "Connect purpose to action",
+        "rubric_focus": [
+          "alignment_to_passion",
+          "ownership"
+        ]
+      },
+      "answer_text": "I'd like a family to finish a benefits form in one visit. I don't know yet if that means working at the county or building better forms. This summer I want to sit with a caseworker and see where forms get stuck.",
+      "follow_up": null,
+      "evaluation": {
+        "dimensions": [
+          {
+            "name": "alignment_to_passion",
+            "score": 5,
+            "rationale": "You connect your long-term vision directly to simplifying confusing forms so families can get their benefits. This makes your purpose clear and grounded in a real community problem.",
+            "quote": "I'd like a family to finish a benefits form in one visit."
+          },
+          {
+            "name": "ownership",
+            "score": 4,
+            "rationale": "You speak entirely in first-person about your own goals and plans to investigate the issue. Next time, add what specific tool or skill you plan to use first when you sit with the caseworker.",
+            "quote": "This summer I want to sit with a caseworker and see where forms get stuck."
+          }
+        ],
+        "overall": 5,
+        "notable_strengths": [
+          "You ground your future impact in a very specific, tangible outcome for families."
+        ],
+        "notable_gaps": [
+          "Next time, name the specific skill or background from your sociology studies that you plan to apply to this problem."
+        ]
+      },
+      "prompt_version": "5"
+    }
+  ],
+  "report": {
+    "overall": 4,
+    "category_breakdown": [
+      {
+        "category": "behavioral",
+        "score": 3,
+        "notes": "You excel at sharing concrete troubleshooting steps, but you need to make sure you use 'I' rather than 'we' when describing team conflicts so your individual contributions stand out."
+      },
+      {
+        "category": "values",
+        "score": 5,
+        "notes": "You anchor your motivations in vivid, real-world examples from your community work and connect your long-term goals directly to solving benefit gaps."
+      }
+    ],
+    "strengths": [
+      {
+        "text": "You tell a complete, grounded story with real characters and specific settings.",
+        "quote": "Last week a grandmother brought a letter she had been scared to open for a month.",
+        "question_id": 1
+      },
+      {
+        "text": "You share a clear moment of realization about why your first attempt failed.",
+        "quote": "I had written it to show that I knew the rules, not to help them.",
+        "question_id": 3
+      },
+      {
+        "text": "You ground your future impact in a very specific, tangible outcome for families.",
+        "quote": "I'd like a family to finish a benefits form in one visit.",
+        "question_id": 5
+      }
+    ],
+    "growth_areas": [
+      {
+        "text": "You bring the problem to life by naming your neighbor's experience, but you should include the specific name of the benefit program to make the situation even more concrete.",
+        "quote": "She lost food benefits for six months because she left one box blank",
+        "question_id": 2
+      },
+      {
+        "text": "You state that you worked the disagreement out as a team, but you need to name the specific issue at the table and use 'I' to describe your individual actions.",
+        "quote": "We had different opinions about how to run the table, but we talked about it and worked it out as a team.",
+        "question_id": 4
+      }
+    ],
+    "recommended_next_steps": [
+      "Rewrite your team disagreement answer so it replaces collective pronouns with 'I' and names your specific action.",
+      "Add the exact name of the benefit program to your problem description.",
+      "Practice answering behavioral questions by explicitly stating one decision you made yourself."
+    ]
+  }
+}
