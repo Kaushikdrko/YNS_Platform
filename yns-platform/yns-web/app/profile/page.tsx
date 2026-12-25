@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react';
 
 import { NextStep } from '@/components/profile/NextStep';
 import { ProfileSummaryCard } from '@/components/profile/ProfileSummaryCard';
+import { PurposeCard } from '@/components/profile/PurposeCard';
 import { ResumeCard } from '@/components/profile/ResumeCard';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 
@@ -31,6 +32,7 @@ export default function ProfilePage() {
           <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_clamp(320px,26vw,400px)]">
             <section className="space-y-5">
               <ProfileSummaryCard />
+              <PurposeCard />
               <ResumeCard />
             </section>
             <aside className="space-y-5">
