@@ -47,6 +47,8 @@ class InterviewSession(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     # The caller's Idempotency-Key, so that a repeated request finds this session.
     creation_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Of the settings sent with that key. See CreateSessionRequest.settings_hash.
+    creation_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class InterviewTurn(Base):

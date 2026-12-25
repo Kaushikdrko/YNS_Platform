@@ -660,6 +660,41 @@ def test_the_same_key_sent_twice_at_once_saves_one_session(student, ai, database
     assert rows(database, InterviewSession) == 1
 
 
+def test_the_same_key_with_other_settings_is_refused(client, database):
+    create(client, **{"Idempotency-Key": "key-1"})
+
+    response = client.post(
+        "/api/sessions/", json={"session_type": "technical"}, headers={"Idempotency-Key": "key-1"}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "idempotency_key_reused"
+    assert rows(database, InterviewSession) == 1
+
+
+def test_one_key_sent_at_once_with_two_settings_saves_one_and_refuses_one(student, ai, database):
+    together = Barrier(2)
+
+    def plan(_prompt):
+        together.wait(timeout=10)
+        return {"session_type": "behavioral", "questions": QUESTIONS}
+
+    ai.plan = plan
+
+    def send(session_type):
+        try:
+            service.create_session(student, CreateSessionRequest(session_type=session_type), "key-1")
+        except HTTPException as refused:
+            return refused.status_code
+        return 200
+
+    with ThreadPoolExecutor(2) as pool:
+        statuses = sorted(pool.map(send, ["behavioral", "technical"]))
+
+    assert statuses == [200, 409]
+    assert rows(database, InterviewSession) == 1
+
+
 def test_a_refresh_at_any_question_restores_the_interview(client, session_id):
     def unfinished():
         return client.get("/api/sessions/unfinished").json()["session"]

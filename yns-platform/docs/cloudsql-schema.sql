@@ -56,6 +56,7 @@ CREATE TABLE public.career_profiles (
     CONSTRAINT career_profiles_target_level_check CHECK (((target_level IS NULL) OR (target_level = ANY (ARRAY['internship'::text, 'entry_level'::text, 'junior'::text, 'mid_level'::text, 'senior'::text]))))
 );
 
+-- creation_hash came with migration 0010.
 CREATE TABLE public.interview_sessions (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     user_id uuid NOT NULL,
@@ -66,6 +67,7 @@ CREATE TABLE public.interview_sessions (
     completed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     creation_key text,
+    creation_hash text,
     CONSTRAINT interview_sessions_session_type_check CHECK ((session_type = ANY (ARRAY['behavioral'::text, 'technical'::text, 'mixed'::text]))),
     CONSTRAINT interview_sessions_status_check CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'abandoned'::text])))
 );

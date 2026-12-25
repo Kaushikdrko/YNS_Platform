@@ -1,5 +1,7 @@
+import hashlib
+import json
 from datetime import datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -12,6 +14,23 @@ class CreateSessionRequest(BaseModel):
     session_type: SessionType
     use_job_posting: bool = True
     job_posting_id: str | None = None
+
+    # Raise when a field's meaning or default changes. Hashes from another version
+    # are not compared.
+    HASH_VERSION: ClassVar[str] = "1"
+
+    def settings_hash(self) -> str:
+        """``version:sha256`` of the settings, to tell one request from another.
+
+        Fields left at their default are left out, so a field added later with a
+        default doesn't change the hash of an older request.
+        """
+        settings = json.dumps(
+            self.model_dump(mode="json", exclude_defaults=True),
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return f"{self.HASH_VERSION}:{hashlib.sha256(settings.encode()).hexdigest()}"
 
 
 class CreateSessionResponse(BaseModel):

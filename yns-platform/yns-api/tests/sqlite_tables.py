@@ -8,7 +8,7 @@ def create_tables(connection: Connection) -> None:
     connection.execute(text(
         "create table interview_sessions (id text primary key, user_id text, session_type text,"
         " status text, session_plan json, started_at timestamp, completed_at timestamp,"
-        " created_at timestamp, creation_key text)"
+        " created_at timestamp, creation_key text, creation_hash text)"
     ))
     connection.execute(text(
         "create table interview_turns (id text primary key, session_id text, turn_index int,"

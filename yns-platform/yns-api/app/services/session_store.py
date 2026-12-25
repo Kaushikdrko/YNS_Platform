@@ -43,6 +43,7 @@ def _session_to_dict(session: InterviewSession) -> dict[str, Any]:
         "started_at": session.started_at,
         "completed_at": session.completed_at,
         "created_at": session.created_at,
+        "creation_hash": session.creation_hash,
     }
 
 
@@ -142,6 +143,7 @@ def write_session(session_data: dict[str, Any]) -> dict[str, Any] | None:
             status=session_data["status"],
             session_plan=session_data["session_plan"],
             creation_key=creation_key,
+            creation_hash=session_data.get("creation_hash"),
             started_at=now,
             created_at=now,
         )
