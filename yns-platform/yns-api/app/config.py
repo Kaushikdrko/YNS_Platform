@@ -5,6 +5,10 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# The only project where OTP_BYPASS may be on. Naming the one safe project,
+# rather than production, means an unexpected project ID is refused too.
+_OTP_BYPASS_PROJECT_ID = "yns-interview-staging"
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -19,6 +23,13 @@ class Settings:
     otp_from_email: str = os.getenv("OTP_FROM_EMAIL", "YNS <onboarding@resend.dev>")
     voice_bucket: str = os.getenv("VOICE_BUCKET", "")
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
+
+    def __post_init__(self) -> None:
+        if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
+            raise RuntimeError(
+                f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "
+                "Turn it off to start the API."
+            )
 
     @property
     def cors_origins(self) -> list[str]:
