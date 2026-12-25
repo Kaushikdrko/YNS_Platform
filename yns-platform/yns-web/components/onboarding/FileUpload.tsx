@@ -32,7 +32,7 @@ export function FileUpload<TFieldValues extends FieldValues>({ control, name, la
           <UploadCloud className="h-5 w-5" aria-hidden="true" />
         </span>
         <span className="text-base font-bold text-slate-900">Choose a resume file</span>
-        <span className="mt-1 text-xs text-slate-500">PDF, DOC, or DOCX. The file stays in your browser for now.</span>
+        <span className="mt-1 text-xs text-slate-500">PDF, DOC, or DOCX. It is uploaded when you submit onboarding.</span>
         <Input
           type="file"
           className="sr-only"
@@ -40,6 +40,8 @@ export function FileUpload<TFieldValues extends FieldValues>({ control, name, la
           onChange={(event) => {
             const file = event.target.files?.[0] ?? null;
             field.onChange(file);
+            // Cleared so that choosing the same file after removing it still fires.
+            event.target.value = '';
           }}
         />
       </Label>
@@ -47,6 +49,14 @@ export function FileUpload<TFieldValues extends FieldValues>({ control, name, la
         <div className="flex items-center gap-3 rounded-xl border-2 border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
           <FileText className="h-5 w-5 text-indigo-600" aria-hidden="true" />
           <span className="min-w-0 truncate">{selectedFile.name}</span>
+          <button
+            type="button"
+            onClick={() => field.onChange(null)}
+            aria-label={`Remove ${selectedFile.name}`}
+            className="ml-auto shrink-0 rounded-lg px-2 py-1 font-bold text-rose-600 hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-100"
+          >
+            Remove
+          </button>
         </div>
       ) : (
         <p className="text-sm text-slate-500">No resume selected. This step is optional.</p>

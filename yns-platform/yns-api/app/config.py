@@ -19,6 +19,8 @@ class Settings:
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     supabase_url: str = os.getenv("SUPABASE_URL", "")
     supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+    # Local runs only: keep resume files in this folder instead of Supabase.
+    resume_storage_dir: str = os.getenv("RESUME_STORAGE_DIR", "")
     resend_api_key: str = os.getenv("RESEND_API_KEY", "")
     otp_from_email: str = os.getenv("OTP_FROM_EMAIL", "YNS <onboarding@resend.dev>")
     voice_bucket: str = os.getenv("VOICE_BUCKET", "")

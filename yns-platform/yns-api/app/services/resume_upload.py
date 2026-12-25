@@ -1,3 +1,4 @@
+import logging
 import time
 from datetime import datetime, timezone
 
@@ -6,12 +7,13 @@ from sqlalchemy.orm import Session
 from app.models import Resume
 from app.services.profile_store import write_resume_extracted_text
 from app.services.resume_parser import parse_resume_pdf
-from app.services.supabase_storage import get_supabase_storage_client
+from app.services.resume_storage import delete_resume, read_resume, save_resume
 
-"""Resume file bytes stay in Supabase Storage (not part of this migration —
-see docs/migration.md); only the ``resumes`` row (Cloud SQL) and the
-extracted-text write move with everything else in the onboarding domain.
+"""Upload a resume: the file bytes through ``resume_storage``, then the
+``resumes`` row (Cloud SQL).
 """
+
+logger = logging.getLogger(__name__)
 
 
 def _safe_file_name(file_name: str) -> str:
@@ -32,29 +34,43 @@ def upload_and_store_resume(
     safe_name = _safe_file_name(file_name) or "resume"
     storage_path = f"{user_id}/{int(time.time() * 1000)}-{safe_name}"
 
-    get_supabase_storage_client().storage.from_("resumes").upload(
-        storage_path,
-        content,
-        {
-            "content-type": mime_type or "application/octet-stream",
-            "cache-control": "3600",
-            "upsert": "false",
-        },
-    )
+    save_resume(storage_path, content, mime_type)
 
-    resume = Resume(
-        user_id=user_id,
-        file_name=file_name,
-        storage_path=storage_path,
-        mime_type=mime_type,
-        file_size=len(content),
-        extracted_text=None,
-        created_at=datetime.now(timezone.utc),
-    )
-    db.add(resume)
-    db.commit()
-    db.refresh(resume)
+    try:
+        resume = Resume(
+            user_id=user_id,
+            file_name=file_name,
+            storage_path=storage_path,
+            mime_type=mime_type,
+            file_size=len(content),
+            extracted_text=None,
+            created_at=datetime.now(timezone.utc),
+        )
+        db.add(resume)
+        db.flush()
+        # Detached before the commit, so reading its fields later doesn't open
+        # a new transaction that would stay open through the AI call.
+        db.expunge(resume)
+    except Exception:
+        db.rollback()
+        _discard_file(storage_path)
+        raise
+
+    try:
+        db.commit()
+    except Exception:
+        # The row may have been saved before the connection dropped, so the file
+        # stays: an unused file is better than a row that points at nothing.
+        db.rollback()
+        raise
     return resume
+
+
+def _discard_file(storage_path: str) -> None:
+    try:
+        delete_resume(storage_path)
+    except Exception as exc:
+        logger.error("resume_cleanup_failed", exc_info=exc)
 
 
 def try_parse_resume(resume: Resume) -> tuple[str, str | None]:
@@ -66,11 +82,10 @@ def try_parse_resume(resume: Resume) -> tuple[str, str | None]:
         return "skipped", "Resume uploaded. Automatic resume analysis currently supports PDF files only."
 
     try:
-        pdf_bytes = get_supabase_storage_client().storage.from_("resumes").download(
-            resume.storage_path
-        )
+        pdf_bytes = read_resume(resume.storage_path)
         facts = parse_resume_pdf(pdf_bytes)
         write_resume_extracted_text(resume.id, facts.model_dump_json())
         return "parsed", None
     except Exception as exc:
-        return "failed", f"Resume uploaded, but analysis failed: {exc}"
+        logger.error("resume_parse_failed", exc_info=exc)
+        return "failed", "Resume uploaded, but we couldn't analyze it right now."
