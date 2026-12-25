@@ -1,14 +1,22 @@
-from collections import Counter
-from datetime import date, datetime, timedelta, timezone
-from typing import Any
+import logging
+from datetime import date, datetime, timedelta, timezone, tzinfo
+from typing import Any, get_args
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
+from app.core.schemas.session import Skill
 from app.database import SessionLocal
 from app.models import InterviewSession, InterviewTurn, SessionReport
+
+logger = logging.getLogger(__name__)
+
+# The daily limit counts from midnight here. A fixed zone, because one sent by
+# the browser could be changed to start a new day early.
+DAILY_LIMIT_ZONE = ZoneInfo("America/Chicago")
 
 """SQLAlchemy/Cloud SQL access for interview_sessions/interview_turns/
 session_reports. Mirrors the call signatures the old supabase_client.py
@@ -76,12 +84,44 @@ def get_session_by_creation_key(user_id: str, creation_key: str) -> dict[str, An
         return _session_to_dict(session) if session is not None else None
 
 
-def write_session(session_data: dict[str, Any]) -> dict[str, Any]:
-    """Save a new session, or return the one already saved under the same creation key."""
+def _reached_daily_limit(db: Session, user_id: str) -> bool:
+    """Whether the student has started as many interviews today as allowed.
+
+    Every saved session counts, including abandoned ones.
+    """
+    today = datetime.now(DAILY_LIMIT_ZONE).date()
+    midnight = datetime.combine(today, datetime.min.time(), DAILY_LIMIT_ZONE).astimezone(timezone.utc)
+    started = db.scalar(
+        select(func.count())
+        .select_from(InterviewSession)
+        .where(InterviewSession.user_id == user_id, InterviewSession.created_at >= midnight)
+    )
+    return started >= settings.daily_session_limit
+
+
+def reached_daily_limit(user_id: str) -> bool:
+    with SessionLocal() as db:
+        return _reached_daily_limit(db, user_id)
+
+
+def write_session(session_data: dict[str, Any]) -> dict[str, Any] | None:
+    """Save a new session, or return the one already saved under the same creation key.
+
+    Returns None, saving nothing, if the student is at the daily limit.
+    """
     user_id = session_data["user_id"]
     creation_key = session_data.get("creation_key")
 
     with SessionLocal() as db:
+        # A student's saves take turns until commit, so two can't both take the last place.
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(f"daily_sessions:{user_id}"))))
+        if creation_key:
+            existing = _session_with_key(db, user_id, creation_key)
+            if existing is not None:
+                return _session_to_dict(existing)
+        if _reached_daily_limit(db, user_id):
+            return None
+
         now = datetime.now(timezone.utc)
         session = InterviewSession(
             user_id=user_id,
@@ -93,14 +133,7 @@ def write_session(session_data: dict[str, Any]) -> dict[str, Any]:
             created_at=now,
         )
         db.add(session)
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            existing = _session_with_key(db, user_id, creation_key) if creation_key else None
-            if existing is None:
-                raise
-            return _session_to_dict(existing)
+        db.commit()
         return _session_to_dict(session)
 
 
@@ -126,12 +159,25 @@ def get_turn(session_id: str, turn_index: int) -> dict[str, Any] | None:
         return turn_to_dict(turn) if turn is not None else None
 
 
-def save_score(turn: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
+def save_score(
+    turn: dict[str, Any],
+    evaluation: dict[str, Any] | None,
+    *,
+    prompt_version: str,
+    model: str,
+) -> None:
     """Record the result of scoring ``turn``, where None means that scoring failed.
 
     Does nothing if the answer has changed since ``turn`` was read, or if
     another request has already scored it.
     """
+    source = None
+    if evaluation is not None:
+        source = {
+            "prompt_version": prompt_version,
+            "model": model,
+            "answer_version": turn["answer_version"],
+        }
     with SessionLocal() as db:
         db.execute(
             update(InterviewTurn)
@@ -143,6 +189,7 @@ def save_score(turn: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
             .values(
                 evaluation=evaluation,
                 evaluation_status="failed" if evaluation is None else "scored",
+                evaluation_source=source,
             )
             .execution_options(synchronize_session=False)
         )
@@ -161,15 +208,31 @@ def get_sessions_for_user(user_id: str, limit: int | None = None) -> list[dict[s
         return [_session_to_dict(s) for s in query.all()]
 
 
-def _parse_date(value: Any) -> date | None:
-    if isinstance(value, datetime):
-        return value.date()
+def browser_time_zone(name: str | None) -> tzinfo:
+    """The time zone the browser named, or UTC if it sent none we know."""
+    if not name:
+        return timezone.utc
+    if len(name) <= 64:
+        try:
+            return ZoneInfo(name)
+        except (ZoneInfoNotFoundError, ValueError, OSError):
+            pass
+    # The value is left out: a request can put anything in it.
+    logger.warning("time_zone_rejected")
+    return timezone.utc
+
+
+def _local_date(value: Any, zone: tzinfo) -> date | None:
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
         except ValueError:
             return None
-    return None
+    if not isinstance(value, datetime):
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(zone).date()
 
 
 def _score_as_percent(value: Any) -> float | None:
@@ -180,16 +243,16 @@ def _score_as_percent(value: Any) -> float | None:
     return float(value)
 
 
-def _practice_streak_days(completed_sessions: list[dict[str, Any]]) -> int:
+def _practice_streak_days(completed_sessions: list[dict[str, Any]], zone: tzinfo) -> int:
     practiced_dates = {
         parsed
-        for parsed in (_parse_date(session.get("completed_at")) for session in completed_sessions)
+        for parsed in (_local_date(session.get("completed_at"), zone) for session in completed_sessions)
         if parsed is not None
     }
     if not practiced_dates:
         return 0
 
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(zone).date()
     yesterday = today - timedelta(days=1)
 
     if today in practiced_dates:
@@ -207,15 +270,15 @@ def _practice_streak_days(completed_sessions: list[dict[str, Any]]) -> int:
     return streak
 
 
-def _current_week_bounds() -> tuple[datetime, datetime]:
-    today = datetime.now(timezone.utc).date()
+def current_week_bounds(zone: tzinfo) -> tuple[datetime, datetime]:
+    today = datetime.now(zone).date()
     monday = today - timedelta(days=today.weekday())
-    start = datetime.combine(monday, datetime.min.time(), timezone.utc)
+    start = datetime.combine(monday, datetime.min.time(), zone)
     end = start + timedelta(days=7)
     return start, end
 
 
-def get_dashboard_stats_for_user(user_id: str) -> dict[str, Any]:
+def get_dashboard_stats_for_user(user_id: str, time_zone: str | None = None) -> dict[str, Any]:
     with SessionLocal() as db:
         sessions = (
             db.query(InterviewSession).filter(InterviewSession.user_id == user_id).all()
@@ -243,11 +306,14 @@ def get_dashboard_stats_for_user(user_id: str) -> dict[str, Any]:
         "interviews_completed": len(completed_sessions),
         "questions_answered": len(answered_turns),
         "average_feedback_score": round(sum(scores) / len(scores)) if scores else None,
-        "practice_streak_days": _practice_streak_days(completed_sessions),
+        "practice_streak_days": _practice_streak_days(completed_sessions, browser_time_zone(time_zone)),
     }
 
 
-def get_weekly_progress_for_user(user_id: str) -> list[dict[str, Any]]:
+def get_weekly_progress_for_user(
+    user_id: str, time_zone: str | None = None
+) -> list[dict[str, Any]]:
+    zone = browser_time_zone(time_zone)
     days = [
         {"day": "Mon", "questions": 0},
         {"day": "Tue", "questions": 0},
@@ -269,7 +335,7 @@ def get_weekly_progress_for_user(user_id: str) -> list[dict[str, Any]]:
         if not session_ids:
             return days
 
-        week_start, week_end = _current_week_bounds()
+        week_start, week_end = current_week_bounds(zone)
         turns = (
             db.query(InterviewTurn.created_at, InterviewTurn.answer_text)
             .filter(
@@ -283,7 +349,7 @@ def get_weekly_progress_for_user(user_id: str) -> list[dict[str, Any]]:
     for created_at, answer_text in turns:
         if not (answer_text or "").strip():
             continue
-        created_date = _parse_date(created_at)
+        created_date = _local_date(created_at, zone)
         if created_date is None:
             continue
         days[created_date.weekday()]["questions"] += 1
@@ -291,24 +357,50 @@ def get_weekly_progress_for_user(user_id: str) -> list[dict[str, Any]]:
     return days
 
 
-def _normalize_focus_area(value: str) -> str:
-    return " ".join(value.strip().lower().rstrip(".!?").split())
+# The name a student sees, and what to do next time.
+_SKILLS = {
+    "specificity": ("Specificity", "name a real person, number, tool or moment."),
+    "self_awareness": ("Self-awareness", "say why you did it and what you would change."),
+    "technical_depth": ("Technical depth", "explain how it works and why you chose that way."),
+    "ownership": ("Ownership", "say what you did yourself, using \u201cI\u201d."),
+    "alignment_to_passion": (
+        "Alignment to your purpose",
+        "connect your story to the problem you want to solve.",
+    ),
+    "communication_clarity": (
+        "Communication clarity",
+        "lead with your main point, then give one example of it.",
+    ),
+    "problem_solving": ("Problem solving", "walk through your options and why you picked one."),
+}
+# Fewer scores than this say too little about a skill.
+_MIN_SKILL_SCORES = 2
 
 
-def _format_category(value: str | None) -> str | None:
-    if not value:
+def _weakest_skill(turns: list[dict[str, Any]]) -> tuple[str, float, int] | None:
+    """The skill with the lowest average score, that average and how many scores it has."""
+    scores: dict[str, list[int]] = {}
+    for turn in turns:
+        if not (turn.get("answer_text") or "").strip():
+            continue
+        for dimension in (turn.get("evaluation") or {}).get("dimensions") or []:
+            # Old evaluations may name skills that are no longer used.
+            if dimension.get("name") in get_args(Skill):
+                scores.setdefault(dimension["name"], []).append(dimension["score"])
+
+    averages = [
+        (sum(values) / len(values), -len(values), name)
+        for name, values in scores.items()
+        if len(values) >= _MIN_SKILL_SCORES
+    ]
+    if not averages:
         return None
-    labels = {
-        "behavioral": "Behavioral storytelling",
-        "technical": "Technical depth",
-        "values": "Values alignment",
-    }
-    return labels.get(value, value.replace("_", " ").title())
+    average, negative_count, name = min(averages)
+    return name, average, -negative_count
 
 
 def get_focus_area_for_user(user_id: str) -> dict[str, Any]:
-    sessions = get_sessions_for_user(user_id, limit=12)
-    session_ids = [session["id"] for session in sessions]
+    session_ids = [session["id"] for session in get_sessions_for_user(user_id, limit=12)]
     if not session_ids:
         return {
             "focus_area": None,
@@ -319,73 +411,31 @@ def get_focus_area_for_user(user_id: str) -> dict[str, Any]:
         }
 
     with SessionLocal() as db:
-        reports = (
-            db.query(SessionReport).filter(SessionReport.session_id.in_(session_ids)).all()
+        report_count = (
+            db.query(SessionReport).filter(SessionReport.session_id.in_(session_ids)).count()
         )
 
-    if not reports:
+    weakest = _weakest_skill(get_turns_for_sessions(session_ids))
+    if weakest is None:
         return {
             "focus_area": None,
-            "detail": "Generate feedback reports after sessions to find your biggest improvement area.",
+            "detail": "Answer a few more questions to see which skill to work on next.",
             "supporting_category": None,
             "average_recent_score": None,
-            "report_count": 0,
+            "report_count": report_count,
         }
 
-    focus_counts: Counter[str] = Counter()
-    display_names: dict[str, str] = {}
-    category_scores: dict[str, list[float]] = {}
-    overall_scores: list[float] = []
-
-    for report in reports:
-        overall_scores.append(float(report.overall))
-        for area in report.growth_areas or []:
-            if not isinstance(area, str):
-                continue
-            normalized = _normalize_focus_area(area)
-            if normalized:
-                focus_counts[normalized] += 1
-                display_names.setdefault(normalized, area.strip().rstrip(".!?"))
-
-        for category in report.category_breakdown or []:
-            if not isinstance(category, dict):
-                continue
-            name = category.get("category")
-            score = category.get("score")
-            if isinstance(name, str) and isinstance(score, (int, float)):
-                category_scores.setdefault(name, []).append(float(score))
-
-    focus_area = None
-    if focus_counts:
-        normalized_focus = focus_counts.most_common(1)[0][0]
-        focus_area = display_names.get(normalized_focus, normalized_focus.title())
-
-    supporting_category = None
-    if category_scores:
-        weakest_category = min(
-            category_scores.items(), key=lambda item: sum(item[1]) / len(item[1])
-        )[0]
-        supporting_category = _format_category(weakest_category)
-
-    average_recent_score = round(sum(overall_scores) / len(overall_scores), 1)
-    if focus_area and supporting_category:
-        detail = (
-            f"Most reports point to {focus_area}; your lowest scoring category is "
-            f"{supporting_category}."
-        )
-    elif focus_area:
-        detail = f"Most reports point to {focus_area} as your main improvement area."
-    elif supporting_category:
-        detail = f"Your lowest scoring category is {supporting_category}."
-    else:
-        detail = "Keep completing feedback reports to identify a clearer trend."
-
+    name, average, count = weakest
+    label, tip = _SKILLS[name]
     return {
-        "focus_area": focus_area or supporting_category,
-        "detail": detail,
-        "supporting_category": supporting_category,
-        "average_recent_score": average_recent_score,
-        "report_count": len(reports),
+        "focus_area": label,
+        "detail": (
+            f"Your lowest skill across recent answers, scored on {count} of them. "
+            f"Next time, {tip}"
+        ),
+        "supporting_category": None,
+        "average_recent_score": round(average, 1),
+        "report_count": report_count,
     }
 
 

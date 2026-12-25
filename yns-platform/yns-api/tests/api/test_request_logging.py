@@ -157,7 +157,7 @@ def test_answers_scored_for_a_report_log_the_request_id(client, lines, monkeypat
     monkeypatch.setattr(sessions, "get_session_with_plan", lambda _id: session)
     monkeypatch.setattr(scoring, "load_profile", lambda *_args, **_kwargs: profile)
     monkeypatch.setattr(scoring, "get_turns_for_session", lambda _id: turns)
-    monkeypatch.setattr(scoring, "save_score", lambda *_args: None)
+    monkeypatch.setattr(scoring, "save_score", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(reports, "get_report_for_session", lambda _id: None)
     monkeypatch.setattr(reports, "get_turns_for_session", lambda _id: turns)
     monkeypatch.setattr(reports, "get_student_profile", lambda _id: {})

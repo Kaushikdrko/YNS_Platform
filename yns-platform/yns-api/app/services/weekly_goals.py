@@ -1,21 +1,17 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone, tzinfo
 from typing import Any
 
 from app.database import SessionLocal
 from app.models import WeeklyGoal
-from app.services.session_store import get_sessions_for_user
+from app.services.session_store import (
+    browser_time_zone,
+    current_week_bounds,
+    get_sessions_for_user,
+)
 
 DEFAULT_TARGET_SESSIONS = 5
 MIN_TARGET_SESSIONS = 1
 MAX_TARGET_SESSIONS = 50
-
-
-def _current_week_bounds() -> tuple[datetime, datetime]:
-    today = datetime.now(timezone.utc).date()
-    monday = today - timedelta(days=today.weekday())
-    start = datetime.combine(monday, datetime.min.time(), timezone.utc)
-    end = start + timedelta(days=7)
-    return start, end
 
 
 def _parse_datetime(value: Any) -> datetime | None:
@@ -35,8 +31,7 @@ def _parse_datetime(value: Any) -> datetime | None:
     return parsed.astimezone(timezone.utc)
 
 
-def _completed_sessions_this_week(user_id: str) -> int:
-    week_start, week_end = _current_week_bounds()
+def _completed_sessions_this_week(user_id: str, week_start: datetime, week_end: datetime) -> int:
     completed_sessions = get_sessions_for_user(user_id)
 
     return sum(
@@ -47,9 +42,9 @@ def _completed_sessions_this_week(user_id: str) -> int:
     )
 
 
-def _build_response(user_id: str, target_sessions: int) -> dict[str, Any]:
-    week_start, week_end = _current_week_bounds()
-    completed_sessions = _completed_sessions_this_week(user_id)
+def _build_response(user_id: str, target_sessions: int, zone: tzinfo) -> dict[str, Any]:
+    week_start, week_end = current_week_bounds(zone)
+    completed_sessions = _completed_sessions_this_week(user_id, week_start, week_end)
     percent_complete = min(100, round((completed_sessions / target_sessions) * 100))
 
     return {
@@ -61,15 +56,17 @@ def _build_response(user_id: str, target_sessions: int) -> dict[str, Any]:
     }
 
 
-def get_weekly_goal_for_user(user_id: str) -> dict[str, Any]:
+def get_weekly_goal_for_user(user_id: str, time_zone: str | None = None) -> dict[str, Any]:
     with SessionLocal() as db:
         goal = db.get(WeeklyGoal, user_id)
         target_sessions = goal.target_sessions if goal is not None else DEFAULT_TARGET_SESSIONS
 
-    return _build_response(user_id, target_sessions)
+    return _build_response(user_id, target_sessions, browser_time_zone(time_zone))
 
 
-def update_weekly_goal_for_user(user_id: str, target_sessions: int) -> dict[str, Any]:
+def update_weekly_goal_for_user(
+    user_id: str, target_sessions: int, time_zone: str | None = None
+) -> dict[str, Any]:
     if target_sessions < MIN_TARGET_SESSIONS or target_sessions > MAX_TARGET_SESSIONS:
         raise ValueError("Weekly goal must be between 1 and 50 sessions.")
 
@@ -83,4 +80,4 @@ def update_weekly_goal_for_user(user_id: str, target_sessions: int) -> dict[str,
 
         db.commit()
 
-    return _build_response(user_id, target_sessions)
+    return _build_response(user_id, target_sessions, browser_time_zone(time_zone))

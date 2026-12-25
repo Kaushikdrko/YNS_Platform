@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import type { InterviewFeedbackItem } from '@/lib/services/interview-assistant';
+import { skillName, type InterviewFeedbackItem } from '@/lib/services/interview-assistant';
 
 function getScoreClasses(score?: number) {
   if (typeof score !== 'number') return 'bg-[#f5efe8] text-[#71645e]';
@@ -51,9 +51,23 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
             <div className="rounded-xl border border-[#ead8cc] bg-[#fff1e9]/60 p-4">
               <div className="flex items-center gap-2 text-sm font-extrabold text-[#71382b]">
                 <Sparkles className="h-4 w-4 text-[#ad2d1f]" aria-hidden="true" />
-                AI feedback
+                Skill by skill
               </div>
-              <p className="mt-3 text-sm font-semibold leading-6 text-[#443730]">{item.aiFeedback}</p>
+              <ul className="mt-3 space-y-4">
+                {item.dimensions.map((dimension) => (
+                  <li key={dimension.name} className="text-sm font-semibold leading-6 text-[#443730]">
+                    <p className="font-extrabold">
+                      {skillName(dimension.name)} ({dimension.score}/5)
+                    </p>
+                    <p>{dimension.rationale}</p>
+                    {dimension.quote ? (
+                      <blockquote className="mt-1 border-l-2 border-[#ad2d1f]/40 pl-3 text-[#71645e]">
+                        “{dimension.quote}”
+                      </blockquote>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <Separator className="bg-[#e8ded4]" />
@@ -69,7 +83,7 @@ export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardPr
                       </Badge>
                     ))
                   ) : (
-                    <span className="text-sm font-semibold text-[#8a7c75]">No notable strengths recorded.</span>
+                    <span className="text-sm font-semibold text-[#8a7c75]">No clear strength in this answer yet.</span>
                   )}
                 </div>
               </div>

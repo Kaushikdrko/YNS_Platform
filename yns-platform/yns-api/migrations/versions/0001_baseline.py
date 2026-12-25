@@ -1,7 +1,7 @@
-"""Baseline: the schema in docs/cloudsql-schema.sql.
+"""Baseline: the schema before any numbered migration.
 
-0001_baseline.sql is a frozen copy of that file. It has not been compared with
-the live database. A database that already has these tables must be marked with
+0001_baseline.sql is a frozen copy. docs/cloudsql-schema.sql has moved on since.
+It has not been compared with the live database. A database that already has these tables must be marked with
 ``alembic stamp 0001``, not upgraded from empty.
 
 Revision ID: 0001

@@ -14,6 +14,7 @@ import {
   type PracticeMode,
 } from '@/lib/practice-session';
 import {
+  AssistantError,
   createAssistantSession,
   getAssistantSessionType,
   getSessionDetail,
@@ -79,6 +80,7 @@ export function useInterviewStart({ mode, urlSessionId, jobPosting, onCreated }:
   const [error, setError] = useState('');
   const [isAbandoned, setIsAbandoned] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [dailyLimitMessage, setDailyLimitMessage] = useState('');
   const requestRef = useRef<{ attempt: number; promise: Promise<LoadedInterview> } | null>(null);
 
   useEffect(() => {
@@ -158,6 +160,12 @@ export function useInterviewStart({ mode, urlSessionId, jobPosting, onCreated }:
       } catch (createError) {
         if (!isMounted) return;
 
+        // Trying again won't help today, in any mode.
+        if (createError instanceof AssistantError && createError.code === 'daily_limit_reached') {
+          setDailyLimitMessage(createError.message);
+          return;
+        }
+
         const message = createError instanceof Error ? createError.message : 'Unable to prepare your interview. Please try again.';
         setError(message);
         if (needsSetup(mode)) {
@@ -194,6 +202,7 @@ export function useInterviewStart({ mode, urlSessionId, jobPosting, onCreated }:
     hasStarted,
     isResuming: Boolean(resumeId),
     isAbandoned,
+    dailyLimitMessage,
     start,
     retry: () => setAttempt((value) => value + 1),
   };

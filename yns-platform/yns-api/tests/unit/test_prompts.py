@@ -42,7 +42,10 @@ REPORT = {
     "overall": 2,
     "category_breakdown": [],
     "strengths": [],
-    "growth_areas": ["One", "Two"],
+    "growth_areas": [
+        {"text": "One", "quote": None, "question_id": 1},
+        {"text": "Two", "quote": None, "question_id": 1},
+    ],
     "recommended_next_steps": ["One", "Two", "Three"],
 }
 

@@ -76,6 +76,7 @@ def test_session_saves_selected_posting_snapshot(monkeypatch):
     monkeypatch.setattr(sessions, "plan_session", Mock(return_value=SessionPlan(session_type="behavioral", questions=[])))
     write = Mock(return_value={"id": "session"})
     monkeypatch.setattr(sessions, "write_session", write)
+    monkeypatch.setattr(sessions, "reached_daily_limit", lambda _user: False)
     sessions.create_session("student", CreateSessionRequest(session_type="behavioral", job_posting_id="posting"), None)
     load.assert_called_once_with("student", True, "posting")
     assert write.call_args.args[0]["session_plan"]["job_posting_context"]["company"] == "Acme"

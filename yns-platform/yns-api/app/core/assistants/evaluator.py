@@ -1,5 +1,10 @@
 from typing import get_args
 
+from app.core.assistants.quotes import (
+    check_evaluation_quotes,
+    log_removed_quotes,
+    log_unmatched_prose_quotes,
+)
 from app.core.prompts.evaluator_prompt import (
     EVALUATOR_PROMPT_VERSION,
     EVALUATOR_SYSTEM,
@@ -39,4 +44,12 @@ def evaluate_turn(
         prompt_version=EVALUATOR_PROMPT_VERSION,
     )
 
-    return TurnEvaluation(**raw)
+    evaluation, removed = check_evaluation_quotes(TurnEvaluation(**raw), answer_text)
+    log_removed_quotes("evaluate_answer", removed)
+    prose = [
+        *(dimension.rationale for dimension in evaluation.dimensions),
+        *evaluation.notable_strengths,
+        *evaluation.notable_gaps,
+    ]
+    log_unmatched_prose_quotes("evaluate_answer", prose, [answer_text])
+    return evaluation
