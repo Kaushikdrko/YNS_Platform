@@ -1,6 +1,6 @@
 # YNS improvement plan
 
-**Approved:** 24 December 2026 · **Based on commit:** `1cb8907` · **Status:** not started
+**Approved:** 24 December 2026 · **Based on commit:** `1cb8907` · **Status:** in progress
 
 This is the plan to build from. It combines two reviews, which remain useful as background:
 
@@ -35,9 +35,9 @@ Where they disagree with this plan, follow this plan.
 |---|---|---|---|---|
 | 1 | [Champion access](#1-champion-access) | – | Authentication and authorization | Local part done, steps 4 and 5 on hold |
 | 2 | [Safe releases](#2-safe-releases) | – | Deployment gates, migrations | In progress (local part only, see below) |
-| 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Not started |
+| 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Done |
 | 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | Not started |
-| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Not started |
+| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Steps 1 to 5 done (5a) |
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Not started |
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Not started |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
@@ -262,14 +262,14 @@ Skips follow the same rules, with an empty answer and `not_needed`.
 
 **Done when** (use real Postgres and a fake AI provider)
 
-- [ ] Twenty identical submissions at once create one answer at version 1.
-- [ ] A retry after a lost response returns the saved answer.
-- [ ] A late score for version 1 never appears on version 2.
-- [ ] An out-of-date tab gets a conflict and doesn't overwrite anything.
-- [ ] A forced failure while finishing never leaves the last answer saved without the finish, or the reverse.
-- [ ] An AI timeout never loses an answer.
-- [ ] Refreshing at any question restores the interview.
-- [ ] Negative and too-large indexes are rejected without an AI call.
+- [x] Twenty identical submissions at once create one answer at version 1.
+- [x] A retry after a lost response returns the saved answer.
+- [x] A late score for version 1 never appears on version 2.
+- [x] An out-of-date tab gets a conflict and doesn't overwrite anything.
+- [x] A forced failure while finishing never leaves the last answer saved without the finish, or the reverse.
+- [x] An AI timeout never loses an answer.
+- [x] Refreshing at any question restores the interview.
+- [x] Negative and too-large indexes are rejected without an AI call.
 
 **Source:** R-F3, A-F1, A-F4.
 

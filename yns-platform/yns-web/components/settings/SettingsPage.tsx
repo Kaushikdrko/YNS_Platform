@@ -31,6 +31,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getFirebaseAuth, waitForFirebaseUser } from '@/lib/firebase/client';
+import { clearAllDrafts } from '@/lib/answer-drafts';
 
 type AccountState = {
   email: string;
@@ -186,7 +187,10 @@ export function SettingsPage() {
   };
 
   const handleLogout = async () => {
+    clearAllDrafts();
     await signOut(getFirebaseAuth());
+    // Again, for anything written while signing out.
+    clearAllDrafts();
     router.replace('/sign-in');
     router.refresh();
   };

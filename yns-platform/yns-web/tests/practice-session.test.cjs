@@ -30,28 +30,24 @@ test('times and word counts are formatted for display', () => {
   assert.equal(helpers.countWords(' one  two\nthree '), 3);
 });
 
-test('a resubmitted answer replaces the earlier one in place', () => {
-  const answers = [{ questionId: 'a', answer: 'first' }, { questionId: 'b', answer: 'second' }];
-  assert.deepEqual(
-    plain(helpers.upsertSubmittedAnswer(answers, { questionId: 'a', answer: 'edited' })),
-    [{ questionId: 'a', answer: 'edited' }, { questionId: 'b', answer: 'second' }],
-  );
-  assert.equal(helpers.upsertSubmittedAnswer(answers, { questionId: 'c' }).length, 3);
-  assert.equal(answers[0].answer, 'first');
-});
-
-test('planned questions and evaluations map to the page shapes', () => {
+test('planned questions map to the page shape', () => {
   assert.deepEqual(
     plain(helpers.mapPlannedQuestion({ id: 'q', text: 'Why?', intent: 'goal', rubric_focus: ['x'] }, 'resume')),
     { id: 'q', mode: 'resume', question: 'Why?', intent: 'goal', rubricFocus: ['x'] },
   );
-  assert.deepEqual(
-    plain(helpers.getEvaluationFeedback({
-      overall: 4,
-      dimensions: [{ name: 'Specificity', rationale: 'Clear example.' }],
-      notable_strengths: ['s'],
-      notable_gaps: ['g'],
-    })),
-    { aiFeedback: 'Overall score: 4/5. Specificity: Clear example.', score: 80, strengths: ['s'], improvements: ['g'] },
-  );
+});
+
+test('a saved mixed interview opens in general mode', () => {
+  assert.equal(helpers.modeForSessionType('mixed'), 'general');
+  assert.equal(helpers.modeForSessionType('job_posting'), 'job_posting');
+  assert.equal(helpers.sessionPath('general', 'abc'), '/practice/session?mode=general&session=abc');
+  assert.equal(helpers.sessionPath('technical'), '/practice/session?mode=technical');
+});
+
+test('time is left blank for an interview resumed much later', () => {
+  const start = '2026-01-01T10:00:00Z';
+  assert.equal(helpers.practiceSeconds(start, '2026-01-01T10:01:05Z'), 65);
+  assert.equal(helpers.practiceSeconds(start, '2026-01-01T14:00:00Z'), 14400);
+  assert.equal(helpers.practiceSeconds(start, '2026-01-03T10:00:00Z'), null);
+  assert.equal(helpers.practiceSeconds(start, start), 0);
 });

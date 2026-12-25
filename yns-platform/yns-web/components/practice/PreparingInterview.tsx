@@ -1,6 +1,15 @@
 import { Bot, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 
-export function PreparingInterview() {
+export function PreparingInterview({ isResuming }: { isResuming: boolean }) {
+  if (isResuming) {
+    return (
+      <section role="status" className="flex items-center gap-3 rounded-[18px] border border-[#ead8cc] bg-white p-6 shadow-sm">
+        <Loader2 className="h-5 w-5 animate-spin text-[#ad2d1f]" aria-hidden="true" />
+        <p className="text-sm font-bold text-[#8a7c75]">Loading your interview...</p>
+      </section>
+    );
+  }
+
   return (
     <section className="rounded-[18px] border border-[#ead8cc] bg-white p-6 shadow-sm sm:p-8">
       <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
