@@ -8,11 +8,13 @@ Cloud Tasks reads only the status. 2xx means done, and anything else is sent aga
 """
 
 import logging
+from collections.abc import Callable
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from app.api.attempts import service as attempts
 from app.api.sessions import scoring
 from app.log_config import configure_logging
 from app.middleware.error_handler import register_error_handlers
@@ -34,6 +36,12 @@ class ScoreTask(BaseModel):
     answer_version: int = Field(ge=1)
 
 
+class ScoreAttemptTask(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    attempt_id: UUID
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
@@ -41,13 +49,25 @@ def health_check():
 
 @app.post("/tasks/score")
 def score(task: ScoreTask):
+    return _score(lambda: scoring.score_queued_answer(
+        str(task.session_id), task.turn_index, task.answer_version,
+    ))
+
+
+@app.post("/tasks/score-attempt")
+def score_attempt(task: ScoreAttemptTask):
+    return _score(lambda: attempts.score_queued_attempt(str(task.attempt_id)))
+
+
+def _score(run: Callable[[], str]):
     try:
-        result = scoring.score_queued_answer(
-            str(task.session_id), task.turn_index, task.answer_version
-        )
+        result = run()
     except Exception as exc:
         if not scoring.is_temporary(exc):
             raise
         logger.warning("scoring_postponed", exc_info=exc)
         raise HTTPException(status_code=503, detail="Scoring is not available right now.") from None
+    if result == "busy":
+        # Retry this delivery if the active worker dies before it saves a score.
+        raise HTTPException(status_code=503, detail="Scoring is already in progress.")
     return {"result": result}

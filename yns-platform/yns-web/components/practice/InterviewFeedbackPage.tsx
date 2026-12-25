@@ -7,7 +7,7 @@ import { AlertCircle, CalendarDays, ChevronRight, Loader2, LockKeyhole, RefreshC
 
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { AssistantReportCard } from '@/components/practice/AssistantReportCard';
-import { FeedbackQuestionCard } from '@/components/practice/FeedbackQuestionCard';
+import { FeedbackQuestionList } from '@/components/practice/FeedbackQuestionList';
 import { FeedbackSummaryCard } from '@/components/practice/FeedbackSummaryCard';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -138,7 +138,10 @@ function LoadingState() {
 export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps) {
   const { status, message, session, report, reportStatus, reportMessage, isScoring, retryReport } =
     useInterviewFeedback(sessionId);
-  const feedback = useMemo(() => (session ? mapSessionDetailToFeedback(session) : null), [session]);
+  const feedback = useMemo(
+    () => (session?.session_id === sessionId ? mapSessionDetailToFeedback(session) : null),
+    [session, sessionId],
+  );
   const unscoredTurns = report?.unscored_turns ?? [];
 
   if (status === 'loading') {
@@ -175,7 +178,11 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
     );
   }
 
-  if (!feedback || status === 'empty') {
+  if (session && session.session_id !== sessionId) {
+    return <LoadingState />;
+  }
+
+  if (!feedback || !session || status === 'empty') {
     return (
       <FeedbackState
         icon={<RefreshCw className="h-6 w-6" aria-hidden="true" />}
@@ -274,9 +281,7 @@ export function InterviewFeedbackPage({ sessionId }: InterviewFeedbackPageProps)
               <p className="mt-1 text-sm font-semibold text-[#8a7c75]">One review card per completed interview question.</p>
             </div>
 
-            {feedback.items.map((item) => (
-              <FeedbackQuestionCard key={item.questionNumber} item={item} isScoring={isScoring} />
-            ))}
+            <FeedbackQuestionList key={sessionId} session={session} items={feedback.items} isScoring={isScoring} />
           </section>
 
           <footer className="flex flex-col gap-3 rounded-xl border border-[#e8ded4] bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
