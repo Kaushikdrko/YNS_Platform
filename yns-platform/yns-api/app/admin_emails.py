@@ -5,8 +5,9 @@ creates a plain student account — see ``routers/auth_otp.py``, which never set
 a role — so nobody can register themselves as a champion.
 
 To grant access, add the person's email below and redeploy the API. The address
-must be the one they sign in with. To revoke it, remove the line: the check runs
-on every request, so access ends as soon as the new revision is live.
+must be the one they sign in with, and their account must have it verified. To
+revoke access, remove the line: the check runs on every request, so access ends
+as soon as the new revision is live.
 
 Comparison ignores surrounding whitespace and letter case, so ``User@Example.com``
 here matches a token issued for ``user@example.com``.

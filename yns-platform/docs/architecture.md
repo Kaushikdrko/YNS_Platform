@@ -219,13 +219,12 @@ check_revoked=True)` — `check_revoked=True` is deliberate, not the default,
 so a disabled/revoked account is rejected immediately instead of up to an
 hour later. Returns the token's `sub`/`uid` claim as `user_id`
 (`app_users.id`, preserved from Supabase at import time). `/api/champion/*`
-requires the same bearer token plus an email on the allowlist in
+requires the same bearer token plus a **verified** email on the allowlist in
 `app/admin_emails.py`, compared case- and whitespace-insensitively by
-`is_admin_email()` and enforced by `require_champion_user` in
-`app/dependencies.py`, independent of the frontend guard below. The email is
-read out of the verified token (`claims_email()`), never from the request, and
-custom claims no longer grant champion access at all — editing that file is the
-only way in, so nobody can sign themselves up as a champion.
+`is_admin_email()`. `is_champion()` in `app/dependencies.py` applies the check,
+independent of the frontend guard below. It reads the token's own `email` and
+`email_verified` claims, never the request or `user_metadata`. Role claims grant
+no champion access.
 
 **Frontend route protection (`yns-web/middleware.ts`):**
 `PROTECTED_PREFIXES = ["/onboarding", "/dashboard", "/sessions", "/champion"]`
@@ -335,7 +334,8 @@ non-champions to `/dashboard`), and `require_champion_user` in
 backend does not trust either frontend gate).
 
 Champion access is an **email allowlist**, `ADMIN_EMAILS` in
-`yns-api/app/admin_emails.py` — not a database column, not a token claim. Add
+`yns-api/app/admin_emails.py` — not a database column, not a role claim. The
+account's email must also be verified. Add
 an address there and redeploy the API to grant it; delete the line to revoke it
 (checked per request, so it takes effect immediately, unlike the custom claims
 this replaced). Comparison is case- and whitespace-insensitive.
@@ -374,7 +374,9 @@ a stored duration.
   code" verification): `POST /api/auth/otp/start` emails a 6-digit code via
   Resend, then `POST /api/auth/otp/verify` checks it, creates the Firebase
   user server-side (`email_verified=True`), and returns a custom token the
-  client signs in with via `signInWithCustomToken`. `app/auth/callback/route.ts`
+  client signs in with via `signInWithCustomToken`. With `OTP_BYPASS` on (allowed
+  only in the staging project) no code is sent or checked, except for a
+  Champion-listed email, and the account is created with `email_verified=False`. `app/auth/callback/route.ts`
   (the old Supabase PKCE callback route) was deleted — it was already dead
   code before Phase 3 (sign-up used `verifyOtp`, not a redirect) and had no
   Firebase equivalent need.

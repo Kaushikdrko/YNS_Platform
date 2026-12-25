@@ -36,6 +36,7 @@ def claims_for(email: str | None = CHAMPION_EMAIL) -> dict:
     return {
         "sub": CHAMPION_ID,
         "name": "Klyne Smith",
+        "email_verified": True,
         **({"email": email} if email else {}),
     }
 
@@ -164,11 +165,47 @@ def test_token_without_an_email_is_forbidden(client, recorded):
     assert client.get(LIST_URL).status_code == 403
 
 
-def test_email_nested_in_user_metadata_is_honoured(client, recorded):
-    payload = claims_for(None)
+@pytest.mark.parametrize("email", [None, STUDENT_EMAIL])
+def test_email_nested_in_user_metadata_is_ignored(client, recorded, email):
+    """Only the token's own ``email`` claim is covered by ``email_verified``."""
+    payload = claims_for(email)
     payload["user_metadata"] = {"email": CHAMPION_EMAIL}
     app.dependency_overrides[get_current_claims] = lambda: payload
-    assert client.get(LIST_URL).status_code == 200
+    assert client.get(LIST_URL).status_code == 403
+
+
+@pytest.mark.parametrize("verified", [False, None, "true", 1])
+@pytest.mark.parametrize("url", [LIST_URL, DETAILS_URL, "/api/champion/me"])
+def test_a_listed_but_unverified_email_is_forbidden(client, recorded, url, verified):
+    payload = claims_for()
+    payload["email_verified"] = verified
+    app.dependency_overrides[get_current_claims] = lambda: payload
+    assert client.get(url).status_code == 403
+
+
+def test_a_token_without_the_verified_claim_is_forbidden(client, recorded):
+    payload = claims_for()
+    payload.pop("email_verified")
+    app.dependency_overrides[get_current_claims] = lambda: payload
+    assert client.get(LIST_URL).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("claims", "authorized"),
+    [
+        (claims_for(), True),
+        ({**claims_for(), "email_verified": False}, False),
+        (claims_for(STUDENT_EMAIL), False),
+        (claims_for(None), False),
+        ({**claims_for(None), "user_metadata": {"email": CHAMPION_EMAIL}}, False),
+    ],
+    ids=["verified", "unverified", "unlisted", "no-email", "nested-email"],
+)
+def test_champion_access_lookup_applies_the_same_check(client, claims, authorized):
+    app.dependency_overrides[get_current_claims] = lambda: claims
+    response = client.get("/api/auth/champion-access")
+    assert response.status_code == 200
+    assert response.json() == {"authorized": authorized}
 
 
 def test_token_without_a_subject_is_unauthorized(client, recorded):
