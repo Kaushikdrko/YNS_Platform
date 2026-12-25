@@ -13,8 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
-from app.admin_emails import is_admin_email
-from app.dependencies import claims_email, get_current_claims
+from app.dependencies import get_current_claims, is_champion
 from app.schemas.auth_access import ChampionAccessResponse
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -24,4 +23,4 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 def get_champion_access(
     claims: dict[str, Any] = Depends(get_current_claims),
 ) -> ChampionAccessResponse:
-    return ChampionAccessResponse(authorized=is_admin_email(claims_email(claims)))
+    return ChampionAccessResponse(authorized=is_champion(claims))

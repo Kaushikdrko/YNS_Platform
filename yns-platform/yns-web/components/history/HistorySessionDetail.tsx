@@ -18,20 +18,13 @@ import {
   type SessionDetailResponse,
   type SessionReport,
 } from '@/lib/services/interview-assistant';
+import { modeForSessionType, modeLabels, questionCount } from '@/lib/practice-session';
 
 type PageStatus = 'loading' | 'ready' | 'error';
 
 type HistorySessionDetailProps = {
   sessionId: string;
 };
-
-function formatSessionType(value: string) {
-  return value
-    .split('_')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
 
 function formatDate(value: string | null) {
   if (!value) return null;
@@ -89,6 +82,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
   const [report, setReport] = useState<SessionReport | null>(null);
   const [reportStatus, setReportStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [reportMessage, setReportMessage] = useState('');
+  const [unscoredTurns, setUnscoredTurns] = useState<number[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -99,6 +93,8 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
         setMessage('');
         setReportStatus('idle');
         setReportMessage('');
+        setReport(null);
+        setUnscoredTurns([]);
 
         const detail = await getSessionDetail(sessionId);
         if (!isMounted) return;
@@ -106,7 +102,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
         setSession(detail);
         setStatus('ready');
 
-        if (detail.turns.length > 0) {
+        if (detail.status === 'completed' && detail.turns.some((turn) => turn.answer_text.trim())) {
           try {
             setReportStatus('loading');
             setReportMessage('Loading full AI report...');
@@ -121,6 +117,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
             if (!isMounted) return;
 
             setReport(reportResponse.report);
+            setUnscoredTurns(reportResponse.unscored_turns);
             setReportStatus('ready');
             setReportMessage('');
           } catch (reportError) {
@@ -130,6 +127,10 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
               setReportMessage(reportError instanceof Error ? reportError.message : 'Unable to generate the full AI report.');
             }
           }
+
+          // Writing the report scores answers that were still waiting, so read them again.
+          const scored = await getSessionDetail(sessionId).catch(() => null);
+          if (isMounted && scored) setSession(scored);
         }
       } catch (error) {
         if (isMounted) {
@@ -180,6 +181,8 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
     );
   }
 
+  const totalQuestions = questionCount(session.session_plan, session.turns.length);
+
   return (
     <main className="min-h-screen bg-[#faf7f2] text-[#271f1b]">
       <Sidebar />
@@ -192,12 +195,12 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
                 History
               </Link>
               <ChevronRight className="h-4 w-4 text-[#a3958b]" aria-hidden="true" />
-              <span className="text-[#271f1b]">{formatSessionType(session.session_type)} Interview</span>
+              <span className="text-[#271f1b]">{modeLabels[modeForSessionType(session.session_type)]}</span>
             </div>
 
             <div className="mt-5 flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
               <div className="max-w-2xl">
-                <h1 className="break-words text-2xl font-extrabold text-[#271f1b] sm:text-3xl">{formatSessionType(session.session_type)} Interview</h1>
+                <h1 className="break-words text-2xl font-extrabold text-[#271f1b] sm:text-3xl">{modeLabels[modeForSessionType(session.session_type)]}</h1>
                 <p className="mt-2 text-base font-semibold leading-7 text-[#8a7c75]">
                   Review your answers and ratings from this session.
                 </p>
@@ -212,7 +215,7 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
                 ) : null}
                 <Badge className="gap-2 border-0 bg-[#fff1e9] px-3 py-1 text-[#992719]">
                   <ListChecks className="h-3.5 w-3.5" aria-hidden="true" />
-                  {session.turns.length} question{session.turns.length === 1 ? '' : 's'}
+                  {totalQuestions} question{totalQuestions === 1 ? '' : 's'}
                 </Badge>
               </div>
             </div>
@@ -232,6 +235,14 @@ export function HistorySessionDetail({ sessionId }: HistorySessionDetailProps) {
               <CardContent className="flex items-start gap-3 p-5 text-sm font-bold leading-6 text-amber-900">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                 <p>Full AI report unavailable: {reportMessage}</p>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          {unscoredTurns.length > 0 ? (
+            <Card className="rounded-xl border-amber-200 bg-amber-50 shadow-sm">
+              <CardContent className="p-5 text-sm font-bold leading-6 text-amber-900">
+                Scoring failed for {unscoredTurns.map((index) => `Question ${index + 1}`).join(', ')}, so the report leaves {unscoredTurns.length === 1 ? 'it' : 'them'} out.
               </CardContent>
             </Card>
           ) : null}

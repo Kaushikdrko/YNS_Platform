@@ -16,6 +16,7 @@ class SessionReport(BaseModel):
 
     overall: int = Field(ge=1, le=5)
     category_breakdown: list[CategoryScore]
-    strengths: list[str] = Field(min_length=2, max_length=3)
+    # Empty when no answer showed a real strength.
+    strengths: list[str] = Field(max_length=3)
     growth_areas: list[str] = Field(min_length=2, max_length=3)
     recommended_next_steps: list[str] = Field(min_length=3, max_length=3)

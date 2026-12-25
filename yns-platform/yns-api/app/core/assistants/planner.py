@@ -1,16 +1,17 @@
-from app.core.prompts.planner_prompt import PLANNER_SYSTEM, build_planner_prompt
-from app.core.schemas.session import SessionPlan
+from app.core.prompts.planner_prompt import (
+    PLANNER_PROMPT_VERSION,
+    PLANNER_SYSTEM,
+    build_planner_prompt,
+)
+from app.core.schemas.session import NewSessionPlan, SessionPlan
 from app.core.schemas.student import StudentProfile
 from app.services.gemini_client import call_gemini
 
 
-def _summarize_resume(student_profile: StudentProfile) -> str:
+def _summarize_resume(student_profile: StudentProfile) -> str | None:
     facts = student_profile.resume_facts
     if facts is None:
-        return (
-            "No resume uploaded — generate questions based on career stage "
-            "and interests only."
-        )
+        return None
     parts = []
     if facts.experiences:
         parts.append("Experience: " + "; ".join(facts.experiences))
@@ -56,13 +57,7 @@ def plan_session(
     job_posting_summary = _summarize_job_posting(student_profile)
 
     prompt = build_planner_prompt(
-        career_stage=student_profile.career_stage,
-        target_role=student_profile.target_role,
-        target_level=student_profile.target_level,
-        major=student_profile.major,
-        target_industry=None,
-        interests=student_profile.interests,
-        goals=student_profile.goals,
+        student_profile,
         resume_summary=resume_summary,
         job_posting_summary=job_posting_summary,
         session_type=session_type,
@@ -72,7 +67,9 @@ def plan_session(
     raw = call_gemini(
         contents=prompt,
         system=PLANNER_SYSTEM,
-        response_model=SessionPlan,
+        response_model=NewSessionPlan,
+        task="plan_session",
+        prompt_version=PLANNER_PROMPT_VERSION,
     )
 
     # The requested mode is application state, not a model decision. Preserve it

@@ -1,11 +1,11 @@
 # YNS improvement plan
 
-**Approved:** 24 December 2026 · **Based on commit:** `1cb8907` · **Status:** not started
+**Approved:** 24 December 2026 · **Based on commit:** `1cb8907` · **Status:** in progress
 
 This is the plan to build from. It combines two reviews, which remain useful as background:
 
-- [Product and engineering roadmap](product-engineering-roadmap.md), cited as **R** (for example, R-F1)
-- [Technical assessment](technical-assessment.md), cited as **A** (for example, A-F1)
+- [Product feature roadmap](roadmap.md), cited as **R** (for example, R-F1)
+- [Technical backend assessment](technical-overview.md), cited as **A** (for example, A-F1)
 
 Where they disagree with this plan, follow this plan.
 
@@ -19,7 +19,7 @@ Where they disagree with this plan, follow this plan.
 6. [Before students return](#before-students-return)
 7. [Later, optional and excluded](#later-optional-and-excluded)
 8. [Still to decide](#still-to-decide)
-9. [Build log](#build-log)
+9. [Build notes](#build-notes)
 
 ---
 
@@ -33,16 +33,45 @@ Where they disagree with this plan, follow this plan.
 
 | # | Item | Needs first | Main learning | Status |
 |---|---|---|---|---|
-| 1 | [Champion access](#1-champion-access) | – | Authentication and authorization | Not started |
-| 2 | [Safe releases](#2-safe-releases) | – | Deployment gates, migrations | Not started |
-| 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Not started |
-| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | Not started |
-| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Not started |
+| 1 | [Champion access](#1-champion-access) | – | Authentication and authorization | Local part done, steps 4 and 5 on hold |
+| 2 | [Safe releases](#2-safe-releases) | – | Deployment gates, migrations | In progress (local part only, see below) |
+| 3 | [Reliable sessions](#3-reliable-sessions) | 2 | Transactions, idempotency, race conditions | Done |
+| 4 | [Truthful feedback](#4-truthful-feedback) | 2 | Grounded AI output | 4a and step 9 done. 4b next |
+| 5 | [AI timeouts, retries and logs](#5-ai-timeouts-retries-and-logs) | 2 | Failure handling, latency, cost | Steps 1 to 5 done (5a) |
 | 6 | [Scoring worker](#6-scoring-worker) | 3, 5 | Queues, least privilege, Terraform | Not started |
-| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Not started |
+| 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Steps 1, 2, 4 and 5 done. The owner scores next |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Not started |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Not started |
 | 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
+
+### Staging and deployment are on hold
+
+GitHub Actions is turned off, and the owner has paused all staging and deployment work. Until the owner says otherwise, build and test locally only.
+
+| Item | Build now | On hold |
+|---|---|---|
+| 1 | Steps 1 to 3 | Steps 4 and 5 (Firebase console, account review) |
+| 2 | Migrations, local database tests and one local check command | Workflow changes, deploy checks, comparing with the live schema, rollback practice |
+| 5 | Everything except the budget alert | Cloud budget alert |
+| 6 | Worker code, queue setting and Terraform files, checked locally | Applying Terraform, switching staging, alerts |
+
+Before Actions is turned back on, finish the held part of item 2, because a push to `main` would deploy again.
+
+### Build order
+
+At most two agents write at once, in one shared folder, and never in the same files. Items 4 and 5 are split because parts of them edit the same session files as item 3.
+
+| Step | Work |
+|---|---|
+| 1 | Items 1 and 2 together, then the Next.js update |
+| 2 | Items 3 and 5a together. 4a starts when 5a is done |
+| 3 | 4b, then 5b |
+| 4 | Item 7, then pause and reassess |
+| 5 | Items 6, 8, 9 and 10, one at a time |
+
+- **4a:** steps 1, 2, 5, 7, 8, 10 and 11, without the on-screen changes. **4b:** steps 3, 4, 6, 9 and 12, plus the "no strengths" message.
+- **5a:** steps 1 to 5. **5b:** steps 6 to 8.
+- **Item 3** starts by splitting `PracticeSession.tsx` with no behavior change, as its own checkpoint.
 
 ### How to pick up an item
 
@@ -50,7 +79,7 @@ Where they disagree with this plan, follow this plan.
 2. Read the [rules](#rules-for-every-item), then the whole item, then the files it lists. Line numbers are left out because they will change.
 3. Write the tests under "Done when" first where possible.
 4. Build the steps in order. Stay within the item's scope.
-5. When every "Done when" check passes, update the status above and add a [build log](#build-log) entry.
+5. When every "Done when" check passes, update the status above and finish its [build notes](#build-notes) file.
 
 If the code no longer matches this plan, or a step needs a decision that isn't recorded here, stop and ask the owner.
 
@@ -70,9 +99,9 @@ If the code no longer matches this plan, or a step needs a decision that isn't r
 
 **Safety**
 
-- **Never push unfinished work to `main`.** Every push to `main` deploys to staging. Use a branch and a pull request.
+- **Only the owner commits, merges and pushes.** Agents leave their work uncommitted and stop at a checkpoint.
 - Never run tests or experiments against production. Production changes need the mentor's approval.
-- Never put answers, resumes, transcripts, emails, tokens or secrets in logs, test data or the build log.
+- Never put answers, resumes, transcripts, emails, tokens or secrets in logs, test data or the build notes.
 - Test answers must be synthetic or used with consent.
 
 **Data and AI calls**
@@ -233,14 +262,14 @@ Skips follow the same rules, with an empty answer and `not_needed`.
 
 **Done when** (use real Postgres and a fake AI provider)
 
-- [ ] Twenty identical submissions at once create one answer at version 1.
-- [ ] A retry after a lost response returns the saved answer.
-- [ ] A late score for version 1 never appears on version 2.
-- [ ] An out-of-date tab gets a conflict and doesn't overwrite anything.
-- [ ] A forced failure while finishing never leaves the last answer saved without the finish, or the reverse.
-- [ ] An AI timeout never loses an answer.
-- [ ] Refreshing at any question restores the interview.
-- [ ] Negative and too-large indexes are rejected without an AI call.
+- [x] Twenty identical submissions at once create one answer at version 1.
+- [x] A retry after a lost response returns the saved answer.
+- [x] A late score for version 1 never appears on version 2.
+- [x] An out-of-date tab gets a conflict and doesn't overwrite anything.
+- [x] A forced failure while finishing never leaves the last answer saved without the finish, or the reverse.
+- [x] An AI timeout never loses an answer.
+- [x] Refreshing at any question restores the interview.
+- [x] Negative and too-large indexes are rejected without an AI call.
 
 **Source:** R-F3, A-F1, A-F4.
 
@@ -315,7 +344,7 @@ Skips follow the same rules, with an empty answer and `not_needed`.
 - [ ] No call exceeds its total time limit.
 - [ ] Given a request ID, you can say which step was slow.
 - [ ] Logs contain no student content.
-- [ ] Baseline speed and cost are in the build log.
+- [ ] Baseline speed and cost are in the build notes.
 
 **Source:** R-I2, R-I4, A-F6, A-F8, A-H3.
 
@@ -389,7 +418,7 @@ The answer is already saved, so the submission still succeeds and the answer sta
 - [ ] Public requests to the worker are refused.
 - [ ] The web app still works with its own account.
 - [ ] The queue, worker and permissions can be rebuilt from code.
-- [ ] Load-test results and chosen limits are in the build log.
+- [ ] Load-test results and chosen limits are in the build notes.
 
 **Source:** R-I3, R-I5, A-F9, A-H1, A-H2.
 
@@ -405,7 +434,7 @@ The answer is already saved, so the submission still succeeds and the answer sta
 
 1. Write a one-page scoring guide with weak, average and strong examples for each skill.
 2. Collect 40 synthetic or consented answers covering high school, college and recent-graduate students, with a range of quality.
-3. The owner scores all 40 **before seeing any AI score**. A second person scores the same 40.
+3. The owner scores all 40 **before seeing any AI score**, then re-scores about 10 a week later without looking at the first scores. There is no second scorer.
 4. Set aside about 15 of the 40. Never use them while adjusting prompts.
 5. Write pairs of answers with the same content but different style: filler words, informal wording, dialect and non-native phrasing.
 6. Agree on the acceptable style difference **before** running the test, and record it. A suggested limit is an average of 0.25 points on the five-point scale.
@@ -416,13 +445,13 @@ The answer is already saved, so the submission still succeeds and the answer sta
 | Quotes and format | Are quotes real and skills valid? | Every pull request, using saved outputs |
 | Stability | Does the same answer get a similar score each time? | When a prompt or model changes |
 | Style | Does speaking style change the score? | When a prompt or model changes |
-| Human agreement | Is the AI as close to people as they are to each other? | When a prompt or model changes |
+| Human agreement | Is the AI as close to the owner as the owner is to their own earlier scores? | When a prompt or model changes |
 | Regression | Is the new version worse than the current one? | When a prompt or model changes |
 
 8. Record a baseline for today's evaluator.
 9. Add example answers to the evaluator's prompt, and calculate the overall score in code as the average of the skill scores. Compare the result with the baseline.
 
-**Limits:** 40 answers show only large differences. Always report the sample size. With no second scorer, say that results reflect one person's judgment. Scores made by another AI are never called human scores.
+**Limits:** 40 answers show only large differences. Always report the sample size. Results reflect one person's judgment, so say so in every report. Scores made by another AI are never called human scores.
 
 **Optional experiments, only after the baseline**
 
@@ -435,7 +464,7 @@ Keep one only if it agrees with human scores clearly better, for a reasonable co
 
 - [ ] One command produces a report comparing two prompt versions.
 - [ ] The style difference is within the agreed limit.
-- [ ] AI-to-human and human-to-human agreement are both recorded.
+- [ ] AI-to-owner agreement and the owner's own consistency are both recorded.
 - [ ] At least one prompt or model decision was made from the results.
 
 **Source:** R-F2, R section 4 style-bias check.
@@ -557,7 +586,7 @@ flowchart TD
 - [ ] Every claim is supported by its source on the test companies.
 - [ ] Test pages containing malicious instructions don't change behavior.
 - [ ] Neither version exceeds its limits.
-- [ ] The comparison and final choice are in the build log.
+- [ ] The comparison and final choice are in the build notes.
 
 **Source:** R-F6.
 
@@ -587,7 +616,7 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 - [ ] A verified sender domain delivers real sign-up codes.
 - [ ] YNS has named someone responsible for student privacy, with qualified advice. Some users may be minors.
 - [ ] Consent, data export, deletion and retention rules are agreed and built.
-- [ ] The production database and sign-in migration in [migration.md](migration.md) is approved and complete.
+- [ ] The production database and sign-in migration in [migration.md](../migration.md) is approved and complete.
 
 ---
 
@@ -601,6 +630,7 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 | Story bank | Students are active. This is the first feature to reconsider |
 | Live voice, skill profiles, audience tracks, Champion review | There are active students, and people to review the results |
 | Tracing | Logs can't explain slow requests |
+| Faster voice transcription: another service, live streaming, or a direct call for clips under a minute instead of upload-and-poll. Compare speed, cost, accuracy across accents, and privacy. Low priority, may not happen | Students use voice often, or say the wait bothers them |
 
 ### Optional
 
@@ -631,23 +661,13 @@ These are independent. Do them whenever convenient, but only after item 2 if the
 |---|---|---|
 | What is the resume size limit? | 4 | 5 MB |
 | How many sessions per student per day? | 5 | Decide after measuring cost |
-| Who is the second scorer? | 7 | A teammate or friend |
 | Which search provider should we use? | 10 | Compare price and terms at that time |
 | Who owns student privacy? | Reopening | A named YNS leader |
 
 ---
 
-## Build log
+## Build notes
 
-Keep it in `yns-platform/docs/build-log.md`, created with the first item. Add an entry for each important decision, surprising bug or measurement:
+Private notes for studying the project after it is built. They live in `yns-platform/docs/build-notes/`, which git ignores: one file per item, with an index in its `README.md`.
 
-```markdown
-## YYYY-MM-DD · Item N · Short title
-
-- **What happened:** the decision, bug or result, with the commit
-- **Options:** what was chosen, what was rejected and why
-- **Cause and fix:** for bugs, plus the test that now catches it
-- **Evidence:** the measurement or test result, including disappointing ones
-- **Tradeoff:** what this costs, and what would change our mind
-- **Interview question:** one question this helps answer
-```
+While building, record only what the code can't show later: decisions and rejected options, bugs and wrong guesses, surprises and measurements. Aim for about a page per item, and more for items 3, 6, 7 and 8. Copy `_template.md` in that folder to start.

@@ -14,6 +14,9 @@
 --      now the sole authorization layer (RLS is not being replicated).
 -- Everything else (columns, constraints, indexes, triggers) is unchanged
 -- from what was live in Supabase at migration time.
+--
+-- Migrations 0002 and 0003 (yns-api/migrations/) are included below. The
+-- schema before them is yns-api/migrations/versions/0001_baseline.sql.
 
 CREATE FUNCTION public.set_updated_at() RETURNS trigger
     LANGUAGE plpgsql
@@ -49,6 +52,7 @@ CREATE TABLE public.career_profiles (
     colleges_preparing_for text[] DEFAULT '{}'::text[],
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    problem_to_solve text,
     CONSTRAINT career_profiles_target_level_check CHECK (((target_level IS NULL) OR (target_level = ANY (ARRAY['internship'::text, 'entry_level'::text, 'junior'::text, 'mid_level'::text, 'senior'::text]))))
 );
 
@@ -61,6 +65,7 @@ CREATE TABLE public.interview_sessions (
     started_at timestamp with time zone DEFAULT now() NOT NULL,
     completed_at timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    creation_key text,
     CONSTRAINT interview_sessions_session_type_check CHECK ((session_type = ANY (ARRAY['behavioral'::text, 'technical'::text, 'mixed'::text]))),
     CONSTRAINT interview_sessions_status_check CHECK ((status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'abandoned'::text])))
 );
@@ -72,7 +77,11 @@ CREATE TABLE public.interview_turns (
     question jsonb NOT NULL,
     answer_text text,
     evaluation jsonb,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    answer_version integer DEFAULT 1 NOT NULL,
+    evaluation_status text DEFAULT 'pending'::text NOT NULL,
+    CONSTRAINT interview_turns_answer_version_check CHECK ((answer_version >= 1)),
+    CONSTRAINT interview_turns_evaluation_status_check CHECK ((evaluation_status = ANY (ARRAY['not_needed'::text, 'pending'::text, 'scored'::text, 'failed'::text])))
 );
 
 CREATE TABLE public.job_postings (
@@ -115,6 +124,7 @@ CREATE TABLE public.session_reports (
     growth_areas jsonb NOT NULL,
     recommended_next_steps jsonb NOT NULL,
     generated_at timestamp with time zone DEFAULT now() NOT NULL,
+    unscored_turns jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT session_reports_overall_check CHECK (((overall >= 1) AND (overall <= 5)))
 );
 
@@ -132,6 +142,9 @@ ALTER TABLE ONLY public.career_profiles
 
 ALTER TABLE ONLY public.interview_sessions
     ADD CONSTRAINT interview_sessions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.interview_sessions
+    ADD CONSTRAINT interview_sessions_user_id_creation_key_key UNIQUE (user_id, creation_key);
 
 ALTER TABLE ONLY public.interview_turns
     ADD CONSTRAINT interview_turns_pkey PRIMARY KEY (id);
@@ -157,6 +170,10 @@ ALTER TABLE ONLY public.session_reports
 CREATE INDEX interview_sessions_user_id_idx ON public.interview_sessions USING btree (user_id);
 
 CREATE INDEX interview_turns_session_id_idx ON public.interview_turns USING btree (session_id);
+
+CREATE INDEX ix_job_postings_user_id ON public.job_postings USING btree (user_id);
+
+CREATE INDEX ix_resumes_user_id ON public.resumes USING btree (user_id);
 
 CREATE TRIGGER set_app_users_updated_at BEFORE UPDATE ON public.app_users FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 

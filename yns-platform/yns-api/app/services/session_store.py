@@ -2,6 +2,11 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app.database import SessionLocal
 from app.models import InterviewSession, InterviewTurn, SessionReport
 
@@ -10,6 +15,9 @@ session_reports. Mirrors the call signatures the old supabase_client.py
 versions had (same dict-return shape), so sessions/router.py and
 reports/router.py only needed an import swap. These tables now live on
 Cloud SQL alongside app_users — see docs/migration.md.
+
+The rules for changing an answer or a session's status are in
+app/api/sessions/answers.py.
 """
 
 
@@ -26,13 +34,15 @@ def _session_to_dict(session: InterviewSession) -> dict[str, Any]:
     }
 
 
-def _turn_to_dict(turn: InterviewTurn) -> dict[str, Any]:
+def turn_to_dict(turn: InterviewTurn) -> dict[str, Any]:
     return {
         "id": turn.id,
         "session_id": turn.session_id,
         "turn_index": turn.turn_index,
         "question": turn.question,
-        "answer_text": turn.answer_text,
+        "answer_text": turn.answer_text or "",
+        "answer_version": turn.answer_version,
+        "evaluation_status": turn.evaluation_status,
         "evaluation": turn.evaluation,
         "created_at": turn.created_at,
     }
@@ -46,53 +56,97 @@ def _report_to_dict(report: SessionReport) -> dict[str, Any]:
         "strengths": report.strengths,
         "growth_areas": report.growth_areas,
         "recommended_next_steps": report.recommended_next_steps,
+        "unscored_turns": report.unscored_turns,
         "generated_at": report.generated_at,
     }
 
 
+def _session_with_key(db: Session, user_id: str, creation_key: str) -> InterviewSession | None:
+    return db.scalar(
+        select(InterviewSession).where(
+            InterviewSession.user_id == user_id,
+            InterviewSession.creation_key == creation_key,
+        )
+    )
+
+
+def get_session_by_creation_key(user_id: str, creation_key: str) -> dict[str, Any] | None:
+    with SessionLocal() as db:
+        session = _session_with_key(db, user_id, creation_key)
+        return _session_to_dict(session) if session is not None else None
+
+
 def write_session(session_data: dict[str, Any]) -> dict[str, Any]:
+    """Save a new session, or return the one already saved under the same creation key."""
+    user_id = session_data["user_id"]
+    creation_key = session_data.get("creation_key")
+
     with SessionLocal() as db:
         now = datetime.now(timezone.utc)
         session = InterviewSession(
-            user_id=session_data["user_id"],
+            user_id=user_id,
             session_type=session_data["session_type"],
             status=session_data["status"],
             session_plan=session_data["session_plan"],
+            creation_key=creation_key,
             started_at=now,
             created_at=now,
         )
         db.add(session)
-        db.commit()
-        db.refresh(session)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = _session_with_key(db, user_id, creation_key) if creation_key else None
+            if existing is None:
+                raise
+            return _session_to_dict(existing)
         return _session_to_dict(session)
 
 
-def write_turn(turn_data: dict[str, Any]) -> dict[str, Any]:
+def get_unfinished_session(user_id: str) -> dict[str, Any] | None:
+    """The student's newest session that is still in progress."""
     with SessionLocal() as db:
-        turn = (
-            db.query(InterviewTurn)
-            .filter(
-                InterviewTurn.session_id == turn_data["session_id"],
-                InterviewTurn.turn_index == turn_data["turn_index"],
-            )
-            .first()
+        session = db.scalar(
+            select(InterviewSession)
+            .where(InterviewSession.user_id == user_id, InterviewSession.status == "in_progress")
+            .order_by(InterviewSession.created_at.desc())
+            .limit(1)
         )
+        return _session_to_dict(session) if session is not None else None
 
-        if turn is None:
-            turn = InterviewTurn(
-                session_id=turn_data["session_id"],
-                turn_index=turn_data["turn_index"],
-                created_at=datetime.now(timezone.utc),
+
+def get_turn(session_id: str, turn_index: int) -> dict[str, Any] | None:
+    with SessionLocal() as db:
+        turn = db.scalar(
+            select(InterviewTurn).where(
+                InterviewTurn.session_id == session_id, InterviewTurn.turn_index == turn_index
             )
-            db.add(turn)
+        )
+        return turn_to_dict(turn) if turn is not None else None
 
-        turn.question = turn_data["question"]
-        turn.answer_text = turn_data["answer_text"]
-        turn.evaluation = turn_data["evaluation"]
 
+def save_score(turn: dict[str, Any], evaluation: dict[str, Any] | None) -> None:
+    """Record the result of scoring ``turn``, where None means that scoring failed.
+
+    Does nothing if the answer has changed since ``turn`` was read, or if
+    another request has already scored it.
+    """
+    with SessionLocal() as db:
+        db.execute(
+            update(InterviewTurn)
+            .where(
+                InterviewTurn.id == turn["id"],
+                InterviewTurn.answer_version == turn["answer_version"],
+                InterviewTurn.evaluation_status.in_(["pending", "failed"]),
+            )
+            .values(
+                evaluation=evaluation,
+                evaluation_status="failed" if evaluation is None else "scored",
+            )
+            .execution_options(synchronize_session=False)
+        )
         db.commit()
-        db.refresh(turn)
-        return _turn_to_dict(turn)
 
 
 def get_sessions_for_user(user_id: str, limit: int | None = None) -> list[dict[str, Any]]:
@@ -349,7 +403,7 @@ def get_turns_for_session(session_id: str) -> list[dict[str, Any]]:
             .order_by(InterviewTurn.turn_index.asc())
             .all()
         )
-        return [_turn_to_dict(t) for t in turns]
+        return [turn_to_dict(t) for t in turns]
 
 
 def get_turns_for_sessions(session_ids: list[str]) -> list[dict[str, Any]]:
@@ -363,53 +417,22 @@ def get_turns_for_sessions(session_ids: list[str]) -> list[dict[str, Any]]:
             .order_by(InterviewTurn.turn_index.asc())
             .all()
         )
-        return [_turn_to_dict(t) for t in turns]
-
-
-def get_last_n_turns(session_id: str, n: int = 3) -> list[dict[str, Any]]:
-    with SessionLocal() as db:
-        turns = (
-            db.query(InterviewTurn)
-            .filter(InterviewTurn.session_id == session_id)
-            .order_by(InterviewTurn.turn_index.desc())
-            .limit(n)
-            .all()
-        )
-        return [_turn_to_dict(t) for t in reversed(turns)]
+        return [turn_to_dict(t) for t in turns]
 
 
 def write_report(report_data: dict[str, Any]) -> dict[str, Any]:
+    """Save a report unless the session already has one. Returns the saved report."""
     with SessionLocal() as db:
-        report = db.get(SessionReport, report_data["session_id"])
-        if report is None:
-            report = SessionReport(session_id=report_data["session_id"])
-            db.add(report)
-
-        report.overall = report_data["overall"]
-        report.category_breakdown = report_data["category_breakdown"]
-        report.strengths = report_data["strengths"]
-        report.growth_areas = report_data["growth_areas"]
-        report.recommended_next_steps = report_data["recommended_next_steps"]
-        if report.generated_at is None:
-            report.generated_at = datetime.now(timezone.utc)
-
+        db.execute(
+            insert(SessionReport)
+            .values(**report_data, generated_at=datetime.now(timezone.utc))
+            .on_conflict_do_nothing(index_elements=[SessionReport.session_id])
+        )
         db.commit()
-        db.refresh(report)
-        return _report_to_dict(report)
+        return _report_to_dict(db.get_one(SessionReport, report_data["session_id"]))
 
 
 def get_report_for_session(session_id: str) -> dict[str, Any] | None:
     with SessionLocal() as db:
         report = db.get(SessionReport, session_id)
         return _report_to_dict(report) if report is not None else None
-
-
-def update_session_status(session_id: str, status: str) -> None:
-    with SessionLocal() as db:
-        session = db.get(InterviewSession, session_id)
-        if session is None:
-            return
-        session.status = status
-        if status == "completed":
-            session.completed_at = datetime.now(timezone.utc)
-        db.commit()

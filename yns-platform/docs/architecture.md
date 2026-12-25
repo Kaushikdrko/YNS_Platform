@@ -15,6 +15,7 @@ career_profiles      shared by BOTH career and high-school flows:
                       major/target_field/target_level/skills (career)
                       grade_level/intended_major/colleges_preparing_for/
                         interview_type (high school)
+                      problem_to_solve (optional, both flows)
                       target_level CHECK: internship|entry_level|junior|mid_level|senior
 job_postings         optional, one row per user, filled if prepping for a specific job
 resumes              file metadata + storage_path; extracted_text populated by
@@ -25,11 +26,13 @@ speech_transcription_jobs  temporary voice transcription jobs
 signup_otp_codes     sign-up email-verification codes (hashed, 10 min TTL) — not
                       part of the original Supabase schema, added in Phase 3
 interview_sessions   user_id, session_type, status, session_plan (jsonb SessionPlan),
-                      started_at, completed_at
+                      started_at, completed_at, creation_key (unique per user)
 interview_turns      session_id, turn_index, question (jsonb), answer_text,
-                      evaluation (jsonb), unique(session_id, turn_index)
+                      answer_version, evaluation_status, evaluation (jsonb),
+                      unique(session_id, turn_index)
 session_reports      session_id (PK), overall, category_breakdown, strengths,
-                      growth_areas, recommended_next_steps (jsonb), generated_at
+                      growth_areas, recommended_next_steps, unscored_turns
+                      (jsonb), generated_at
 ```
 
 No RLS on Cloud SQL (it's a Supabase-only feature, `auth.uid()` doesn't
@@ -47,9 +50,10 @@ plus `interview_sessions`/`interview_turns`/`session_reports`
 (`app/services/session_store.py`, same pattern). `yns-web`'s writes go
 through `yns-api` endpoints (`POST /api/onboarding/submit`,
 `POST /api/resumes`, `POST /api/job-postings` — no direct Postgres access
-from the frontend at all). Resume *file bytes* still live in Supabase
-Storage (not part of this migration) — `app/services/supabase_client.py` is
-now Storage-only.
+from the frontend at all). Resume *file bytes* go through
+`app/services/resume_storage.py`: the folder in `RESUME_STORAGE_DIR` when it
+is set (local runs), otherwise Supabase Storage (not part of this migration).
+`app/services/supabase_client.py` is now Storage-only.
 
 ---
 
@@ -69,15 +73,21 @@ Next.js Server Action, a plain client function (since `yns-web` has no
 server-side Firebase session to act as) that attaches a Firebase bearer
 token and calls `POST /api/onboarding/submit`. That endpoint
 (`app/routers/onboarding.py`) upserts `app_users` → upserts
-`career_profiles` → optionally upserts `job_postings` → if a resume was
-given, uploads to Supabase Storage (`resumes/{user_id}/{timestamp}-{filename}`),
-inserts a `resumes` row, then does a **best-effort** (failure-swallowed)
-in-process resume parse → upserts `onboarding_status` → sets
-`app_users.onboarding_completed = true`. All in one Cloud SQL transaction,
-rolled back on any failure.
+`career_profiles` → optionally upserts `job_postings` → upserts
+`onboarding_status` → sets `app_users.onboarding_completed = true`, all in
+one transaction. The API trims the optional `problem_to_solve` before checking
+its 500-character limit. A blank value keeps the earlier one.
+The profile is committed before the resume: if a resume was
+given, its file is then stored, a `resumes` row is saved, and a
+**best-effort** parse runs. A failed upload saves no row and returns success
+with a `warning`.
+
+Both upload routes refuse a resume over 5 MB, checked while the handler reads it
+(`read_upload` in `app/services/resume_upload.py`). In onboarding the profile is
+still saved and the warning says why.
 
 `lib/services/resumes.ts` (`uploadResume`) calls the equivalent
-`POST /api/resumes` for `components/dashboard/NextStep.tsx` (post-onboarding
+`POST /api/resumes` for `components/profile/NextStep.tsx` (post-onboarding
 resume re-upload widget) — same upload+insert+parse logic, shared
 server-side via `app/services/resume_upload.py`.
 
@@ -126,12 +136,18 @@ data through Cloud SQL (not direct calls between each other).
    rubric_focus). Rules: 1 warmup + 1 stretch + 2-3 YNS values questions
    ("What problem do you want to solve?"), never "tell me about yourself,"
    reference real resume items.
-   - `StudentProfile` assembly: `career_stage` ← `app_users.user_type`;
-     `target_role` ← `career_profiles.target_job_title`/`target_field`;
-     `interests`/`goals` ← `career_profiles.skills`/`major`/`target_level`
-     (or high-school equivalents); `resume_facts` ← `resumes.extracted_text`.
+   - `StudentProfile` assembly (`profile_store.build_student_profile`):
+     career flow: `target_role` ← `target_job_title`/`target_field`, `major`,
+     skills (held in `interests`), `target_level`. High school: `major` ←
+     `intended_major`, `target_colleges`, `interview_type`. Both:
+     `problem_to_solve`, and `resume_facts` ← `resumes.extracted_text`.
+   - The planner, evaluator and report writer describe the student with the
+     same block (`core/prompts/shared.py`), which says the purpose is unknown
+     when blank. Supplied text goes between `<data>` tags and is never treated
+     as instructions.
 
-2. **`interviewer.py` — conversational interviewer.** Input: current
+2. **`interviewer.py` — conversational interviewer.** Not called at the moment:
+   its reply was never shown. Item 8 of the plan brings it back. Input: current
    question, answer, last 3 turns. Output: `InterviewerResponse`
    (`action`: ACKNOWLEDGE_AND_ADVANCE|PROBE|REDIRECT, `response_text`).
    Trusted-mentor tone, never grades out loud or says "great answer!". Uses
@@ -140,37 +156,118 @@ data through Cloud SQL (not direct calls between each other).
    stripped exception — no longer needed since Gemini structured output
    doesn't require a tool-use workaround).
 
-3. **`evaluator.py` — scores one answer.** Runs concurrently with the
-   interviewer via `asyncio.gather()`. Output: `TurnEvaluation` (scored
-   rubric dimensions 1-5 w/ rationale + quote, overall, 1-2 notable
-   strengths/gaps). **Never scores delivery/filler words/accent — substance
+3. **`evaluator.py` — scores one answer,** after it is saved (see "Saving and
+   scoring answers" below). Output: `TurnEvaluation` (scored
+   rubric dimensions 1-5 w/ rationale + quote, overall, 0-2 notable
+   strengths, 1-2 gaps). **Never scores delivery/filler words/accent — substance
    only.**
 
 4. **`reporter.py` — full session report,** once at completion. Output:
-   `SessionReport` (overall, category_breakdown, 2-3 strengths, 2-3 growth
-   areas w/ quotes, 3 concrete next steps). 2nd-person, warm-but-direct,
+   `SessionReport` (overall, category_breakdown, 0-3 strengths, 2-3 growth
+   areas w/ quotes, 3 concrete next steps). It is given each whole answer with the evaluator's
+   skill scores, rationales and quotes. Question labels use positions in the original interview.
+   Quotes are not yet checked by code. 2nd-person, warm-but-direct,
    never sycophantic, never vague ("good communication" fails the bar).
 
 **Not one of the four, but also lives here and also calls Gemini:**
 `job_posting_parser.py` — parses a stored job posting's raw text into
 `JobPostingFacts` (required/preferred skills, responsibilities, seniority
 signals). Not called at session-plan build time directly; lazily invoked
-and cached from `sessions/router.py::_load_profile` the first time a
-session is created for a profile that has an unparsed job posting, then the
-parsed facts are persisted so it never re-parses.
+and cached from `sessions/service.py::load_profile` the first time a
+session uses an unparsed job posting, then the parsed facts are persisted for
+reuse. A high school profile uses a saved posting only when the request selects
+it by ID. The resume parser treats the attached PDF as supplied data.
+
+**Skills:** seven, defined in `planner_prompt.py` and listed as `Skill` in
+`core/schemas/session.py`. New plans and evaluations use only these. The
+evaluation schema requires one score per attached skill, or one to three
+distinct scores when an older question has no recognized skills. A new plan
+requires at least one question. Stored empty plans and plans or evaluations
+with older skill names still load.
 
 **Shared plumbing:** all Gemini calls go through `call_gemini()` in
 `app/services/gemini_client.py` — never call
 `client.models.generate_content()` elsewhere. Structured output passes the
 assistant's Pydantic `response_model` directly as `response_schema`
 (`response_mime_type="application/json"`) — no hand-written JSON-schema
-tool definitions, unlike the old Anthropic tool-use approach. One retry on
-validation failure (error appended to `contents`, re-raises on second
-failure → clean 502/500 from the global error handler). No manual prompt-
+tool definitions, unlike the old Anthropic tool-use approach. No manual prompt-
 caching code — Vertex AI's implicit caching (on by default, ~90% discount
 on repeated-prefix tokens above ~2048 tokens) covers what the old
 `cache_control: ephemeral` breakpoint did, with no code required;
 `usage_metadata.cached_content_token_count` is logged for visibility.
+
+### AI time limits, retries and errors
+
+Each call names a task. `app/services/ai_limits.py` gives each task a total
+time limit (15 to 60 seconds) covering every attempt and wait. The limits are
+estimates until real calls are measured, and they apply per task: one request
+that runs several tasks can take their sum.
+
+| Failure | Attempts | Then the caller gets | HTTP response |
+|---|---|---|---|
+| 429, 408, 500, 502, 503, 504 | up to 3, backoff with jitter | `APIError` | 502 |
+| Network error | up to 3, backoff with jitter | `AIUnavailableError` | 502 |
+| Output does not match the schema | 2, with a fixed message added | `AIOutputError` | 502 |
+| Other API status (400, 403, 404...) | 1 | `APIError` | 502 |
+| Google credentials | 1 | `GoogleAuthError` | 502 |
+| Time limit reached | no more | `AITimeoutError` | 504 |
+| Anything else | 1 | the exception | 500 |
+
+A retry is skipped when less than 3 seconds would be left for it. Some routers
+catch exceptions broadly and answer with their own status instead.
+
+The SDK is pinned (`google-genai==2.8.0`) and told to make one attempt. Its
+timeout covers each network read, not the whole call, so each attempt also runs
+in a thread that is abandoned at the deadline.
+
+### Saving and scoring answers
+
+`app/api/sessions/`: `answers.py` holds the rules for saving answers and ending a
+session, `scoring.py` scores saved answers, and `service.py` creates sessions.
+
+**Saving.** The browser sends the question index, the text and `base_version`, the
+last version it saw (0 if none). One short transaction locks the session row, then
+the answers:
+
+| Situation | Result |
+|---|---|
+| Session is not in progress | 409 |
+| Index out of range, or past the next question with nothing saved | 422 |
+| Same text as saved | The saved answer (a retry) |
+| `base_version` matches | Saved, version goes up, old score cleared |
+| `base_version` is out of date | 409 with the current answer |
+
+Blank text is a skip. It follows the same rules.
+
+**Scoring** happens after saving, in its own request, with no transaction open
+during the AI call. `evaluation_status` is `not_needed` (blank), `pending`, `scored`
+or `failed` (can be retried). A score is saved only if the answer's version is still
+the one that was scored.
+
+**Finishing** locks the answers, which can still be scored. Answering the last
+question does not finish the interview. Finishing twice returns the same result.
+
+**Reports** need a finished session. Answers with no score are tried first. Any
+that still fail are listed in `unscored_turns`, which is saved with the report. If
+none could be scored, no report is saved. A session keeps its first report.
+
+A turn's `created_at` is when the question was first answered (or skipped, until it
+is answered). Activity counts use it, and edits don't move it.
+
+### Request IDs and logs
+
+`app/middleware/request_context.py` gives every request a new ID (a caller's
+header is ignored), returns it as `X-Request-ID` and as `request_id` in error
+bodies, and answers unhandled errors. Logs from `app.*` are one JSON object per
+line (`app/log_config.py`), which replaces uvicorn's access log:
+
+- `ai_attempt`: task, prompt version, model, duration, tokens, attempt number,
+  result, whether it will retry, error type and status code.
+- `request`: method, route pattern, status, duration.
+
+Logs never hold prompts, answers, resume text, emails, tokens or exception
+messages. Exceptions appear as their types and code locations. Each prompt has a
+`*_PROMPT_VERSION` constant beside it; change it when the prompt changes.
 
 ---
 
@@ -178,14 +275,18 @@ on repeated-prefix tokens above ~2048 tokens) covers what the old
 
 ```
 GET    /api/health
-POST   /api/sessions                  → create session + plan
-POST   /api/sessions/{id}/turns       → submit answer → interviewer + evaluator (concurrent)
-PATCH  /api/sessions/{id}             → update status (end early)
+POST   /api/sessions/                 → create session + plan (optional Idempotency-Key header)
+POST   /api/sessions/{id}/turns       → save an answer or a skip, no AI call
+POST   /api/sessions/{id}/turns/{index}/evaluate   → score a saved answer
+POST   /api/sessions/{id}/finish      → finish, saving a last unsaved answer with it
+PATCH  /api/sessions/{id}             → abandon an unfinished session, nothing else
 POST   /api/resume/parse              → parse uploaded PDF into ResumeFacts
-POST   /api/reports/{session_id}      → generate full report from all turns
+POST   /api/reports/{session_id}      → the saved report, or write it (finished sessions only)
+GET    /api/reports/{session_id}      → the saved report
 
 GET    /api/sessions/                 → list current user's completed sessions (history)
-GET    /api/sessions/{id}             → session detail incl. turns (history)
+GET    /api/sessions/unfinished       → newest session still in progress, or null
+GET    /api/sessions/{id}             → session detail incl. plan and turns (history, resuming)
 GET    /api/sessions/stats, /weekly-progress, /focus-area   → dashboard
 GET/PUT /api/sessions/weekly-goal
 POST   /api/sessions/{id}/transcriptions             → upload WAV audio (needs VOICE_BUCKET)
@@ -219,13 +320,12 @@ check_revoked=True)` — `check_revoked=True` is deliberate, not the default,
 so a disabled/revoked account is rejected immediately instead of up to an
 hour later. Returns the token's `sub`/`uid` claim as `user_id`
 (`app_users.id`, preserved from Supabase at import time). `/api/champion/*`
-requires the same bearer token plus an email on the allowlist in
+requires the same bearer token plus a **verified** email on the allowlist in
 `app/admin_emails.py`, compared case- and whitespace-insensitively by
-`is_admin_email()` and enforced by `require_champion_user` in
-`app/dependencies.py`, independent of the frontend guard below. The email is
-read out of the verified token (`claims_email()`), never from the request, and
-custom claims no longer grant champion access at all — editing that file is the
-only way in, so nobody can sign themselves up as a champion.
+`is_admin_email()`. `is_champion()` in `app/dependencies.py` applies the check,
+independent of the frontend guard below. It reads the token's own `email` and
+`email_verified` claims, never the request or `user_metadata`. Role claims grant
+no champion access.
 
 **Frontend route protection (`yns-web/middleware.ts`):**
 `PROTECTED_PREFIXES = ["/onboarding", "/dashboard", "/sessions", "/champion"]`
@@ -299,7 +399,7 @@ Data comes from the API:
 `yns-api/app/api/sessions/router.py` (`list_sessions`, `get_session_detail`)
 reads via SQLAlchemy/Cloud SQL (`get_sessions_for_user`,
 `get_turns_for_session` in `app/services/session_store.py`), with an
-ownership check (`_get_owned_session`) so one user can't fetch another's
+ownership check (`get_owned_session` in `sessions/service.py`) so one user can't fetch another's
 session by id.
 
 `app/sessions/[id]/page.tsx` and `app/sessions/[id]/report/page.tsx` are
@@ -335,7 +435,8 @@ non-champions to `/dashboard`), and `require_champion_user` in
 backend does not trust either frontend gate).
 
 Champion access is an **email allowlist**, `ADMIN_EMAILS` in
-`yns-api/app/admin_emails.py` — not a database column, not a token claim. Add
+`yns-api/app/admin_emails.py` — not a database column, not a role claim. The
+account's email must also be verified. Add
 an address there and redeploy the API to grant it; delete the line to revoke it
 (checked per request, so it takes effect immediately, unlike the custom claims
 this replaced). Comparison is case- and whitespace-insensitive.
@@ -374,7 +475,12 @@ a stored duration.
   code" verification): `POST /api/auth/otp/start` emails a 6-digit code via
   Resend, then `POST /api/auth/otp/verify` checks it, creates the Firebase
   user server-side (`email_verified=True`), and returns a custom token the
-  client signs in with via `signInWithCustomToken`. `app/auth/callback/route.ts`
+  client signs in with via `signInWithCustomToken`. With `OTP_BYPASS` on (allowed
+  only in the staging project) no code is sent or checked, except for a
+  Champion-listed email, and the account is created with `email_verified=False`.
+  Limits per email, listed or not: a new code at most every 30 seconds, at most
+  10 codes in any 24 hours, and 5 guesses per code. Only the newest code works,
+  and a successful sign-up deletes them all. `app/auth/callback/route.ts`
   (the old Supabase PKCE callback route) was deleted — it was already dead
   code before Phase 3 (sign-up used `verifyOtp`, not a redirect) and had no
   Firebase equivalent need.

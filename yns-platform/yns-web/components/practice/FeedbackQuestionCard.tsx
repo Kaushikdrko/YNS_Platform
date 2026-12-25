@@ -16,10 +16,12 @@ function getScoreClasses(score?: number) {
 
 type FeedbackQuestionCardProps = {
   item: InterviewFeedbackItem;
+  isScoring: boolean;
 };
 
-export function FeedbackQuestionCard({ item }: FeedbackQuestionCardProps) {
+export function FeedbackQuestionCard({ item, isScoring }: FeedbackQuestionCardProps) {
   const wasScored = typeof item.score === 'number';
+  const isWaiting = isScoring && !wasScored && item.userAnswer.trim() !== '';
 
   return (
     <Card className="overflow-hidden rounded-xl border-[#e8ded4]">
@@ -29,7 +31,7 @@ export function FeedbackQuestionCard({ item }: FeedbackQuestionCardProps) {
           <CardTitle className="mt-3 text-lg font-extrabold leading-7 text-[#271f1b]">{item.questionText}</CardTitle>
         </div>
         <Badge className={cn('shrink-0 border-0 px-3 py-1 text-sm font-extrabold', getScoreClasses(item.score))}>
-          {typeof item.score === 'number' ? `${item.score}%` : 'Not scored'}
+          {typeof item.score === 'number' ? `${item.score}%` : isWaiting ? 'Scoring...' : 'Not scored'}
         </Badge>
       </CardHeader>
 
@@ -90,7 +92,11 @@ export function FeedbackQuestionCard({ item }: FeedbackQuestionCardProps) {
           </>
         ) : (
           <p className="text-sm font-semibold text-[#8a7c75]">
-            Skipped questions are not scored and do not affect your feedback report.
+            {isWaiting
+              ? 'Scoring...'
+              : item.userAnswer.trim()
+              ? 'This answer is not scored.'
+              : 'Skipped questions are not scored and do not affect your feedback report.'}
           </p>
         )}
       </CardContent>

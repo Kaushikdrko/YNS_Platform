@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from fastapi import HTTPException
 
-from app.api.sessions import router as sessions
+from app.api.sessions import service as sessions
 from app.api.sessions.models import CreateSessionRequest
 from app.core.schemas.session import SessionPlan
 from app.core.schemas.student import StudentProfile, JobPostingFacts
@@ -20,15 +20,41 @@ def test_general_behavioral_ignores_saved_posting(monkeypatch):
     })
     parser = Mock()
     monkeypatch.setattr(sessions, "parse_job_posting_text", parser)
-    profile = sessions._load_profile("student", use_job_posting=False)
+    profile = sessions.load_profile("student", use_job_posting=False)
     assert profile.job_posting_facts is None
     parser.assert_not_called()
+
+
+@pytest.mark.parametrize("cached_facts", [None, {"required_skills": ["Mapping"]}])
+def test_high_school_only_uses_a_posting_when_selected(monkeypatch, cached_facts):
+    raw = {
+        "user_id": "student",
+        "user_type": "high_school",
+        "job_posting_id": "posting",
+        "job_posting_company": "Example Co",
+        "job_posting_description": "Survey the park.",
+        "job_posting_parsed_facts": cached_facts,
+    }
+    read = Mock(return_value=raw)
+    parser = Mock(return_value=JobPostingFacts(required_skills=["Mapping"]))
+    monkeypatch.setattr(sessions, "get_student_profile", read)
+    monkeypatch.setattr(sessions, "parse_job_posting_text", parser)
+    monkeypatch.setattr(sessions, "write_job_posting_parsed_facts", Mock())
+
+    assert sessions.load_profile("student").job_posting_facts is None
+    parser.assert_not_called()
+
+    selected = sessions.load_profile("student", job_posting_id="posting")
+    read.assert_called_with("student", "posting")
+    assert selected.job_posting_facts.company == "Example Co"
+    assert selected.job_posting_facts.required_skills == ["Mapping"]
+    assert parser.call_count == (0 if cached_facts else 1)
 
 
 def test_selected_posting_must_belong_to_user(monkeypatch):
     monkeypatch.setattr(sessions, "get_student_profile", lambda *args: {"job_posting_id": None})
     with pytest.raises(HTTPException) as error:
-        sessions._load_profile("student", job_posting_id="someone-elses-posting")
+        sessions.load_profile("student", job_posting_id="someone-elses-posting")
     assert error.value.status_code == 404
 
 
@@ -38,7 +64,7 @@ def test_selected_posting_parse_failure_does_not_silently_generate_generic_quest
     })
     monkeypatch.setattr(sessions, "parse_job_posting_text", Mock(side_effect=RuntimeError("Unavailable")))
     with pytest.raises(HTTPException) as error:
-        sessions._load_profile("student", job_posting_id="posting")
+        sessions.load_profile("student", job_posting_id="posting")
     assert error.value.status_code == 502
 
 
@@ -46,11 +72,11 @@ def test_session_saves_selected_posting_snapshot(monkeypatch):
     facts = JobPostingFacts(company="Acme", job_title="Team lead", responsibilities=["Mentor colleagues"])
     profile = StudentProfile(student_id="student", career_stage="college_student", job_posting_facts=facts)
     load = Mock(return_value=profile)
-    monkeypatch.setattr(sessions, "_load_profile", load)
+    monkeypatch.setattr(sessions, "load_profile", load)
     monkeypatch.setattr(sessions, "plan_session", Mock(return_value=SessionPlan(session_type="behavioral", questions=[])))
     write = Mock(return_value={"id": "session"})
     monkeypatch.setattr(sessions, "write_session", write)
-    sessions.create_session(CreateSessionRequest(session_type="behavioral", job_posting_id="posting"), "student")
+    sessions.create_session("student", CreateSessionRequest(session_type="behavioral", job_posting_id="posting"), None)
     load.assert_called_once_with("student", True, "posting")
     assert write.call_args.args[0]["session_plan"]["job_posting_context"]["company"] == "Acme"
 

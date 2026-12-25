@@ -29,7 +29,7 @@ import { SearchableSelectInput } from '@/components/onboarding/SearchableSelectI
 import { StepHeader } from '@/components/onboarding/StepHeader';
 import { FIELD_OPTIONS, MAJOR_OPTIONS, MAJOR_OR_FIELD_OPTIONS } from '@/lib/onboarding-options';
 import { submitOnboarding } from '@/app/actions/student';
-import { defaultValues, hasValidResumeFile, onboardingSchema, splitList } from '@/lib/validations/onboarding';
+import { defaultValues, hasValidResumeFile, onboardingSchema, purposeError, splitList } from '@/lib/validations/onboarding';
 import type { OnboardingFormValues, OnboardingSubmission, UserType } from '@/types/onboarding';
 
 type FieldName = keyof OnboardingFormValues;
@@ -111,6 +111,7 @@ export function OnboardingForm() {
   const [submission, setSubmission] = useState<OnboardingSubmission | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [resumeWarning, setResumeWarning] = useState<string | null>(null);
   const [submitProgressIndex, setSubmitProgressIndex] = useState(0);
 
   const form = useForm<OnboardingFormValues>({
@@ -280,6 +281,11 @@ export function OnboardingForm() {
       if (!values.user_type) {
         errors.push({ name: 'user_type', message: 'Please select who you are.' });
       }
+
+      const tooLong = purposeError(values.problem_to_solve);
+      if (tooLong) {
+        errors.push({ name: 'problem_to_solve', message: tooLong });
+      }
     }
 
     if (isCollegeFlow) {
@@ -391,6 +397,7 @@ export function OnboardingForm() {
     const base = {
       name: values.name.trim(),
       user_type: values.user_type as UserType,
+      problem_to_solve: values.problem_to_solve.trim(),
     };
 
     if (values.user_type === 'high_school') {
@@ -477,6 +484,13 @@ export function OnboardingForm() {
     setSubmitProgressIndex(submitProgressSteps.length - 1);
     setSubmission(finalObject);
     setCompleted(true);
+
+    // Stay here so the student can read that the resume wasn't saved.
+    if (result.warning) {
+      setResumeWarning(result.warning);
+      return;
+    }
+
     router.push('/dashboard');
   };
 
@@ -501,6 +515,21 @@ export function OnboardingForm() {
             <Alert className="rounded-2xl border-emerald-100 bg-emerald-50 px-5 py-4 text-base text-emerald-800">
               Your onboarding profile has been saved.
             </Alert>
+            {resumeWarning ? (
+              <div className="mt-4 space-y-4">
+                <Alert role="alert" className="rounded-2xl border-amber-200 bg-amber-50 px-5 py-4 text-base text-amber-900">
+                  {resumeWarning}
+                </Alert>
+                <Button
+                  type="button"
+                  onClick={() => router.push('/dashboard')}
+                  className="h-11 w-full gap-2 rounded-xl bg-indigo-500 px-6 text-base font-bold text-white hover:bg-indigo-600 sm:w-auto"
+                >
+                  Go to dashboard
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -558,6 +587,19 @@ export function OnboardingForm() {
                                   <OptionCard id="recent_grad" title="Recent graduate" description="Job-ready and interview prepping" icon={BriefcaseBusiness} selected={field.value === 'recent_grad'} />
                                 </RadioGroup>
                               </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        </FormField>
+
+                        <FormField control={form.control} name="problem_to_solve">
+                          {({ field }) => (
+                            <FormItem>
+                              <FormLabel>What problem do you want to solve?</FormLabel>
+                              <FormControl>
+                                <Textarea {...field} />
+                              </FormControl>
+                              <FormDescription>Optional. A sentence or two is enough, and it&apos;s fine if you&apos;re still working it out.</FormDescription>
                               <FormMessage />
                             </FormItem>
                           )}

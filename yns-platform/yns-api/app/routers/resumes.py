@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -6,9 +8,15 @@ from app.database import get_db
 from app.dependencies import get_current_student, require_user_ownership
 from app.models import Resume
 from app.schemas.resume import ResumeResponse
-from app.services.resume_upload import try_parse_resume, upload_and_store_resume
+from app.services.resume_upload import (
+    ResumeTooLarge,
+    read_upload,
+    try_parse_resume,
+    upload_and_store_resume,
+)
 
 router = APIRouter(prefix="/resumes", tags=["resumes"])
+logger = logging.getLogger(__name__)
 
 # Mirrors yns-web/lib/validations/onboarding.ts's allowedResumeMimeTypes.
 ALLOWED_RESUME_MIME_TYPES = frozenset(
@@ -38,7 +46,7 @@ def upload_resume(
         return UploadResumeResponse(success=False, error="Resume must be a PDF, DOC, or DOCX file.")
 
     try:
-        content = file.file.read()
+        content = read_upload(file.file)
         resume = upload_and_store_resume(
             db,
             user_id=user_id,
@@ -53,9 +61,14 @@ def upload_resume(
             parse_status=parse_status,
             parse_warning=parse_warning,
         )
+    except ResumeTooLarge:
+        return UploadResumeResponse(success=False, error="Resume must be 5 MB or smaller.")
     except Exception as exc:
         db.rollback()
-        return UploadResumeResponse(success=False, error=str(exc))
+        logger.error("resume_upload_failed", exc_info=exc)
+        return UploadResumeResponse(
+            success=False, error="We couldn't save your resume. Please try again."
+        )
 
 
 @router.get("/user/{user_id}", response_model=ResumeResponse)
