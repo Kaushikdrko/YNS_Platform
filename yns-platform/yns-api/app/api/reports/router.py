@@ -1,26 +1,22 @@
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
 
+from app.api.reports import service
 from app.api.reports.models import GenerateReportResponse
-from app.core.assistants.reporter import generate_report
+from app.api.sessions.service import get_owned_session
+from app.core.schemas.report import SessionReport
 from app.dependencies import get_current_student
-from app.services.profile_store import build_student_profile, get_student_profile
-from app.services.session_store import (
-    get_report_for_session,
-    get_session_with_plan,
-    get_turns_for_session,
-    write_report,
-)
+from app.services.session_store import get_report_for_session
 
 router = APIRouter()
 
 
-def _get_owned_session(session_id: str, user_id: str) -> dict:
-    session = get_session_with_plan(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    if session["user_id"] != user_id:
-        raise HTTPException(status_code=403, detail="Not authorized to access this session")
-    return session
+def _response(report: dict[str, Any]) -> GenerateReportResponse:
+    return GenerateReportResponse(
+        report=SessionReport(**{name: report[name] for name in SessionReport.model_fields}),
+        unscored_turns=report["unscored_turns"],
+    )
 
 
 @router.get("/{session_id}", response_model=GenerateReportResponse)
@@ -28,21 +24,13 @@ def get_report(
     session_id: str,
     user_id: str = Depends(get_current_student),
 ):
-    _get_owned_session(session_id, user_id)
+    get_owned_session(session_id, user_id)
 
     report = get_report_for_session(session_id)
     if report is None:
         raise HTTPException(status_code=404, detail="Report not found")
 
-    return GenerateReportResponse(
-        report={
-            "overall": report["overall"],
-            "category_breakdown": report["category_breakdown"],
-            "strengths": report["strengths"],
-            "growth_areas": report["growth_areas"],
-            "recommended_next_steps": report["recommended_next_steps"],
-        }
-    )
+    return _response(report)
 
 
 @router.post("/{session_id}", response_model=GenerateReportResponse)
@@ -50,29 +38,4 @@ def create_report(
     session_id: str,
     user_id: str = Depends(get_current_student),
 ):
-    session = _get_owned_session(session_id, user_id)
-
-    all_turns = get_turns_for_session(session_id)
-
-    raw_profile = get_student_profile(user_id)
-    if raw_profile is None:
-        raise HTTPException(status_code=404, detail="Profile not found — complete onboarding first")
-    profile = build_student_profile(raw_profile)
-
-    try:
-        report = generate_report(session, all_turns, profile)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    write_report(
-        {
-            "session_id": session_id,
-            "overall": report.overall,
-            "category_breakdown": [c.model_dump() for c in report.category_breakdown],
-            "strengths": report.strengths,
-            "growth_areas": report.growth_areas,
-            "recommended_next_steps": report.recommended_next_steps,
-        }
-    )
-
-    return GenerateReportResponse(report=report)
+    return _response(service.create_report(get_owned_session(session_id, user_id)))

@@ -37,3 +37,5 @@ class OnboardingSubmitRequest(BaseModel):
 class OnboardingSubmitResponse(BaseModel):
     success: bool
     error: str | None = None
+    # Set when the profile was saved but the resume was not.
+    warning: str | None = None

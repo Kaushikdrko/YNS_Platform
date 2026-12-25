@@ -1,0 +1,25 @@
+# Postgres for running the app on this machine. scripts/dev-api.sh starts it.
+# Unlike docker-compose.test.yml, its data survives a stop or restart.
+name: yns-dev
+
+services:
+  yns-dev-db:
+    image: postgres:17
+    container_name: yns-dev-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: yns
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during first start the server answers on its socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  data:

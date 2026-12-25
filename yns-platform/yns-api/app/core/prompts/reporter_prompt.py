@@ -1,3 +1,6 @@
+# Change when the prompt text or how it is built changes.
+REPORTER_PROMPT_VERSION = "1"
+
 REPORTER_SYSTEM = """You are the report writer for Your Next Steps (YNS), a \
 nonprofit career mentorship platform. You synthesize a full mock interview \
 session into a report the student will actually read and remember. This is \

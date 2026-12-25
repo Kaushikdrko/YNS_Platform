@@ -27,6 +27,9 @@ __pycache__
 docs/agentProgress.md
 docs/build-notes/
 
+# resumes saved by local runs
+.local-resumes/
+
 # local tooling downloads
 cloud-sql-proxy
 

@@ -63,6 +63,7 @@ def signup(monkeypatch):
     created: list[str] = []
     verified: list[bool] = []
     codes = FakeCodes()
+    statuses: list[int] = []
 
     def no_such_user(_email, **_kwargs):
         raise auth_otp.firebase_auth.UserNotFoundError("not found")
@@ -90,12 +91,17 @@ def signup(monkeypatch):
     set_bypass(False)
     client = TestClient(app)
 
+    def post(path, body):
+        response = client.post(path, json=body)
+        statuses.append(response.status_code)
+        return response.json()
+
     def start(email):
-        return client.post("/api/auth/otp/start", json={"email": email}).json()
+        return post("/api/auth/otp/start", {"email": email})
 
     def verify(email, code):
         body = {"email": email, "code": code, "password": "synthetic-password"}
-        return client.post("/api/auth/otp/verify", json=body).json()
+        return post("/api/auth/otp/verify", body)
 
     yield SimpleNamespace(
         start=start,
@@ -104,6 +110,7 @@ def signup(monkeypatch):
         created=created,
         verified=verified,
         codes=codes,
+        statuses=statuses,
         set_bypass=set_bypass,
     )
     app.dependency_overrides.clear()

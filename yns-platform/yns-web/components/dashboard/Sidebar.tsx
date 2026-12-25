@@ -9,6 +9,7 @@ import { signOut } from 'firebase/auth';
 
 import { getFirebaseAuth } from '@/lib/firebase/client';
 import { cn } from '@/lib/utils';
+import { clearAllDrafts } from '@/lib/answer-drafts';
 
 const navItems = [
   { label: 'Dashboard', href: '/dashboard', activePath: '/dashboard', icon: LayoutDashboard },
@@ -60,7 +61,10 @@ export function Sidebar() {
   }, [isOpen]);
 
   const handleLogout = async () => {
+    clearAllDrafts();
     await signOut(getFirebaseAuth());
+    // Again, for anything written while signing out.
+    clearAllDrafts();
     router.replace('/sign-in');
     router.refresh();
   };

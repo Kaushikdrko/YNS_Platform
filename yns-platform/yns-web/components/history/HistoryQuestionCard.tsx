@@ -4,7 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
-import type { SessionTurnDetail } from '@/lib/services/interview-assistant';
+import type { Turn } from '@/lib/services/interview-assistant';
 
 function getRatingClasses(rating?: number) {
   if (typeof rating !== 'number') return 'bg-[#f5efe8] text-[#71645e]';
@@ -15,7 +15,7 @@ function getRatingClasses(rating?: number) {
 }
 
 type HistoryQuestionCardProps = {
-  turn: SessionTurnDetail;
+  turn: Turn;
 };
 
 export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
@@ -29,7 +29,7 @@ export function HistoryQuestionCard({ turn }: HistoryQuestionCardProps) {
           <CardTitle className="mt-3 text-lg font-extrabold leading-7 text-[#271f1b]">{question.text}</CardTitle>
         </div>
         <Badge className={cn('shrink-0 border-0 px-3 py-1 text-sm font-extrabold', getRatingClasses(evaluation?.overall))}>
-          {evaluation ? `${evaluation.overall}/5` : 'Not rated'}
+          {evaluation ? `${evaluation.overall}/5` : answerText.trim() ? 'Not scored' : 'Skipped'}
         </Badge>
       </CardHeader>
 

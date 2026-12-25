@@ -4,7 +4,7 @@ from typing import Any
 from app.core.schemas.student import JobPostingFacts, ResumeFacts, StudentProfile
 from app.database import SessionLocal
 from app.models import AppUser, CareerProfile, JobPosting, Resume
-from app.services.supabase_storage import get_supabase_storage_client
+from app.services.resume_storage import read_resume
 
 """Cloud SQL access for profile, job-posting, and resume metadata.
 
@@ -132,9 +132,7 @@ def download_resume_bytes(user_id: str, resume_id: str | None = None) -> tuple[d
             "extracted_text": resume.extracted_text,
         }
 
-    pdf_bytes = get_supabase_storage_client().storage.from_("resumes").download(
-        resume_dict["storage_path"]
-    )
+    pdf_bytes = read_resume(resume_dict["storage_path"])
     return resume_dict, pdf_bytes
 
 

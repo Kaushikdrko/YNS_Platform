@@ -20,13 +20,22 @@ import { API_BASE_URL } from '@/lib/utils/api-client';
 type OtpStartResponse = { success: boolean; error?: string };
 type OtpVerifyResponse = { success: boolean; custom_token?: string; error?: string };
 
+// A server failure carries `detail` rather than `error`.
+async function readOtpResponse<T extends { error?: string }>(response: Response): Promise<T> {
+  const body = (await response.json()) as T & { detail?: unknown };
+  if (!response.ok && !body.error && typeof body.detail === 'string') {
+    return { ...body, error: body.detail };
+  }
+  return body;
+}
+
 async function startOtp(email: string): Promise<OtpStartResponse> {
   const response = await fetch(`${API_BASE_URL}/api/auth/otp/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
   });
-  return response.json();
+  return readOtpResponse(response);
 }
 
 async function verifyOtp(email: string, code: string, password: string): Promise<OtpVerifyResponse> {
@@ -35,7 +44,7 @@ async function verifyOtp(email: string, code: string, password: string): Promise
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, code, password }),
   });
-  return response.json();
+  return readOtpResponse(response);
 }
 
 interface AuthFormCardProps {

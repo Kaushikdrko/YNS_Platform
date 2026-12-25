@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -17,17 +18,42 @@ class CreateSessionResponse(BaseModel):
     session_plan: SessionPlan
 
 
-class SubmitTurnRequest(BaseModel):
+class AnswerSubmission(BaseModel):
+    model_config = {"extra": "forbid"}
+
     turn_index: int
+    # Blank means the question was skipped.
     answer_text: str
+    # The last version the browser saw, or 0 if nothing was saved yet.
+    base_version: int = Field(ge=0)
 
 
-class TurnResponse(BaseModel):
-    response_text: str
-    action: str
-    next_question: PlannedQuestion | None
-    evaluation: TurnEvaluation | None
-    session_complete: bool
+class FinishSessionRequest(BaseModel):
+    """``answer`` is a last answer that has not been saved yet.
+
+    Unknown fields are refused, because an answer sent in the wrong shape would
+    otherwise be dropped while the interview finished.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    answer: AnswerSubmission | None = None
+
+
+class FinishSessionResponse(BaseModel):
+    session_id: str
+    status: Literal["completed"]
+    completed_at: datetime | None
+
+
+class AbandonSessionRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    status: Literal["abandoned"]
+
+
+class AbandonSessionResponse(BaseModel):
+    success: bool
 
 
 class SessionSummary(BaseModel):
@@ -44,6 +70,10 @@ class SessionSummary(BaseModel):
 
 class SessionListResponse(BaseModel):
     sessions: list[SessionSummary]
+
+
+class UnfinishedSessionResponse(BaseModel):
+    session: SessionSummary | None
 
 
 class DashboardStatsResponse(BaseModel):
@@ -86,6 +116,8 @@ class SessionTurnDetail(BaseModel):
     turn_index: int
     question: PlannedQuestion
     answer_text: str
+    answer_version: int
+    evaluation_status: Literal["not_needed", "pending", "scored", "failed"]
     evaluation: TurnEvaluation | None
 
 
@@ -96,4 +128,5 @@ class SessionDetailResponse(BaseModel):
     status: str
     created_at: datetime
     completed_at: datetime | None
+    session_plan: SessionPlan
     turns: list[SessionTurnDetail]

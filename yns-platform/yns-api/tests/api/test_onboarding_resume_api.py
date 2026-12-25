@@ -1,0 +1,220 @@
+"""Onboarding and resume upload when storage, the database or the AI fails.
+
+A fake session stands in for Postgres and records whether a transaction is open.
+tests/integration/test_onboarding_resume.py covers the same against a database.
+"""
+
+import json
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.database import get_db
+from app.dependencies import get_current_claims
+from app.main import app
+from app.models import Resume
+from app.services import resume_upload
+
+USER_ID = "22222222-2222-4222-8222-222222222222"
+SECRET = "supabase said: bucket secret-detail"
+PAYLOAD = {
+    "name": "Maya",
+    "user_type": "college",
+    "career_profile": {"major": "Biology", "target_field": "Research"},
+}
+
+
+class FakeQuery:
+    def filter(self, *_):
+        return self
+
+    order_by = filter
+
+    def first(self):
+        return None
+
+
+class FakeSession:
+    """Just enough of a Session. Any read or write opens a transaction."""
+
+    def __init__(self):
+        self.open = False
+        self.pending = []
+        self.committed = []
+        self.fail_on = None
+
+    def get(self, *_):
+        self.open = True
+
+    def query(self, *_):
+        self.open = True
+        return FakeQuery()
+
+    def add(self, row):
+        self.open = True
+        self.pending.append(row)
+
+    def flush(self):
+        for row in self.pending:
+            if isinstance(row, self.fail_on or ()):
+                raise RuntimeError(SECRET)
+            row.id = row.id or str(uuid.uuid4())
+
+    def expunge(self, _row):
+        pass
+
+    def commit(self):
+        self.committed += self.pending
+        self.pending, self.open = [], False
+
+    def rollback(self):
+        self.pending, self.open = [], False
+
+
+@pytest.fixture
+def db():
+    session = FakeSession()
+    app.dependency_overrides[get_db] = lambda: session
+    app.dependency_overrides[get_current_claims] = lambda: {
+        "sub": USER_ID,
+        "email": "maya@example.org",
+    }
+    yield session
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def storage(db, monkeypatch):
+    """In-memory storage and parser that must not run inside a transaction."""
+    files = {}
+    # Collected, not asserted in place: the upload code catches exceptions.
+    inside_transaction = []
+
+    def check(step):
+        if db.open:
+            inside_transaction.append(step)
+
+    def save(path, content, _mime_type):
+        check("upload")
+        files[path] = content
+
+    def read(path):
+        check("download")
+        return files[path]
+
+    class Facts:
+        def model_dump_json(self):
+            return "{}"
+
+    def parse(_content):
+        check("AI call")
+        return Facts()
+
+    monkeypatch.setattr(resume_upload, "save_resume", save)
+    monkeypatch.setattr(resume_upload, "read_resume", read)
+    monkeypatch.setattr(resume_upload, "delete_resume", files.pop)
+    monkeypatch.setattr(resume_upload, "parse_resume_pdf", parse)
+    monkeypatch.setattr(resume_upload, "write_resume_extracted_text", lambda *_: None)
+    yield files
+    assert inside_transaction == []
+
+
+def submit(payload=None):
+    return TestClient(app).post(
+        "/api/onboarding/submit",
+        data={"payload": payload or json.dumps(PAYLOAD)},
+        files={"resume_file": ("cv.pdf", b"%PDF-1.4", "application/pdf")},
+    ).json()
+
+
+def upload():
+    return TestClient(app).post(
+        "/api/resumes", files={"file": ("cv.pdf", b"%PDF-1.4", "application/pdf")}
+    ).json()
+
+
+def resumes(db):
+    return [row for row in db.committed if isinstance(row, Resume)]
+
+
+def fail(*_):
+    raise RuntimeError(SECRET)
+
+
+def test_a_resume_is_saved_after_the_profile(db, storage):
+    assert submit() == {"success": True, "error": None, "warning": None}
+    assert len(resumes(db)) == 1
+    assert len(storage) == 1
+
+
+def test_a_failed_upload_keeps_the_profile_and_warns(db, storage, monkeypatch):
+    monkeypatch.setattr(resume_upload, "save_resume", fail)
+
+    result = submit()
+
+    assert result["success"] is True
+    assert "couldn't save your resume" in result["warning"]
+    assert SECRET not in json.dumps(result)
+    assert db.committed, "the profile was not committed"
+    assert not resumes(db)
+
+
+def test_a_failed_resume_row_removes_the_file(db, storage):
+    db.fail_on = Resume
+
+    result = submit()
+
+    assert result["success"] is True
+    assert result["warning"]
+    assert db.committed and not resumes(db)
+    assert storage == {}
+
+
+def test_a_failed_resume_commit_keeps_the_file(db, storage, monkeypatch):
+    # The server may have committed before the connection dropped.
+    monkeypatch.setattr(db, "commit", fail)
+
+    result = upload()
+
+    assert result["success"] is False
+    assert len(storage) == 1
+    assert not db.open
+
+
+def test_a_failed_analysis_still_saves_without_a_raw_error(db, storage, monkeypatch):
+    monkeypatch.setattr(resume_upload, "parse_resume_pdf", fail)
+
+    result = upload()
+
+    assert result["success"] is True
+    assert result["parse_status"] == "failed"
+    assert SECRET not in json.dumps(result)
+
+
+def test_a_failed_profile_save_has_a_fixed_message(db, storage, monkeypatch):
+    monkeypatch.setattr(db, "commit", fail)
+
+    result = submit()
+
+    assert result["success"] is False
+    assert result["error"] == "We couldn't save your profile. Please try again."
+    assert storage == {}
+
+
+def test_an_unreadable_payload_is_not_echoed(db, storage):
+    result = submit(json.dumps({"name": "private-name"}))
+
+    assert result["success"] is False
+    assert "private-name" not in result["error"]
+    assert "pydantic" not in result["error"]
+
+
+def test_a_failed_resume_upload_has_a_fixed_message(db, storage, monkeypatch, caplog):
+    monkeypatch.setattr(resume_upload, "save_resume", fail)
+
+    result = upload()
+
+    assert result["success"] is False
+    assert result["error"] == "We couldn't save your resume. Please try again."
+    assert any(record.message == "resume_upload_failed" for record in caplog.records)

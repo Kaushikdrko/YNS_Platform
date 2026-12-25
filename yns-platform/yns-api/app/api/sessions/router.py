@@ -1,51 +1,37 @@
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
+from app.api.champion.domain import MAX_SESSION_SECONDS
+from app.api.sessions import answers, scoring, service
 from app.api.sessions.models import (
+    AbandonSessionRequest,
+    AbandonSessionResponse,
+    AnswerSubmission,
     CreateSessionRequest,
     CreateSessionResponse,
     DashboardStatsResponse,
+    FinishSessionRequest,
+    FinishSessionResponse,
     FocusAreaResponse,
     SessionDetailResponse,
     SessionListResponse,
     SessionSummary,
     SessionTurnDetail,
-    SubmitTurnRequest,
-    TurnResponse,
+    UnfinishedSessionResponse,
     WeeklyGoalResponse,
     WeeklyGoalUpdateRequest,
     WeeklyProgressResponse,
 )
-from app.core.assistants.evaluator import evaluate_turn
-from app.core.assistants.interviewer import get_interviewer_response
-from app.core.assistants.job_posting_parser import parse_job_posting_text
-from app.core.assistants.planner import plan_session
-from app.core.schemas.session import PlannedQuestion
-from app.core.schemas.student import JobPostingFacts
-from app.services.resume_parser import parse_resume_pdf
 from app.dependencies import get_current_student
-from app.services.profile_store import (
-    build_student_profile,
-    download_resume_bytes,
-    get_latest_resume_metadata,
-    get_student_profile,
-    write_job_posting_parsed_facts,
-    write_resume_extracted_text,
-)
 from app.services.session_store import (
-    get_last_n_turns,
     get_dashboard_stats_for_user,
     get_focus_area_for_user,
-    get_session_with_plan,
     get_sessions_for_user,
-    get_weekly_progress_for_user,
     get_turns_for_session,
     get_turns_for_sessions,
-    update_session_status,
-    write_session,
-    write_turn,
+    get_unfinished_session,
+    get_weekly_progress_for_user,
 )
 from app.services.weekly_goals import (
     get_weekly_goal_for_user,
@@ -53,91 +39,6 @@ from app.services.weekly_goals import (
 )
 
 router = APIRouter()
-
-
-def _storage_session_type(session_type: str) -> str:
-    # The live database check constraint predates resume and job-posting modes.
-    # Keep the column compatible while session_plan retains the specific mode.
-    return "mixed" if session_type in {"resume", "job_posting"} else session_type
-
-
-def _load_profile(user_id: str, use_job_posting: bool = True, job_posting_id: str | None = None):
-    raw = get_student_profile(user_id, job_posting_id) if job_posting_id else get_student_profile(user_id)
-    if raw is None:
-        raise HTTPException(status_code=404, detail="Profile not found — complete onboarding first")
-
-    if job_posting_id and not raw.get("job_posting_id"):
-        raise HTTPException(status_code=404, detail="Job posting not found")
-    if not use_job_posting:
-        raw = {**raw, "job_posting_id": None, "job_posting_parsed_facts": None}
-
-    if (
-        raw.get("job_posting_id")
-        and raw.get("job_posting_description")
-        and not raw.get("job_posting_parsed_facts")
-    ):
-        # Best-effort: an unparseable job posting shouldn't block practice.
-        try:
-            facts = parse_job_posting_text(
-                raw["job_posting_description"],
-                company=raw.get("job_posting_company"),
-                job_title=raw.get("job_posting_title"),
-            )
-        except Exception as exc:
-            if job_posting_id:
-                raise HTTPException(status_code=502, detail="Unable to analyze the job description. Please try again.") from exc
-            facts = None
-
-        if facts is not None:
-            write_job_posting_parsed_facts(raw["job_posting_id"], facts.model_dump())
-            raw["job_posting_parsed_facts"] = facts.model_dump()
-
-    return build_student_profile(raw)
-
-
-def _is_pdf_resume(resume: dict) -> bool:
-    file_name = resume.get("file_name") or ""
-    return resume.get("mime_type") == "application/pdf" or file_name.lower().endswith(".pdf")
-
-
-def _ensure_resume_ready_for_session(user_id: str) -> None:
-    resume = get_latest_resume_metadata(user_id)
-
-    if resume is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Upload a PDF resume before starting resume-based questions.",
-        )
-
-    if resume.get("extracted_text"):
-        return
-
-    if not _is_pdf_resume(resume):
-        raise HTTPException(
-            status_code=400,
-            detail="Resume-based questions require a parsed PDF resume. Please upload a PDF resume.",
-        )
-
-    try:
-        resume_row, pdf_bytes = download_resume_bytes(user_id, resume["id"])
-        facts = parse_resume_pdf(pdf_bytes)
-        write_resume_extracted_text(resume_row["id"], facts.model_dump_json())
-    except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except Exception as exc:
-        raise HTTPException(
-            status_code=502,
-            detail="Resume parsing failed. Try uploading the resume again before starting resume-based questions.",
-        ) from exc
-
-
-def _get_owned_session(session_id: str, user_id: str) -> dict:
-    session = get_session_with_plan(session_id)
-    if session is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    if session["user_id"] != user_id:
-        raise HTTPException(status_code=403, detail="Not authorized to access this session")
-    return session
 
 
 def _session_matches_query(session: dict, turns: list[dict], query: str) -> bool:
@@ -211,7 +112,27 @@ def _session_duration_minutes(session: dict) -> int | None:
         return None
 
     total_seconds = (end - start).total_seconds()
+    if total_seconds > MAX_SESSION_SECONDS:
+        # Left and resumed later, so the span is not time spent practicing.
+        return None
     return max(1, round(total_seconds / 60)) if total_seconds > 0 else 0
+
+
+def _session_summary(session: dict, turns: list[dict]) -> SessionSummary:
+    ratings = [rating for rating in (_turn_rating(t) for t in turns) if rating is not None]
+    session_plan = session["session_plan"]
+
+    return SessionSummary(
+        session_id=session["id"],
+        session_type=session_plan.get("session_type") or session["session_type"],
+        status=session["status"],
+        created_at=session["created_at"],
+        completed_at=session.get("completed_at"),
+        question_count=len(session_plan["questions"]),
+        answered_count=sum(1 for turn in turns if turn["answer_text"].strip()),
+        average_rating=(sum(ratings) / len(ratings)) if ratings else None,
+        duration_minutes=_session_duration_minutes(session),
+    )
 
 
 @router.get("/", response_model=SessionListResponse)
@@ -234,24 +155,7 @@ def list_sessions(
         if has_query and not _session_matches_query(session, turns, q or ""):
             continue
 
-        ratings = [rating for rating in (_turn_rating(t) for t in turns) if rating is not None]
-        session_plan = session["session_plan"]
-
-        summaries.append(
-            SessionSummary(
-                session_id=session["id"],
-                session_type=session_plan.get("session_type") or session["session_type"],
-                status=session["status"],
-                created_at=session["created_at"],
-                completed_at=session.get("completed_at"),
-                question_count=len(session_plan["questions"]),
-                answered_count=sum(
-                    1 for turn in turns if str(turn.get("answer_text") or "").strip()
-                ),
-                average_rating=(sum(ratings) / len(ratings)) if ratings else None,
-                duration_minutes=_session_duration_minutes(session),
-            )
-        )
+        summaries.append(_session_summary(session, turns))
 
     return SessionListResponse(sessions=summaries)
 
@@ -287,13 +191,22 @@ def get_focus_area(user_id: str = Depends(get_current_student)):
     return FocusAreaResponse(**get_focus_area_for_user(user_id))
 
 
+@router.get("/unfinished", response_model=UnfinishedSessionResponse)
+def get_unfinished(user_id: str = Depends(get_current_student)):
+    session = get_unfinished_session(user_id)
+    if session is None:
+        return UnfinishedSessionResponse(session=None)
+    return UnfinishedSessionResponse(
+        session=_session_summary(session, get_turns_for_session(session["id"]))
+    )
+
+
 @router.get("/{session_id}", response_model=SessionDetailResponse)
 def get_session_detail(
     session_id: str,
     user_id: str = Depends(get_current_student),
 ):
-    session = _get_owned_session(session_id, user_id)
-    turns = get_turns_for_session(session_id)
+    session = service.get_owned_session(session_id, user_id)
 
     return SessionDetailResponse(
         session_id=session["id"],
@@ -302,134 +215,57 @@ def get_session_detail(
         status=session["status"],
         created_at=session["created_at"],
         completed_at=session.get("completed_at"),
-        turns=[
-            SessionTurnDetail(
-                turn_index=t["turn_index"],
-                question=PlannedQuestion(**t["question"]),
-                answer_text=t["answer_text"] or "",
-                evaluation=t["evaluation"],
-            )
-            for t in turns
-        ],
+        session_plan=session["session_plan"],
+        turns=get_turns_for_session(session_id),
     )
 
 
 @router.post("/", response_model=CreateSessionResponse)
 def create_session(
     body: CreateSessionRequest,
+    idempotency_key: str | None = Header(default=None, min_length=1, max_length=200),
     user_id: str = Depends(get_current_student),
 ):
-    if body.session_type == "resume":
-        _ensure_resume_ready_for_session(user_id)
-
-    profile = _load_profile(user_id, body.use_job_posting, body.job_posting_id)
-    plan = plan_session(profile, body.session_type)
-    plan.job_posting_context = profile.job_posting_facts
-    plan.use_job_posting = body.use_job_posting
-
-    row = write_session(
-        {
-            "user_id": user_id,
-            "session_type": _storage_session_type(body.session_type),
-            "status": "in_progress",
-            "session_plan": plan.model_dump(),
-        }
-    )
-
-    return CreateSessionResponse(session_id=row["id"], session_plan=plan)
+    session = service.create_session(user_id, body, idempotency_key)
+    return CreateSessionResponse(session_id=session["id"], session_plan=session["session_plan"])
 
 
-@router.post("/{session_id}/turns", response_model=TurnResponse)
+@router.post("/{session_id}/turns", response_model=SessionTurnDetail)
 def submit_turn(
     session_id: str,
-    body: SubmitTurnRequest,
+    body: AnswerSubmission,
     user_id: str = Depends(get_current_student),
 ):
-    session = _get_owned_session(session_id, user_id)
-    questions = session["session_plan"]["questions"]
-    current_q = PlannedQuestion(**questions[body.turn_index])
-    answer_text = body.answer_text.strip()
-
-    if not answer_text:
-        write_turn(
-            {
-                "session_id": session_id,
-                "turn_index": body.turn_index,
-                "question": current_q.model_dump(),
-                "answer_text": "",
-                "evaluation": None,
-            }
-        )
-
-        next_index = body.turn_index + 1
-        if next_index >= len(questions):
-            update_session_status(session_id, "completed")
-            next_question = None
-            session_complete = True
-        else:
-            next_question = PlannedQuestion(**questions[next_index])
-            session_complete = False
-
-        return TurnResponse(
-            response_text="Question skipped.",
-            action="SKIP",
-            next_question=next_question,
-            evaluation=None,
-            session_complete=session_complete,
-        )
-
-    profile = _load_profile(user_id, use_job_posting=False)
-    context = session["session_plan"].get("job_posting_context")
-    profile.job_posting_facts = JobPostingFacts(**context) if context else None
-
-    recent_turns = [
-        {"question": t["question"]["text"], "answer": t["answer_text"]}
-        for t in get_last_n_turns(session_id, n=3)
-        if str(t.get("answer_text") or "").strip()
-    ]
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        f_interviewer = pool.submit(
-            get_interviewer_response, current_q.text, answer_text, recent_turns
-        )
-        f_evaluator = pool.submit(evaluate_turn, current_q, answer_text, profile)
-        interviewer_result = f_interviewer.result()
-        evaluator_result = f_evaluator.result()
-
-    write_turn(
-        {
-            "session_id": session_id,
-            "turn_index": body.turn_index,
-            "question": current_q.model_dump(),
-            "answer_text": answer_text,
-            "evaluation": evaluator_result.model_dump(),
-        }
-    )
-
-    next_index = body.turn_index + 1
-    if next_index >= len(questions):
-        update_session_status(session_id, "completed")
-        next_question = None
-        session_complete = True
-    else:
-        next_question = PlannedQuestion(**questions[next_index])
-        session_complete = False
-
-    return TurnResponse(
-        response_text=interviewer_result.response_text,
-        action=interviewer_result.action,
-        next_question=next_question,
-        evaluation=evaluator_result,
-        session_complete=session_complete,
-    )
+    """Save an answer, or a skip when the text is blank. Makes no AI call."""
+    service.get_owned_session(session_id, user_id)
+    return answers.submit_answer(session_id, body)
 
 
-@router.patch("/{session_id}")
-def update_session(
+@router.post("/{session_id}/turns/{turn_index}/evaluate", response_model=SessionTurnDetail)
+def evaluate_saved_turn(
     session_id: str,
-    body: dict,
+    turn_index: int,
     user_id: str = Depends(get_current_student),
 ):
-    _get_owned_session(session_id, user_id)
-    update_session_status(session_id, body["status"])
-    return {"success": True}
+    return scoring.score_turn(service.get_owned_session(session_id, user_id), turn_index)
+
+
+@router.post("/{session_id}/finish", response_model=FinishSessionResponse)
+def finish_session(
+    session_id: str,
+    body: FinishSessionRequest | None = None,
+    user_id: str = Depends(get_current_student),
+):
+    service.get_owned_session(session_id, user_id)
+    return answers.finish_session(session_id, body.answer if body else None)
+
+
+@router.patch("/{session_id}", response_model=AbandonSessionResponse)
+def abandon_session(
+    session_id: str,
+    body: AbandonSessionRequest,  # Only checked: abandoning is the one change allowed.
+    user_id: str = Depends(get_current_student),
+):
+    service.get_owned_session(session_id, user_id)
+    answers.abandon_session(session_id)
+    return AbandonSessionResponse(success=True)

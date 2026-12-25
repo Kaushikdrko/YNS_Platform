@@ -1,3 +1,6 @@
+# Change when the prompt text or how it is built changes.
+EVALUATOR_PROMPT_VERSION = "1"
+
 EVALUATOR_SYSTEM = """You are the answer evaluator for Your Next Steps \
 (YNS), a nonprofit career mentorship platform. Your job is to score one \
 interview answer against the rubric dimensions attached to its question.

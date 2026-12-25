@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +28,9 @@ class InterviewSession(Base):
             "status = ANY (ARRAY['in_progress'::text, 'completed'::text, 'abandoned'::text])",
             name="interview_sessions_status_check",
         ),
+        UniqueConstraint(
+            "user_id", "creation_key", name="interview_sessions_user_id_creation_key_key"
+        ),
     )
 
     id: Mapped[str] = mapped_column(
@@ -33,10 +45,19 @@ class InterviewSession(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # The caller's Idempotency-Key, so that a repeated request finds this session.
+    creation_key: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"
+    __table_args__ = (
+        CheckConstraint("answer_version >= 1", name="interview_turns_answer_version_check"),
+        CheckConstraint(
+            "evaluation_status IN ('not_needed', 'pending', 'scored', 'failed')",
+            name="interview_turns_evaluation_status_check",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(
         UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4())
@@ -47,8 +68,16 @@ class InterviewTurn(Base):
     turn_index: Mapped[int] = mapped_column(Integer, nullable=False)
     question: Mapped[dict] = mapped_column(JSONB, nullable=False)
     answer_text: Mapped[str | None] = mapped_column(Text, nullable=True)
-    evaluation: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    # Without none_as_null, assigning None stores the JSON value null.
+    evaluation: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Goes up with every edit, so a score or a tab working from older text is noticed.
+    answer_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, server_default=text("1")
+    )
+    evaluation_status: Mapped[str] = mapped_column(
+        Text, nullable=False, server_default=text("'pending'")
+    )
 
 
 class SessionReport(Base):
@@ -66,3 +95,7 @@ class SessionReport(Base):
     growth_areas: Mapped[list] = mapped_column(JSONB, nullable=False)
     recommended_next_steps: Mapped[list] = mapped_column(JSONB, nullable=False)
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # Indexes of answers that could not be scored, so the report does not cover them.
+    unscored_turns: Mapped[list] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'")
+    )

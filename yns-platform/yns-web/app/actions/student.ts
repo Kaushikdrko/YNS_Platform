@@ -5,6 +5,7 @@ import type { FinalOnboardingPayload, OnboardingSubmission } from "@/types/onboa
 type SubmitOnboardingResult = {
   success: boolean;
   error?: string;
+  warning?: string;
 };
 
 function parseOnboardingFormData(formData: FormData): FinalOnboardingPayload {
@@ -85,7 +86,7 @@ export async function submitOnboarding(formData: FormData): Promise<SubmitOnboar
       return { success: false, error: result.error ?? `Onboarding submission failed: ${response.status}` };
     }
 
-    return { success: true };
+    return { success: true, warning: result.warning ?? undefined };
   } catch (error) {
     return {
       success: false,

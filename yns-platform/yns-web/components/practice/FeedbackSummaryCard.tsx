@@ -28,7 +28,7 @@ export function FeedbackSummaryCard({ feedback }: FeedbackSummaryCardProps) {
     },
     {
       label: 'Total time',
-      value: formatTime(feedback.totalTimeSeconds),
+      value: feedback.totalTimeSeconds === null ? '—' : formatTime(feedback.totalTimeSeconds),
       icon: Clock3,
     },
     {
