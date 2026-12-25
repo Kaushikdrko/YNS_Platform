@@ -1,0 +1,15 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "yns-tavily-token"
+description = "Tavily API token"
+regex = '''\btvly-[A-Za-z0-9_-]{24,}'''
+keywords = ["tvly-"]
+
+[[rules]]
+id = "yns-password-in-prose"
+description = "Password written as inline Markdown code"
+regex = '''(?i)\bpassword\s*[:=]?\s*`([^`\r\n\s]{12,})`'''
+secretGroup = 1
+keywords = ["password"]

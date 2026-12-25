@@ -42,7 +42,7 @@ Where they disagree with this plan, follow this plan.
 | 7 | [Evaluation suite](#7-evaluation-suite) | 4, 5 | AI evaluation, human agreement | Checks built and all 40 answers scored. Baseline run next |
 | 8 | [Adaptive orchestration](#8-adaptive-orchestration) | 3, 6, 7 | State machines, bounded AI workflows | Done |
 | 9 | [Retry and compare](#9-retry-and-compare) | 6, 7 | Attempt modelling, noisy measurement | Built locally. Score-variation calibration awaits item 7 |
-| 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Not started |
+| 10 | [Company research](#10-company-research) | 5, 9 | Tool-using agents, LangGraph | Scoped for one LangGraph implementation |
 
 ### Staging and deployment are on hold
 
@@ -557,24 +557,19 @@ flowchart TD
 
 ### 10. Company research
 
-**Why.** Students can attach a job posting, but get no help understanding the employer. This is also a fair test of whether an agent beats a simpler design.
+**Why.** Give students a short, sourced employer brief to prepare for a job-posting interview.
 
 **Files:** new research module in `yns-api/app/`, reusing the network protection in `app/services/job_posting_import.py`
 
-**Part A: fixed version**
+**Steps**
 
-1. Run a few set searches, read the best pages and write one short brief.
-2. Give every claim a source link.
-3. Say "Not enough information found" when that's true.
+1. Build one LangGraph agent with two tools, search and read a public page. Call Gemini through `call_gemini()`.
+2. Enforce limits on searches, page reads, model calls, graph steps, time and cost in code.
+3. Write a short brief with a source link for every claim. Use only pages actually read for evidence. Say "Not enough information found" when the evidence is thin or the employer is ambiguous.
+4. Test offline first. Check the resulting briefs on five employers, including a small employer and employers with similar names. Record source support, usefulness, latency and cost.
+5. Add the brief to job-posting practice without making students wait for research to start the interview. The planner can use the brief if it is ready when the interview starts.
 
-**Part B: LangGraph agent**
-
-1. Give the agent the same two tools: search and read a page.
-2. Set firm limits on steps, time and cost.
-3. Compare both versions on the same 15 or so companies, including small employers.
-4. Ship the agent only if its briefs are clearly better supported or more useful for the cost. "Tested and not worth it" is a valid result.
-
-**Rules for both**
+**Rules**
 
 - Reuse the protection that blocks private network addresses, including after redirects.
 - Treat pages as untrusted. Instructions found on a page must not change what the system does.
@@ -585,8 +580,8 @@ flowchart TD
 
 - [ ] Every claim is supported by its source on the test companies.
 - [ ] Test pages containing malicious instructions don't change behavior.
-- [ ] Neither version exceeds its limits.
-- [ ] The comparison and final choice are in the build notes.
+- [ ] The agent stays within its limits, including when calls fail or run slowly.
+- [ ] The evaluation results and launch decision are in the build notes.
 
 **Source:** R-F6.
 

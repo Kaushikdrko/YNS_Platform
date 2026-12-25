@@ -60,6 +60,22 @@ To stop, press `Ctrl+C` in both terminals, then run
 `docker compose -f docker-compose.dev.yml down`. Your data is kept. Add `-v` to
 delete it and start again.
 
+### Company briefs in job-posting practice
+
+Company research is off by default. To enable it, install the current API
+requirements and set `COMPANY_RESEARCH_ENABLED=true` and `TAVILY_API_KEY` in the
+local API environment. Use an approved Vertex AI project for Gemini. A research
+request can use Tavily credits and incur Gemini charges.
+
+In job-posting practice, save the posting, then select **Research this company**.
+You can start the interview while research runs. The API keeps a completed brief
+in memory for up to one hour. Restarting the API or reaching another process can
+clear the result from view. The interview can still start.
+
+The [offline evaluation guide](../yns-api/evals/company_research/README.md) has a
+credential-free check of the workflow and the examples reviewed against public
+employer pages.
+
 ## Run with the staging database
 
 1. Turn the database on, and wait for the command to finish:
