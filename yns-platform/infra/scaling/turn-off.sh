@@ -30,7 +30,11 @@ say "Stopping the database"
 if [ "$(database_setting settings.tier)" != "$SMALL" ]; then
   (database "$SMALL" --tier="$SMALL")
 fi
-gcloud sql instances patch "$DATABASE" --project="$PROJECT" --quiet --activation-policy=never
+for try in 1 2 3 4 5; do
+  gcloud sql instances patch "$DATABASE" --project="$PROJECT" --quiet --activation-policy=never
+  if [ "$(database_setting settings.activationPolicy)" = NEVER ]; then break; fi
+  sleep 30
+done
 
 say "Checking"
 good=yes

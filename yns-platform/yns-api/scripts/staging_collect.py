@@ -307,10 +307,11 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
         },
         "instance_starts": _starts(system, start),
         "instance_count": {
-            "columns": ["service", "state", "second", "instances"],
+            # Idle instances of the run before stay for minutes, under their own revision.
+            "columns": ["service", "revision", "state", "second", "instances"],
             "rows": _by_minute(
                 google.series("run.googleapis.com/container/instance_count", *window), start,
-                ["service_name", "state"],
+                ["service_name", "revision_name", "state"],
             ),
         },
         "queue_depth": {

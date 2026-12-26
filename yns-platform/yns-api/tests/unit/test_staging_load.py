@@ -343,3 +343,25 @@ def test_a_cold_run_says_it_was_not_checked(monkeypatch, tmp_path):
     saved = json.loads((tmp_path / "x.json").read_text())
     assert saved["settings"]["fake Gemini check"].startswith("NOT checked")
     assert "POST /api/sessions/" not in requests and "connections closed" not in requests
+
+
+def test_connections_open_a_few_at_a_time():
+    now = most = answered = 0
+
+    async def answer(_request):
+        nonlocal now, most, answered
+        now += 1
+        most = max(most, now)
+        await asyncio.sleep(0.001)
+        now -= 1
+        answered += 1
+        return httpx.Response(404)
+
+    async def open_all():
+        clients = [
+            httpx.AsyncClient(base_url="http://test", transport=httpx.MockTransport(answer)) for _ in range(30)
+        ]
+        await staging_load.open_connections(clients)
+
+    asyncio.run(open_all())
+    assert (answered, most) == (30, staging_load.CONNECTIONS_AT_ONCE)

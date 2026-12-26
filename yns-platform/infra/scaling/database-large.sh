@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the database larger, about 5 minutes. It then costs $0.14 an hour until turn-off.sh.
-# session-a.sh runs this, because it always turns the database off again.
+# The session scripts run this, because they always turn the database off again.
 source "$(dirname "$0")/common.sh"
 
 gcloud tasks queues pause scoring --location="$REGION" --project="$PROJECT" --quiet

@@ -69,3 +69,13 @@ def test_only_the_staging_tunnel_is_watched(monkeypatch):
     with pytest.raises(staging_seed.SeedError) as refused:
         staging_database.connect_to_staging()
     assert "secret" not in str(refused.value)
+
+
+def test_the_numbers_are_printed_after_the_wait(database, empty_database, monkeypatch, capsys):
+    monkeypatch.setattr(staging_database, "connect_to_staging", lambda: staging_database.connect(empty_database))
+    waited = []
+    monkeypatch.setattr(staging_database, "wait_for_reports", waited.append)
+    monkeypatch.setattr("sys.argv", ["staging_database", "--wait"])
+    staging_database.main()
+    assert len(waited) == 1
+    assert "Reports waiting: 0. Failed for good, in all sessions: 0" in capsys.readouterr().out

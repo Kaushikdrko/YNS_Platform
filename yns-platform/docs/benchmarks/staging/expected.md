@@ -46,6 +46,17 @@ So 20 is the only one that adds instances before the threads or the AI limit run
 **Test 5: overload.** 1 worker and at most 2 API instances, with twice the finishes and new interviews they can handle. About half of the new interviews are refused, in under 1.5 seconds.
 Saving stays under 300 ms (p95). Reports come late, and none are lost.
 
+**Added after session A, before test 5 ran.** Each run is 3 minutes of 1 finish a second (420 tasks a minute, against the 214 that 1 worker did in test 1) and 20 new interviews a second (against about 9).
+The prediction above is for a limit of 40 requests per instance. We also run it at 20, because the two limits can work against each other: an instance makes 20 AI calls at once, so at a limit of 20 it is full before the app can refuse anything.
+
+| Limit | New interviews refused by | Saving, p95 | Failed saves |
+|---|---|---|---|
+| 40 | The app, in under 1.5 s | Under 300 ms | None |
+| 20 | Cloud Run, after a wait of several seconds | Several seconds | Some |
+
+If that is right, 40 is the better setting even if 20 adds instances sooner in test 2.
+Half the reports are read within about 3 minutes, and the last one about 6 minutes after the first finish.
+
 ## Session C: tests 3, 6 and 7, and one check of the model
 
 **Test 3: burst or steady.** Workers start from zero, up to 4. In the burst, the first new worker takes 5 to 10 seconds, and the last report comes 10 to 15 seconds later than with warm workers (46 s).

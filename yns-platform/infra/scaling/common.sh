@@ -69,15 +69,31 @@ load() {
     done
   fi
   say "$label"
-  .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- .venv/bin/python -m scripts.staging_load \
-    --url "$API_URL" --gemini simulated --label "$label" --out "$RESULTS" "$@"
+  send "$label" "$RESULTS" "$@"
+  finished "$label" || say "$label does not count. Its file says why. Starting the session again repeats it"
 }
 
-# Prints what the database is doing. Waits up to 10 minutes for the tunnel.
+# warm_up OPTIONS: a run that never counts, because the first one after a change can be slower.
+# Its files go to yns-api/.local-logs, which git and staging_collect.py ignore.
+warm_up() {
+  say "Warm-up, not a result"
+  send "warmup-$(date +%m%d-%H%M%S)" .local-logs "$@"
+}
+
+# send LABEL FOLDER OPTIONS: the load client.
+send() {
+  local label=$1 folder=$2
+  shift 2
+  .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- .venv/bin/python -m scripts.staging_load \
+    --url "$API_URL" --gemini simulated --label "$label" --out "$folder" "$@"
+}
+
+# look_at_database [--wait]: prints what it is doing, with --wait once late reports are written.
+# Waits up to 10 minutes for the tunnel.
 look_at_database() {
   local tries
   for tries in $(seq 20); do
-    if .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- .venv/bin/python -m scripts.staging_database; then
+    if .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- .venv/bin/python -m scripts.staging_database "$@"; then
       return
     fi
     sleep 30

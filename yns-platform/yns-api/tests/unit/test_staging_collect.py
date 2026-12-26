@@ -106,7 +106,9 @@ def test_an_interview_is_followed_through_the_queue():
     assert found["instance_starts"] == [
         {"service": "yns-worker", "second": 2.1, "reason": "AUTOSCALING", "ready_after_seconds": 6.0}
     ]
-    assert found["instance_count"]["rows"] == [["yns-worker", "active", 60, 4]]
+    assert found["instance_count"]["rows"] == [
+        ["yns-worker", "new", "active", 60, 2], ["yns-worker", "old", "active", 60, 2],
+    ]
     assert found["queue_depth"]["rows"] == [["scoring", 60, 2]]
     assert found["database_cpu"]["rows"] == [["db", 60, 87]]
 

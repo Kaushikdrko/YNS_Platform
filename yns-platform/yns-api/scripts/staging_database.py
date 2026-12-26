@@ -5,10 +5,13 @@ scripts/staging_load.py uses this around each run. On its own it prints the numb
     .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- \\
         .venv/bin/python -m scripts.staging_database
 
+With --wait, it first waits for the reports of the last run.
+
 The API's connections are told apart by the name in its PGAPPNAME setting. The worker has
 none, so its connections are the unnamed ones.
 """
 
+import argparse
 import os
 import sys
 import threading
@@ -50,6 +53,8 @@ _UNFINISHED = text("""
          + (SELECT count(*) FROM report_jobs j JOIN interview_turns t ON t.session_id = j.session_id
             WHERE j.status = 'pending' AND t.evaluation_status = 'pending')
 """)
+
+_FAILED = text("SELECT count(*) FROM report_jobs WHERE status = 'failed'")
 
 
 class Counts(NamedTuple):
@@ -155,20 +160,26 @@ class Watcher:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--wait", action="store_true", help="first wait for the last run's reports")
+    options = parser.parse_args()
     try:
         with connect_to_staging() as connection:
+            if options.wait:
+                wait_for_reports(connection)
             limits = {
                 name: int(connection.execute(text("SELECT current_setting(:name)"), {"name": name}).scalar_one())
                 for name in ("max_connections", "superuser_reserved_connections")
             }
             counts = count(connection)
+            failed = connection.execute(_FAILED).scalar_one()
     except SeedError as error:
         sys.exit(str(error))
     except SQLAlchemyError as error:
         sys.exit(f"Could not read the database ({type(error).__name__}). Is the tunnel in Terminal B running?")
     print(f"Connections allowed: {limits['max_connections']}, {limits['superuser_reserved_connections']} of them reserved")
     print(f"Open now: {counts.api} API, {counts.worker} worker, {counts.everyone} in all")
-    print(f"Reports waiting: {counts.reports_waiting}")
+    print(f"Reports waiting: {counts.reports_waiting}. Failed for good, in all sessions: {failed}")
 
 
 if __name__ == "__main__":

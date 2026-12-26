@@ -46,6 +46,8 @@ from scripts.staging_seed import API_DIR, MANIFEST, PROJECT, SeedError, used_fil
 STAGING_URL = "https://yns-api-899993224058.us-central1.run.app"
 SIGN_IN_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 SIGN_INS_AT_ONCE = 10
+# Fewer than any request limit we test. All at once would start API instances before the run.
+CONNECTIONS_AT_ONCE = 5
 # A token lasts an hour, and the last reports are waited for after the window.
 LONGEST_WINDOW = 2400
 LONGEST_WARMUP = 300
@@ -524,6 +526,17 @@ def _new_http(url: str, context: Any) -> httpx.AsyncClient:
     )
 
 
+async def open_connections(clients: list[httpx.AsyncClient]) -> None:
+    """Connect every client before the run. No route answers this, so it takes no thread."""
+    turns = asyncio.Semaphore(CONNECTIONS_AT_ONCE)
+
+    async def one(client: httpx.AsyncClient) -> None:
+        async with turns:
+            await client.get("/load-test-open-connection")
+
+    await asyncio.gather(*(one(client) for client in clients), return_exceptions=True)
+
+
 async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str, Any]:
     local = is_local(options.url)
     supply = Supply(manifest, used_file(options.manifest))
@@ -585,11 +598,7 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
             for token in tokens.values()
         }
         if not options.cold:
-            # Open the connections first. No route answers this, so it takes no thread.
-            await asyncio.gather(
-                *(client.get("/load-test-open-connection") for client in clients.values()),
-                return_exceptions=True,
-            )
+            await open_connections(list(clients.values()))
         if database is not None and not options.cold:
             await asyncio.to_thread(staging_database.close_app_connections, database)
         started = datetime.now(timezone.utc)
