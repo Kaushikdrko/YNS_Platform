@@ -39,6 +39,10 @@ ENTRIES = [
     _ai("t1", "f", 6.1, 7.9, "e", "write_report", instance="i2"),
     # Not part of a finished interview.
     _span("t2", "g", "yns-api", "GET /api/sessions/", 1.2, 1.3),
+    # The next run's check, a few seconds after this one ended.
+    _span("t3", "h", "yns-api", staging_collect.FINISH, 35, 35.2),
+    _span("t3", "i", "yns-worker", staging_collect.SCORE, 36, 38),
+    _ai("t3", "j", 36.1, 37.9, "i", "evaluate_answer"),
     {"textPayload": "another line"},
 ]
 
@@ -68,6 +72,9 @@ class Logs:
 
     def series(self, metric, _start, _end):
         points = [{"interval": {"endTime": "2026-12-26T10:01:00Z"}, "value": {"int64Value": "2"}}]
+        if metric.endswith("cpu/utilization"):
+            points[0]["value"] = {"doubleValue": 0.874}
+            return [{"resource": {"labels": {"database_id": "db"}}, "points": points}]
         if metric.endswith("depth"):
             return [{"resource": {"labels": {"queue_id": "scoring"}}, "points": points}]
         return [
@@ -101,6 +108,7 @@ def test_an_interview_is_followed_through_the_queue():
     ]
     assert found["instance_count"]["rows"] == [["yns-worker", "active", 60, 4]]
     assert found["queue_depth"]["rows"] == [["scoring", 60, 2]]
+    assert found["database_cpu"]["rows"] == [["db", 60, 87]]
 
 
 def test_each_run_is_read_once(tmp_path):
@@ -110,6 +118,8 @@ def test_each_run_is_read_once(tmp_path):
         staging_collect.main(["--project", staging_collect.PROJECT, "--runs", str(tmp_path)], logs)
 
     assert len(logs.filters) == 3
+    staging_collect.main(["--project", staging_collect.PROJECT, "--runs", str(tmp_path), "--again"], logs)
+    assert len(logs.filters) == 6
     assert "1 of 1 finishes" in (tmp_path / "test1-w2-1.server.md").read_text()
 
 

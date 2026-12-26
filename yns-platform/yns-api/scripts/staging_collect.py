@@ -242,7 +242,9 @@ def _starts(entries: list[dict[str, Any]], start: datetime) -> list[dict[str, An
     return started
 
 
-def _by_minute(series: list[dict[str, Any]], start: datetime, labels: list[str]) -> list[list[Any]]:
+def _by_minute(
+    series: list[dict[str, Any]], start: datetime, labels: list[str], scale: int = 1
+) -> list[list[Any]]:
     """Rows of the labels' values, the second and the value, summed over everything else."""
     totals: Counter = Counter()
     for one in series:
@@ -250,8 +252,8 @@ def _by_minute(series: list[dict[str, Any]], start: datetime, labels: list[str])
         for point in one.get("points", []):
             at = datetime.fromisoformat(point["interval"]["endTime"]).timestamp() - start.timestamp()
             value = point["value"]
-            totals[(*(known.get(label, "") for label in labels), round(at))] += int(
-                value.get("int64Value", value.get("doubleValue", 0))
+            totals[(*(known.get(label, "") for label in labels), round(at))] += round(
+                float(value.get("int64Value", value.get("doubleValue", 0))) * scale
             )
     return [[*key, value] for key, value in sorted(totals.items())]
 
@@ -268,6 +270,9 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
         f'{during} AND jsonPayload.event="trace_span" '
         'AND (jsonPayload.kind="SERVER" OR jsonPayload.name="gemini.attempt")'
     ), start)
+    # The extra seconds are for late log lines. The next run's check can start within them.
+    length = (datetime.fromisoformat(run["settings"]["ended (UTC)"]) - start).total_seconds() + 1
+    spans = [span for span in spans if 0 <= span["start"] <= length]
     if not spans:
         raise CollectError(f"No trace lines for {run['label']}. Is TRACING=log on both services?")
     work = _work(spans)
@@ -312,6 +317,13 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
             "columns": ["queue", "second", "tasks"],
             "rows": _by_minute(google.series("cloudtasks.googleapis.com/queue/depth", *window), start, ["queue_id"]),
         },
+        "database_cpu": {
+            "columns": ["database", "second", "percent"],
+            "rows": _by_minute(
+                google.series("cloudsql.googleapis.com/database/cpu/utilization", *window), start,
+                ["database_id"], scale=100,
+            ),
+        },
     }
 
 
@@ -346,9 +358,11 @@ def to_markdown(found: dict[str, Any]) -> str:
             f"| {spread(one['ms'])} |"
             for name, one in stats["requests"].items()
         ]
-    missing = [name for name in ("instance_count", "queue_depth") if not found[name]["rows"]]
+    missing = [name for name in ("instance_count", "queue_depth", "database_cpu") if not found[name]["rows"]]
     if missing:
-        lines += ["", f"**Google returned no metrics for: {', '.join(missing)}.** To try again, delete the JSON file."]
+        lines += ["", f"**Google returned no metrics for: {', '.join(missing)}.** To try again, use --again."]
+    if cpu := [row[-1] for row in found["database_cpu"]["rows"]]:
+        lines += ["", f"Database processor, one point a minute: {', '.join(f'{percent}%' for percent in cpu)}"]
     lines += ["", "## Instances started", ""]
     lines += [
         f"- {one['service']} at second {one['second']}, {one['reason']}, ready after {one['ready_after_seconds']} s"
@@ -361,6 +375,7 @@ def main(arguments: list[str] | None = None, google: Any = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--project", required=True, choices=[PROJECT])
     parser.add_argument("--runs", type=Path, default=RUNS, help="the folder with the load client's files")
+    parser.add_argument("--again", action="store_true", help="read finished runs too, and replace their files")
     options = parser.parse_args(arguments)
     runs = [path for path in sorted(options.runs.glob("*.json")) if not path.name.endswith(".server.json")]
     if not runs:
@@ -369,7 +384,7 @@ def main(arguments: list[str] | None = None, google: Any = None) -> None:
         google = google or Google()
         for path in runs:
             saved = path.with_suffix(".server.json")
-            if saved.exists():
+            if saved.exists() and not options.again:
                 continue
             print(f"Reading {path.stem}", flush=True)
             found = collect(google, json.loads(path.read_text()))
