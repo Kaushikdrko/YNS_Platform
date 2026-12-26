@@ -12,6 +12,7 @@ none, so its connections are the unnamed ones.
 """
 
 import argparse
+import asyncio
 import os
 import sys
 import threading
@@ -68,7 +69,11 @@ def connect(url: URL) -> Connection:
     """One connection, kept open: once the database is full, a new one would be refused."""
     engine = create_engine(
         url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
-        connect_args={"application_name": "staging-watch", "connect_timeout": 30},
+        connect_args={
+            "application_name": "staging-watch", "connect_timeout": 30,
+            # A blocked query runs in a thread, which would hold up Ctrl+C and the turn-off.
+            "options": "-c statement_timeout=60000",
+        },
     )
     return engine.connect()
 
@@ -100,6 +105,34 @@ def wait_for_reports(
         if now != left:
             left, changed = now, time.monotonic()
     return count(connection).reports_waiting if left else 0
+
+
+class Idled(NamedTuple):
+    seconds: float
+    api: int
+    worker: int
+    gone: bool
+
+
+async def wait_until_idle(
+    connection: Connection, at_least: float, at_most: float, *, api_too: bool,
+    pause: float = SECONDS_BETWEEN_CHECKS,
+) -> Idled:
+    """Wait ``at_least`` seconds, then until the worker (and the API) hold no connection.
+
+    An instance that did any work keeps connections in its pool until Cloud Run stops it,
+    so none left means that those instances are gone. Don't close them before this.
+    Async, because Ctrl+C can't stop a thread, and this lasts 16 minutes or more.
+    """
+    start = time.monotonic()
+    while True:
+        # Also keeps this connection in use, so that the tunnel doesn't drop it.
+        counts = await asyncio.to_thread(count, connection)
+        waited = time.monotonic() - start
+        gone = not counts.worker and not (api_too and counts.api)
+        if (gone and waited >= at_least) or waited >= at_most:
+            return Idled(waited, counts.api, counts.worker, gone)
+        await asyncio.sleep(pause)
 
 
 def close_app_connections(connection: Connection) -> int:

@@ -15,6 +15,10 @@ be the fake provider's, so that a wrong setting can't cost thousands of real cal
 
 On staging it also waits for the last run's reports, closes the connections that the API
 and the worker still hold, and counts connections every second (scripts/staging_database.py).
+
+With --idle, it first waits without any traffic until no worker instance is left, and with
+--cold no API instance either. The check comes before that wait, so a start from zero can be
+checked too.
 """
 
 import argparse
@@ -55,6 +59,8 @@ LONGEST_WARMUP = 300
 MOST_REAL_FINISHES = 5
 # A cold start can't be checked for the fake provider first, so it stays small too.
 MOST_COLD_FINISHES = 5
+# Cloud Run stops an idle instance within 15 minutes. After --idle this much longer at most.
+LONGEST_EXTRA_IDLE = 600
 # A run whose client sends this late says nothing about the server.
 LATE_LIMIT_SECONDS = 0.1
 # Saves, histories and new interviews arrive steadily; only the window's are counted.
@@ -542,12 +548,12 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
     supply = Supply(manifest, used_file(options.manifest))
     events = schedule(options)
     needed = sum(event.kind == "finish" for event in events)
-    check = not local and options.gemini == "simulated" and not options.cold
+    check = not local and options.gemini == "simulated" and (not options.cold or options.idle > 0)
     if local:
         checked = "not checked: a local API"
     elif options.gemini == "real":
         checked = "not needed: real Gemini was stated"
-    elif options.cold:
+    elif not check:
         checked = "NOT checked: a cold start, which the check would warm"
     else:
         checked = "passed: a new interview's plan and a report were the fake provider's"
@@ -597,6 +603,12 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
             token: await cleanup.enter_async_context(_new_http(options.url, context))
             for token in tokens.values()
         }
+        idled = None
+        if database is not None and options.idle:
+            print(f"Waiting at least {options.idle:g} s without traffic, until the instances are gone", flush=True)
+            idled = await staging_database.wait_until_idle(
+                database, options.idle, options.idle + LONGEST_EXTRA_IDLE, api_too=options.cold
+            )
         if not options.cold:
             await open_connections(list(clients.values()))
         if database is not None and not options.cold:
@@ -623,6 +635,9 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
             f"{options.save_rate:g} / {options.history_rate:g} / {options.create_rate:g}",
         "unscored answers in each finished interview": manifest["unscored"],
         "cold start": "yes" if options.cold else "no",
+        "waited without traffic": "no" if idled is None else (
+            f"{idled.seconds:.0f} s, connections still open: {idled.api} API, {idled.worker} worker"
+        ),
         "seed": options.seed,
         **{f"client {name}": value for name, value in describe_environment().items() if name != "date"},
     }
@@ -630,6 +645,14 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
         client.outcomes, reports, warmup=options.warmup, duration=options.duration,
         burst=not options.finish_rate,
     )
+    if idled is not None and not idled.gone:
+        result["invalid_reason"] = "; ".join(filter(None, [
+            result["invalid_reason"], "it did not start from zero: an instance was still connected to the database",
+        ]))
+    if options.all_reports and result["reports_ready"] < result["finishes"]:
+        result["invalid_reason"] = "; ".join(filter(None, [
+            result["invalid_reason"], f"only {result['reports_ready']} of {result['finishes']} reports were read",
+        ]))
     report = {"label": options.label, "settings": settings, "result": result}
     if watcher is not None:
         report["database"] = {"reports_lost_before": lost_before, **watcher.summary()}
@@ -650,6 +673,14 @@ def parse_options(arguments: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--history-rate", type=float, default=2.0, help="histories opened a second")
     parser.add_argument("--create-rate", type=float, default=0.0, help="new interviews a second")
     parser.add_argument("--cold", action="store_true", help="send nothing before the first request")
+    parser.add_argument(
+        "--idle", type=float, default=0.0,
+        help="seconds without traffic before the run, so that it starts with no worker (with --cold, no API either)",
+    )
+    parser.add_argument(
+        "--all-reports", action="store_true",
+        help="the run only counts if every report was read, for tests that compare how long it takes",
+    )
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--manifest", type=Path, default=MANIFEST)
     parser.add_argument("--out", type=Path, help="folder for the result files")
@@ -662,7 +693,7 @@ def parse_options(arguments: list[str] | None) -> argparse.Namespace:
         options.warmup = 0.0
     numbers = (
         options.finish, options.spread, options.finish_rate, options.warmup, options.duration,
-        options.save_rate, options.history_rate, options.create_rate,
+        options.save_rate, options.history_rate, options.create_rate, options.idle,
     )
     if not all(number >= 0 for number in numbers):
         parser.error("counts, rates and times can't be negative")
@@ -671,6 +702,10 @@ def parse_options(arguments: list[str] | None) -> argparse.Namespace:
         parser.error(
             f"--duration is up to {LONGEST_WINDOW}; --warmup and --spread up to {LONGEST_WARMUP}"
         )
+    if options.idle and local:
+        parser.error("--idle is only for staging")
+    if options.idle and options.idle + LONGEST_EXTRA_IDLE + options.warmup + options.duration > LONGEST_WINDOW:
+        parser.error(f"--idle, {LONGEST_EXTRA_IDLE} s more, --warmup and --duration are up to {LONGEST_WINDOW} together")
     if not local and options.gemini is None:
         parser.error("say what the service is set to: --gemini simulated or --gemini real")
     if options.gemini == "real" and (

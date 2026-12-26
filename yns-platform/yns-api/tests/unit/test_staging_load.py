@@ -345,6 +345,57 @@ def test_a_cold_run_says_it_was_not_checked(monkeypatch, tmp_path):
     assert "POST /api/sessions/" not in requests and "connections closed" not in requests
 
 
+@pytest.mark.parametrize("cold", [True, False])
+@pytest.mark.parametrize("gone", [True, False])
+def test_a_start_from_zero_is_checked_before_the_wait(monkeypatch, tmp_path, cold, gone):
+    requests, arguments = _staging(monkeypatch, tmp_path, *_simulated(monkeypatch))
+
+    async def wait(_connection, at_least, at_most, *, api_too):
+        assert (at_least, at_most, api_too) == (960, 1560, cold)
+        requests.append("idle")
+        return staging_database.Idled(970.0, 0, 0 if gone else 1, gone)
+
+    monkeypatch.setattr(staging_database, "wait_until_idle", wait)
+
+    staging_load.main([*arguments, "--idle", "960", *(["--cold"] if cold else [])])
+
+    saved = json.loads((tmp_path / "x.json").read_text())
+    assert saved["settings"]["fake Gemini check"].startswith("passed")
+    assert saved["settings"]["waited without traffic"].startswith("970 s")
+    assert ("start from zero" in saved["result"]["invalid_reason"]) is not gone
+    idle = requests.index("idle")
+    assert requests.index("POST /api/sessions/f1/finish") < idle < requests.index("POST /api/sessions/f2/finish")
+    # A cold run's first request is the student's. Otherwise the API is connected to first.
+    opened = "GET /load-test-open-connection"
+    if cold:
+        assert requests[idle + 1] == "POST /api/sessions/f2/finish" and opened not in requests
+    else:
+        assert opened in requests[idle:] and opened not in requests[:idle]
+
+
+@pytest.mark.parametrize("option", [True, False])
+def test_a_missing_report_can_make_a_run_not_count(monkeypatch, tmp_path, option):
+    _requests, arguments = _staging(monkeypatch, tmp_path, {}, {})
+
+    async def never(_client, _interview):
+        return None
+
+    monkeypatch.setattr(scenario, "poll_for_report", never)
+
+    staging_load.main([*arguments, "--cold", *(["--all-reports"] if option else [])])
+
+    reason = json.loads((tmp_path / "x.json").read_text())["result"]["invalid_reason"]
+    assert reason == ("only 0 of 1 reports were read" if option else "")
+
+
+def test_the_wait_must_leave_time_for_the_run_before_sign_in_expires():
+    assert staging_load.parse_options([*NAMED, "--idle", "960", "--finish", "90"]).idle == 960
+    for arguments in ([*NAMED, "--idle", "960", "--duration", "900"],
+                      ["--url", "http://127.0.0.1:1", "--label", "x", "--idle", "1"]):
+        with pytest.raises(SystemExit):
+            staging_load.parse_options(arguments)
+
+
 def test_connections_open_a_few_at_a_time():
     now = most = answered = 0
 

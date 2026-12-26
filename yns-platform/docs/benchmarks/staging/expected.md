@@ -75,6 +75,20 @@ Separate queues help the first students and hurt the last, because half of the c
 
 **Checking the model.** For the usual load (1 unscored answer), half of 100 students' reports are written within 37 s with 1 worker, 17 s with 2 and 7 s with 4. The check runs 90 students with 2 workers.
 
+**Added on 26 December, before session C ran.** The predictions above stay. This says how they are tested.
+
+- **Model check.** For 90 students, 2 workers and 1 unscored answer, the same simulation gives: half of the reports written within **15.5 s**, 95% within 17 s, the last 26.5 s after the first finish.
+  It passes if the measured median is within 20% (12.4 to 18.6 s). It uses the settings that session B recommends: 20 requests per API instance, up to 10 instances (2 warm), pools of 6.
+- **Test 3, burst.** Compared with `test4-large-pool6-w4`, which had the same settings but 4 warm workers: the last report was ready at 42 s in all three runs.
+  Before each run there is no traffic for 16 minutes or more, until no worker holds a database connection.
+- **Test 3, steady.** 0.5 finishes a second with 6 unscored answers each is 210 tasks a minute, just under what 1 worker did in test 1 (214). It starts with 1 warm worker, straight after a run of test 7.
+  A second worker should start within about 2 minutes, because the first is nearly full.
+- **Test 7.** One student with 6 unscored answers. The scores run side by side, so with warm instances the report is written after about 6.4 s by the simulation, and from zero after 16 to 26 s.
+- **Starting from zero.** No open database connection proves that no instance that did work is left, but not that none is warm. So a run from zero only counts if the server file shows that the instance of the first request started during the run.
+- **The queue is cold too.** Cloud Tasks also slows down after a long quiet time and speeds up again step by step. So the burst compares a cold queue and cold workers with warm ones. Report the time to the first task apart from the workers' start.
+- **Limits of test 6.** Both setups have the same total limits, but Cloud Tasks speeds up each queue on its own and promises no order. Compare the waits of scores and reports before blaming a slow end on idle places.
+- **Test 6.** Which queue goes first is mixed (shared, separate, separate, shared, shared, separate), so a change over time affects both alike.
+
 ## A limit we found while preparing
 
 The sweep queues work again after 2 minutes, and marks it failed after about 8. It can't tell lost work from work that is still waiting in a long queue. So **no answer may wait 8 minutes**, or it fails while its task is

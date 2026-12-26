@@ -273,7 +273,7 @@ Every default keeps today's behavior. Worker and queue settings go in `staging.t
 | Variable | Default | For |
 |---|---|---|
 | `worker_max_instances`, `worker_concurrency` | 2, 10 | Test 1. Raise both queue limits to match |
-| `worker_min_instances` | 0 | Test 7. Costs money while above 0 |
+| `worker_min_instances` | 0 | Tests 1 and 7. Costs money while above 0 |
 | `queue_max_dispatches_per_second`, `queue_max_concurrent_dispatches` | 5, 10 | Tests 1 and 5. Always the total of both queues |
 | `worker_db_pool_size`, `worker_db_max_overflow` | unset (the app's 5 and 10) | Test 4 |
 | `report_queue_name`, `report_queue_in_use` | empty, false | Test 6, below |

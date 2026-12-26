@@ -34,12 +34,24 @@ worker() {
   check_serving yns-worker
 }
 
-# workers COUNT POOL OVERFLOW: that many, kept warm, with queue limits to match.
+# workers COUNT POOL OVERFLOW [WARM] [-var NAME=VALUE]...: up to that many, with queue limits
+# to match. All are kept warm unless WARM says how many.
 workers() {
-  say "$1 worker(s), pool $2 + $3"
-  worker -var "worker_min_instances=$1" -var "worker_max_instances=$1" \
-    -var "queue_max_concurrent_dispatches=$(($1 * 10))" -var "queue_max_dispatches_per_second=$(($1 * 5))" \
-    -var "worker_db_pool_size=$2" -var "worker_db_max_overflow=$3"
+  local count=$1 pool=$2 overflow=$3 warm=${4:-$1}
+  shift "$(($# > 4 ? 4 : $#))"
+  say "$count worker(s), $warm warm, pool $pool + $overflow"
+  worker -var "worker_min_instances=$warm" -var "worker_max_instances=$count" \
+    -var "queue_max_concurrent_dispatches=$((count * 10))" -var "queue_max_dispatches_per_second=$((count * 5))" \
+    -var "worker_db_pool_size=$pool" -var "worker_db_max_overflow=$overflow" "$@"
+}
+
+# open_queue NAME: runs it. turn-off.sh pauses every queue.
+open_queue() {
+  local state
+  state=$(gcloud tasks queues describe "$1" --location="$REGION" --project="$PROJECT" --format="value(state)")
+  if [ "$state" != RUNNING ]; then
+    gcloud tasks queues resume "$1" --location="$REGION" --project="$PROJECT" --quiet
+  fi
 }
 
 # Succeeds if the run has results that count.
@@ -88,6 +100,16 @@ send() {
     --url "$API_URL" --gemini simulated --label "$label" --out "$folder" "$@"
 }
 
+# interviews FILE OPTIONS: adds what is missing and lists what is unused, for load --manifest.
+# Two lists can hold the same draft, so make a new one before going back to the other kind.
+interviews() {
+  local file=$1
+  shift
+  say "Adding interviews"
+  .venv/bin/python -m dotenv -f ~/.yns-staging.env run -- .venv/bin/python -m scripts.staging_seed seed \
+    --project "$PROJECT" --students 100 --manifest "$file" --apply "$@"
+}
+
 # look_at_database [--wait]: prints what it is doing, with --wait once late reports are written.
 # Waits up to 10 minutes for the tunnel.
 look_at_database() {
@@ -131,6 +153,9 @@ check_serving() {
     | if ($used | length) == 1 and $used[0].revisionName == .status.latestCreatedRevisionName
       then $used[0].revisionName else "" end')
   [ -n "$revision" ] || stop "the newest version of $1 does not get all the traffic, or an older one has a tag"
+  # A minimum on the service itself would outlast the one on its versions, which we set.
+  [ "$(printf '%s' "$service" | jq -r '.metadata.annotations["run.googleapis.com/minScale"] // "0"')" = 0 ] ||
+    stop "$1 has a minimum number of instances on the service. Remove it: gcloud run services update $1 --min=0"
   gcloud run revisions describe "$revision" --region="$REGION" --project="$PROJECT" --format=json |
     jq -e '[.spec.containers[0].env[] | select((.name == "FAKE_GEMINI" and .value == "true")
       or (.name == "GEMINI_MODEL" and .value == "simulated"))] | length == 2' >/dev/null ||
