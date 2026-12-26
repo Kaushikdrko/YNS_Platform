@@ -4,13 +4,15 @@ from dataclasses import dataclass
 
 from dotenv import load_dotenv
 
-from app.demo_mode import check_demo_mode, demo_mode_requested
+from app.demo_mode import check_demo_mode, demo_mode_requested, fake_gemini_requested
 
 load_dotenv()
 
-# The only project where OTP_BYPASS may be on. Naming the one safe project,
-# rather than production, means an unexpected project ID is refused too.
-_OTP_BYPASS_PROJECT_ID = "yns-interview-staging"
+# The only project where the staging-only settings may be on. Naming the one safe
+# project, rather than production, means an unexpected project ID is refused too.
+STAGING_PROJECT_ID = "yns-interview-staging"
+# Each score is saved with the model's name, so simulated ones must carry this one.
+SIMULATED_MODEL = "simulated"
 
 
 def _attempt_score_variation() -> float | None:
@@ -45,11 +47,19 @@ class Settings:
     otp_bypass: bool = os.getenv("OTP_BYPASS", "false").lower() == "true"
     # The local demo only. See app/demo_mode.py.
     demo_mode: bool = demo_mode_requested()
+    # Staging only, for the scaling tests: simulated replies instead of Gemini's.
+    fake_gemini: bool = fake_gemini_requested()
+    # Staging only, for the recovery drill: see app/worker.py.
+    worker_exit_after_claim: bool = (
+        os.getenv("WORKER_EXIT_AFTER_CLAIM", "false").lower() == "true"
+    )
     # "direct" scores answers in the API. "queue" hands them to app/worker.py
     # through Cloud Tasks, and needs the three settings below it.
     scoring_mode: str = os.getenv("SCORING_MODE", "direct")
     # projects/P/locations/L/queues/scoring
     scoring_queue: str = os.getenv("SCORING_QUEUE", "")
+    # Optional: a queue of their own for reports, in the same form. Unset, they share it.
+    report_queue: str = os.getenv("REPORT_QUEUE", "")
     # The worker's base URL, which is also the audience of each task's token.
     scoring_worker_url: str = os.getenv("SCORING_WORKER_URL", "")
     # The service account Cloud Tasks signs in to the worker as.
@@ -73,10 +83,22 @@ class Settings:
                 raise RuntimeError(f"{name} must be at least 1.")
         if self.db_max_overflow < 0:
             raise RuntimeError("DB_MAX_OVERFLOW must be 0 or more.")
-        if self.otp_bypass and self.gcp_project_id != _OTP_BYPASS_PROJECT_ID:
+        for name, is_on in (
+            ("OTP_BYPASS", self.otp_bypass),
+            ("FAKE_GEMINI", self.fake_gemini),
+            ("WORKER_EXIT_AFTER_CLAIM", self.worker_exit_after_claim),
+        ):
+            if is_on and self.gcp_project_id != STAGING_PROJECT_ID:
+                raise RuntimeError(
+                    f"{name} is only allowed in {STAGING_PROJECT_ID}. Turn it off to start."
+                )
+        # gcp_project_id defaults to staging, so a forgotten project would pass the check above.
+        if (self.fake_gemini or self.worker_exit_after_claim) and not os.getenv("GCP_PROJECT_ID"):
+            raise RuntimeError("FAKE_GEMINI and WORKER_EXIT_AFTER_CLAIM need GCP_PROJECT_ID to be set.")
+        if self.fake_gemini and self.gemini_model != SIMULATED_MODEL:
             raise RuntimeError(
-                f"OTP_BYPASS is only allowed in {_OTP_BYPASS_PROJECT_ID}. "
-                "Turn it off to start the API."
+                f"FAKE_GEMINI also needs GEMINI_MODEL={SIMULATED_MODEL}, or made-up scores "
+                "would be saved as a real model's."
             )
         if self.scoring_mode not in ("direct", "queue"):
             raise RuntimeError("SCORING_MODE must be 'direct' or 'queue'.")

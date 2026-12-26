@@ -10,21 +10,26 @@ Cloud Tasks reads only the status. 2xx means done, and anything else is sent aga
 """
 
 import logging
+import os
 from collections.abc import Callable
+from typing import Any
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 
 from app import tracing
 from app.api.attempts import service as attempts
+from app.api.reports import jobs, sweep
 from app.api.reports import service as reports
-from app.api.reports import sweep
 from app.api.sessions import scoring
-from app.database import engine
+from app.config import settings
+from app.database import SessionLocal, engine
 from app.log_config import configure_logging
 from app.middleware.error_handler import register_error_handlers
 from app.middleware.request_context import RequestContextMiddleware
+from app.models import InterviewTurn, ReportJob
 
 configure_logging()
 logger = logging.getLogger(__name__)
@@ -96,6 +101,55 @@ def _run(run: Callable[[], str]):
     if result == "changed":
         raise HTTPException(status_code=503, detail="The scores changed while the report was written.")
     return {"result": result}
+
+
+def _exit_after_first_claim(
+    claim: Callable[[Any], Any],
+    held_since: Callable[[Any], Any],
+    describe: Callable[[Any], dict[str, Any]],
+):
+    """``claim``, but the process dies as soon as it holds an answer or a report.
+
+    A claim that replaces a dead worker's goes ahead, so each item is interrupted once
+    and can then recover.
+    """
+
+    def claim_and_exit(item: Any) -> Any:
+        is_first = held_since(item) is None
+        claimed = claim(item)
+        if is_first and claimed is not None:
+            # Matches each exit to its recovery. The request ID changes with every delivery.
+            logger.warning("worker_exit_after_claim", extra={"data": describe(item)})
+            # Nothing is cleaned up or released, as when a machine is lost.
+            os._exit(1)
+        return claimed
+
+    return claim_and_exit
+
+
+def _answer_held_since(turn: dict[str, Any]) -> Any:
+    with SessionLocal() as db:
+        return db.scalar(select(InterviewTurn.scoring_claimed_at).where(InterviewTurn.id == turn["id"]))
+
+
+def _describe_answer(turn: dict[str, Any]) -> dict[str, Any]:
+    names = ("session_id", "turn_index", "answer_version")
+    return {"work": "answer", **{name: turn[name] for name in names}}
+
+
+def _report_held_since(session_id: str) -> Any:
+    with SessionLocal() as db:
+        return db.scalar(select(ReportJob.claimed_at).where(ReportJob.session_id == session_id))
+
+
+# The recovery drill, on staging only (app/config.py). Revisions are not covered.
+if settings.worker_exit_after_claim:
+    scoring.claim_answer = _exit_after_first_claim(
+        scoring.claim_answer, _answer_held_since, _describe_answer
+    )
+    jobs.claim = _exit_after_first_claim(
+        jobs.claim, _report_held_since, lambda session_id: {"work": "report", "session_id": session_id}
+    )
 
 
 # Only Cloud Tasks can call this service, so its trace header can be trusted.

@@ -1,4 +1,4 @@
-"""OpenTelemetry tracing, off unless ``TRACING=file``.
+"""OpenTelemetry tracing, off unless ``TRACING`` is ``file`` or ``log``.
 
 Spans must never hold student text. Instrumentation records URLs, exception
 messages and database errors that can quote values, so nothing is written as it was
@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -23,7 +24,13 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
+from opentelemetry.sdk.trace.export import (
+    BatchSpanProcessor,
+    SimpleSpanProcessor,
+    SpanExporter,
+    SpanExportResult,
+)
+from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 from sqlalchemy import Engine
 
@@ -87,7 +94,7 @@ def _name(span: ReadableSpan, attributes: dict[str, Any]) -> str:
 
 
 def _clean(span: ReadableSpan) -> dict[str, Any]:
-    """One line of the trace file. Status descriptions and links are never read."""
+    """One span as it is written. Status descriptions and links are never read."""
     attributes = {key: value for key, value in (span.attributes or {}).items() if key in _ALLOWED}
     table = _table(span.attributes or {})
     if table:
@@ -124,6 +131,22 @@ class _FileExporter(SpanExporter):
             lines = "".join(json.dumps(_clean(span)) + "\n" for span in spans)
             with open(self.path, "a", encoding="utf-8") as file:
                 file.write(lines)
+        except Exception as exc:
+            logger.warning("trace_export_failed", exc_info=exc)
+            return SpanExportResult.FAILURE
+        return SpanExportResult.SUCCESS
+
+
+class _LogExporter(SpanExporter):
+    """One log line per span on stdout, which Cloud Run keeps. ``event`` marks it."""
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        try:
+            for span in spans:
+                line = {"severity": "INFO", "event": "trace_span", **_clean(span)}
+                # One write a line, so that threads don't split each other's.
+                sys.stdout.write(json.dumps(line) + "\n")
+            sys.stdout.flush()
         except Exception as exc:
             logger.warning("trace_export_failed", exc_info=exc)
             return SpanExportResult.FAILURE
@@ -189,7 +212,7 @@ async def _timed_run_sync(func, *args, **kwargs):
 
 
 def setup(app: FastAPI, service: str, engine: Engine, *, trust_caller: bool = False) -> None:
-    """Instrument ``app`` if ``TRACING=file``; with ``off``, change nothing.
+    """Instrument ``app`` if ``TRACING`` is ``file`` or ``log``; with ``off``, change nothing.
 
     Call it once the app's routes are added. ``trust_caller`` continues the
     trace in a ``traceparent`` header, which only the private worker may do.
@@ -198,10 +221,10 @@ def setup(app: FastAPI, service: str, engine: Engine, *, trust_caller: bool = Fa
     mode = os.getenv("TRACING", "") or "off"
     if mode == "off":
         return
-    if mode != "file":
-        raise RuntimeError("TRACING must be 'off' or 'file'.")
+    if mode not in ("file", "log"):
+        raise RuntimeError("TRACING must be 'off', 'file' or 'log'.")
     path = os.getenv("TRACE_FILE", "")
-    if not path:
+    if mode == "file" and not path:
         raise RuntimeError("TRACING=file also needs TRACE_FILE.")
 
     if _provider is None:
@@ -211,11 +234,22 @@ def setup(app: FastAPI, service: str, engine: Engine, *, trust_caller: bool = Fa
         from app.database import Base
 
         _tables = frozenset(table.name for table in Base.metadata.tables.values())
-        # A large queue, so a load test doesn't drop spans.
-        _provider = TracerProvider(resource=Resource({"service.name": service}))
-        _provider.add_span_processor(BatchSpanProcessor(
-            _FileExporter(path), max_queue_size=65536, schedule_delay_millis=1000,
-        ))
+        # By default a header that says "not sampled" records nothing, and in the
+        # cloud Google's front end may set that on the way to the worker.
+        _provider = TracerProvider(
+            resource=Resource({"service.name": service}),
+            sampler=ALWAYS_ON if mode == "log" else None,
+        )
+        if mode == "log":
+            # As each span ends: Cloud Run may stop the CPU between requests, so a
+            # batch waiting in the background could arrive late or never.
+            processor = SimpleSpanProcessor(_LogExporter())
+        else:
+            # A large queue, so a load test doesn't drop spans.
+            processor = BatchSpanProcessor(
+                _FileExporter(path), max_queue_size=65536, schedule_delay_millis=1000,
+            )
+        _provider.add_span_processor(processor)
         _tracer = _provider.get_tracer(__name__)
         # No baggage.
         propagate.set_global_textmap(TraceContextTextMapPropagator())

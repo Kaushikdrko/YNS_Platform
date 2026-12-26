@@ -289,6 +289,10 @@ Who asks for the score depends on `SCORING_MODE`:
 
 `queue` needs `SCORING_QUEUE`, `SCORING_WORKER_URL` and `SCORING_CALLER_ACCOUNT`; the
 app does not start without them. The browser handles both a report and a 202.
+`REPORT_QUEUE` is optional and gives reports a queue of their own. Set it on both the API and the worker.
+
+Two settings are for load tests, and only the staging project accepts them: `FAKE_GEMINI` (made-up replies, saved
+under the model name `simulated`) and `WORKER_EXIT_AFTER_CLAIM` (the worker dies mid-task).
 
 **Scoring worker** (`app/worker.py`). The API's image, started as `app.worker:app`,
 serves `POST /tasks/score`, `/tasks/score-attempt`, `/tasks/write-report`, `/tasks/sweep` and

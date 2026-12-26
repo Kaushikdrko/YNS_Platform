@@ -1,8 +1,8 @@
 # Infrastructure for the scoring worker
 
-Terraform in `infra/` describes what items 6 and 12 add. **Nothing has been applied.**
+Terraform in `infra/` describes what items 6, 12 and 13 add. **Applied to staging on 25 December 2026** (31 resources). Production has none of it.
 `terraform test` passed on 24 December 2026 for item 6, and on 25 December for item 12's sweep,
-timeout and third alert. Run `terraform validate` and `terraform test` again after any
+timeout and third alert, and again that day for item 13's settings. Run `terraform validate` and `terraform test` again after any
 change, and before the first plan.
 
 ## What is managed
@@ -10,7 +10,7 @@ change, and before the first plan.
 | Managed | Not managed (only referred to) |
 |---|---|
 | Required APIs (left on after a destroy) | Project, billing |
-| `scoring` queue | Cloud SQL instance and database |
+| `scoring` queue, and a report queue if named | Cloud SQL instance and database |
 | `yns-worker` service (not its image) | `yns-api` and `yns-web` services |
 | `yns-sweep` Cloud Scheduler job | Its pause state |
 | Accounts `yns-worker-runtime`, `yns-task-caller`, `yns-web-runtime` | The API's and the deployer's accounts |
@@ -20,16 +20,20 @@ change, and before the first plan.
 
 Grants:
 
-- Worker: Cloud SQL client and Vertex AI user (project level), read access to `database-url`,
-  add tasks to this queue, and act as the task caller.
-- Task caller: invoke the worker. Cloud Tasks and the sweep both sign in as it.
+- Worker: Cloud SQL client, Vertex AI user, read access to `database-url` only (a condition on the grant),
+  add tasks to the project's queues, and act as the task caller.
+- Task caller: invoke the project's Cloud Run services. The worker is the only private one. Cloud Tasks and the sweep both sign in as it.
 - Web app: none.
-- API's account: add tasks to this queue, and act as the task caller.
+- API's account: add tasks to the project's queues, and act as the task caller.
 - Cloud Tasks' own account (`service-PROJECT_NUMBER@gcp-sa-cloudtasks.iam.gserviceaccount.com`):
   act as the task caller, and no other account. Google
   [asks for this](https://cloud.google.com/tasks/docs/creating-http-target-tasks) so that
   Cloud Tasks can sign its requests. Google creates the account when the API is enabled.
 - Deployer: act as the three new accounts.
+
+All but the "act as" grants are on the project, not on the single secret, queue or service. That way a Project IAM Admin
+can apply them without Secret Manager, Cloud Run or Cloud Tasks Admin, so without being able to read secrets. The cost: a second
+queue or private service in this project would be covered too. Google supports no condition for queues.
 
 The worker refuses public requests because nothing grants `allUsers`. Roles
 already granted across the project (Owner, Editor, `run.invoker`) can still
@@ -37,12 +41,8 @@ invoke it. Terraform only adds grants, so it won't remove one added by hand.
 
 ## Who can apply
 
-`roles/editor` is **not** enough: it can't change IAM on the project, a secret,
-a service account, the queue or the service. Use a project Owner (in production,
-the mentor). The narrower equivalent is Service Usage Admin, Service Account
-Admin, Service Account User, Project IAM Admin, Secret Manager Admin, Cloud Run
-Admin, Cloud Tasks Admin, Cloud Scheduler Admin, Monitoring Editor, Logs
-Configuration Writer (for the log alert), and Storage Admin on the state bucket.
+`roles/editor` is **not** enough: it can't change IAM. Add Project IAM Admin and Service Account Admin (what the owner has on
+staging), or use a project Owner (in production, the mentor). Creating the log alert may also need Logs Configuration Writer.
 
 ## First-time setup
 
@@ -106,8 +106,11 @@ and only then use the other `.tfvars` file.
      --format="table(bindings.role, bindings.members)"
    ```
 
-   Expect only people who administer the project. Remove a project-wide `run.invoker` from
-   any app or `allUsers`, or pause the sweep and queue until that is settled.
+   Expect people who administer the project, Google's own accounts and `yns-task-caller`. Remove `run.invoker` from
+   any other app or `allUsers`, and leave the sweep paused until that is settled.
+
+10. **Resume the sweep** (below) when real or fake AI calls are meant to start. It is created paused, and
+    lost work isn't recovered until then.
 
 ## Reviewing a plan
 
@@ -148,7 +151,7 @@ gcloud scheduler jobs describe yns-sweep --location us-central1 --project PROJEC
 
 ### Pausing it (after every staging session)
 
-The job starts running as soon as it is created. Left on, it wakes the worker 720 times
+Terraform creates the job paused, because it can start paid AI calls. Left on, it wakes the worker 720 times
 a day, and every run fails while the database is stopped. **Pause it before stopping the
 database or pausing the queue.** With the queue paused and the sweep on, waiting work is
 requeued until the sweep gives up and marks it `failed`.
@@ -162,8 +165,8 @@ gcloud scheduler jobs resume yns-sweep --location us-central1 --project PROJECT
 If `sweep_job_name` or `region` was changed in the `.tfvars` file, use those values here. Then
 check that it worked: `describe` (above) must show `state: PAUSED`.
 
-Terraform doesn't set `paused`, so a later apply leaves a paused job paused. A job that
-is deleted and created again starts running.
+Later applies leave the pause state as it is. The provider creates the job first and pauses it with a second
+request, so **after every apply, even a failed one, check the state.**
 
 ### What it costs
 
@@ -194,7 +197,7 @@ Most calls in flight across the platform:
 - Terraform sets the worker's `GEMINI_MAX_CONCURRENT` from `worker_concurrency`.
 - The queue sends at most 10 tasks at once, so new worker calls are normally 10 or fewer.
   Calls that were given up on can add to that, up to the worker's cap.
-- Item 13 sets the number of API instances, and so the total.
+- Item 13 sets the number of API instances, and so the total. See [Settings for the scaling tests](#settings-for-the-scaling-tests).
 - While a new revision replaces an old one, both can be calling.
 
 ## Limits and timeouts
@@ -213,8 +216,7 @@ on a laptop, a fake AI provider that takes 2 seconds, and 5% of attempts failing
 - The queue sends at most 10 tasks at once and 5 a second. Each instance takes 10, and
   there are at most 2. So the worker normally uses at most 10 database connections,
   and 30 students finishing 8 answers together wait about 50 seconds.
-- Before applying, run `SHOW max_connections;` on the database. It must cover these 10
-  plus 15 for each API instance. The smallest Cloud SQL sizes allow very few.
+- Before applying, check the [connection budget](#connection-budget).
 - The test says nothing about Gemini's own rate limit. If tasks return 503 for that,
   lower the queue's rate.
 - 6 attempts, waiting 10 to 160 seconds between them (about 5 minutes in all).
@@ -228,6 +230,103 @@ on a laptop, a fake AI provider that takes 2 seconds, and 5% of attempts failing
   Tasks' default of 600 seconds applies. If it ever sets `dispatchDeadline`, keep it at
   90 or more.
 
+## Connection budget
+
+An instance opens at most `DB_POOL_SIZE + DB_MAX_OVERFLOW` connections (5 + 10 by default). Keep this true:
+
+    most API instances × (API pool + overflow)
+      + most worker instances × (worker pool + overflow)
+      + spare
+      <= max_connections - reserved
+
+- **max_connections** is read on the database, not assumed: `SHOW max_connections;`. Its default
+  [follows the memory](https://docs.cloud.google.com/sql/docs/postgres/flags): about 25 for `db-f1-micro` and about 400 for 7.5 GB. Read it again after a resize.
+- **Reserved** is `SHOW superuser_reserved_connections;` plus, on Postgres 16 and later, `SHOW reserved_connections;`. The app can't use these.
+- **Spare: 5.** Cloud SQL's own sessions, a migration, a `psql` window and the seed script. Count what is open with
+  `SELECT count(*) FROM pg_stat_activity WHERE datname IS NOT NULL;` while nothing runs. If that is over 3, raise the spare.
+- **While a new revision replaces an old one, both can hold connections,** each with its own pool size. Leave room for both, or show that the old one
+  is idle: a pool opens connections only for requests, keeps at most `DB_POOL_SIZE` afterwards, and an idle instance is gone
+  [within 15 minutes](https://docs.cloud.google.com/run/docs/about-instance-autoscaling). Cloud Run can also go over an instance limit briefly.
+
+| Setup | API | Worker | With 5 spare | Fits |
+|---|---|---|---|---|
+| Defaults, one instance each | 1 × 15 | 1 × 15 | 35 | Not in 25 |
+| First session, small database | 1 × 6 | 1 × 6 | 17 | In 25 with 3 reserved (22 usable) |
+| The same, while the API's old revision (pool of 15) is busy | 1 × 6 + 1 × 15 | 1 × 6 | 32 | **No.** Only with the old one idle: 17 |
+| The same, while both services are replaced (step 9) and busy | 2 × 6 | 2 × 6 | 29 | **No.** Send no load until the old ones are gone |
+| Larger database, as an example | 10 × 15 | 4 × 15 | 215 | In 400 |
+
+**Nothing limits the API today.** `deploy.yml` sets no instance limit, and Cloud Run allows
+[100 per revision](https://docs.cloud.google.com/run/docs/configuring/max-instances) by default, so the first row can become 1,500. Set one before any load.
+
+A pool smaller than the requests an instance takes is safe but slower: a request without a connection waits up to 30 seconds, then fails.
+In the load test above, 10 requests at once used at most 7.
+
+## Settings for the scaling tests
+
+Every default keeps today's behavior. Worker and queue settings go in `staging.tfvars`, then plan and apply.
+
+| Variable | Default | For |
+|---|---|---|
+| `worker_max_instances`, `worker_concurrency` | 2, 10 | Test 1. Raise both queue limits to match |
+| `worker_min_instances` | 0 | Test 7. Costs money while above 0 |
+| `queue_max_dispatches_per_second`, `queue_max_concurrent_dispatches` | 5, 10 | Tests 1 and 5. Always the total of both queues |
+| `worker_db_pool_size`, `worker_db_max_overflow` | unset (the app's 5 and 10) | Test 4 |
+| `report_queue_name`, `report_queue_in_use` | empty, false | Test 6, below |
+| `fake_gemini` with `gemini_model = "simulated"` | false | All tests. Refused outside staging |
+| `worker_tracing` | `off` | `log`: each trace span is a log line. Set `TRACING=log` on the API too. Read them with `python -m demo.traces --gcloud`, in step 8 of `build-notes/13-owner-commands.md` |
+| `worker_exit_after_claim` | false | The recovery drill. Refused outside staging. Use `worker_concurrency = 1` and 1 at once in the queue |
+
+For test 1, one instance is `worker_max_instances = 1` with 10 at once and 5 a second. Double both queue limits for 2 instances, and again for 4.
+
+**The API is not in Terraform,** so its settings are commands. First write down what it has now, because undoing means putting these values back:
+
+```bash
+gcloud run services describe yns-api --region us-central1 --project PROJECT --format="yaml(spec.template.metadata.annotations,spec.template.spec)"
+```
+
+Then change it. This makes a new revision; leave out what you aren't changing:
+
+```bash
+gcloud run services update yns-api --region us-central1 --project PROJECT \
+  --concurrency 40 --max-instances 10 --min-instances 0 \
+  --update-env-vars DB_POOL_SIZE=5,DB_MAX_OVERFLOW=10,GEMINI_MAX_CONCURRENT=20
+```
+
+- Undo: the same command with the values you wrote down. Use `default` for a limit, or `--remove-env-vars NAME`, only if it wasn't set before. On the small database,
+  dropping the pool sizes or the instance limit breaks the connection budget ([reference](https://docs.cloud.google.com/sdk/gcloud/reference/run/services/update)).
+- Fake Gemini on: `--update-env-vars FAKE_GEMINI=true,GEMINI_MODEL=simulated`. Off: `--update-env-vars FAKE_GEMINI=false,GEMINI_MODEL=gemini-3.5-flash-lite`.
+  Switch the worker at the same time.
+- Traces in the log: `--update-env-vars TRACING=log`. Off: `--remove-env-vars TRACING`.
+- `deploy.yml` uses `--set-env-vars`, which replaces the whole list. **A deploy through it drops these variables.**
+
+### Test 6: one queue or two
+
+`queue_max_dispatches_per_second` and `queue_max_concurrent_dispatches` are the total. While the report queue is in use, its limits are taken
+out of the scoring queue's, so both setups have equal capacity without any arithmetic:
+
+| | Scoring | Reports | Total |
+|---|---|---|---|
+| Shared | 10 at once, 5 a second | in the same queue | 10 and 5 |
+| Separate | 5 at once, 2.5 a second | 5 at once, 2.5 a second | 10 and 5 |
+
+1. Create the queue once, with `report_queue_name = "reports"`. It stays empty and changes nothing else.
+2. Separate: set `report_queue_in_use = true` and apply. Then give the API the same queue, or its reports still go to the scoring queue:
+
+   ```bash
+   gcloud run services update yns-api --region us-central1 --project PROJECT \
+     --update-env-vars REPORT_QUEUE="$(terraform output -raw report_queue)"
+   ```
+
+3. Shared again: `--remove-env-vars REPORT_QUEUE` on the API first, let the report queue empty, then set `report_queue_in_use = false` and apply.
+
+- Only reports move. Answers and revisions stay in the scoring queue, and the sweep follows the same rule.
+- Switch with `report_queue_in_use`, never by clearing the name: that deletes the queue, and its name can't be reused for 3 days.
+- Let both queues empty before switching, so no run starts with the other setup's tasks.
+- Cloud Tasks picks each queue's burst size itself. Note `rateLimits.maxBurstSize` from `gcloud tasks queues describe` for both setups, because
+  equal rates don't prove equal bursts.
+- To change the split, set `report_queue_max_dispatches_per_second` and `report_queue_max_concurrent_dispatches`.
+
 ## Alerts
 
 Without `alert_email` they show only in Cloud Monitoring.
@@ -237,6 +336,7 @@ Without `alert_email` they show only in Cloud Monitoring.
   too. Answers marked `failed` return 200 and are not counted. Google's metrics list
   gives the success code as `ok`. Check that in Metrics Explorer after the first
   successful task, because another spelling would count every success as a failure.
+  With a report queue, this alert and the next cover both queues.
 - **Queue not draining:** the queue held at least one task for 15 minutes
   straight. This is queue depth, not the age of any task (Cloud Tasks has no
   such metric), so steady traffic could also trigger it. It can't see a
@@ -311,7 +411,7 @@ Do the first-time setup again; an existing state bucket can be reused. Then
 update the GitHub variables from `terraform output` (the worker's URL may
 differ). If you deleted things recently:
 
-- A deleted queue's name can't be reused for a few days. Set `queue_name` to a new one.
+- A deleted queue's name [can't be reused for 3 days](https://docs.cloud.google.com/tasks/docs/deleting-appengine-queues-and-tasks). Set `queue_name` to a new one.
 - A recreated service account is a new identity. Check that its grants were recreated.
 
 To tear down: switch to `direct`, move the web app back, set

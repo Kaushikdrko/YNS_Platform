@@ -1,4 +1,4 @@
-"""Simulated AI replies for the local demo. No model is involved.
+"""Simulated AI replies for the local demo and staging's scaling tests. No model is involved.
 
 ``gemini_client`` uses this in place of the real client, so time limits, retries,
 logs, schemas and the quote check all still run. A reply depends only on the request:
@@ -38,7 +38,9 @@ class FakeGemini:
     def __init__(self, time_scale: float = 1.0) -> None:
         """``time_scale`` 0 replies at once."""
         if not allows_fake_ai(settings.demo_mode):
-            raise RuntimeError("Simulated AI replies are only allowed in demo mode.")
+            raise RuntimeError(
+                "Simulated AI replies are only allowed in demo mode, or on staging with FAKE_GEMINI."
+            )
         self.models = self
         self.time_scale = time_scale
 

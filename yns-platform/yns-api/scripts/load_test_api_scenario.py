@@ -269,7 +269,7 @@ async def report_in_reply(client: Client, interview: Interview) -> float | None:
 
 
 async def poll_for_report(client: Client, interview: Interview) -> float | None:
-    """Queue mode: when the status first said ``ready``, or None.
+    """Queue mode: when the report had been read, or None.
 
     The requests are the web's, in its order. The finish has already created the
     job, so the report is only asked for if the status says there is none. Not
@@ -295,9 +295,10 @@ async def poll_for_report(client: Client, interview: Interview) -> float | None:
             checked, response = await get("status", f"{report_path}/status")
             status = response.json().get("status") if checked.status == 200 else None
             if status == "ready":
-                await get("report read", report_path)
+                read, _ = await get("report read", report_path)
                 await read_session()
-                return checked.scheduled + checked.latency
+                # Ready only if the student got it, and from when they did.
+                return read.scheduled + read.latency if read.status == 200 else None
             if status == "failed":
                 await read_session()
                 return None
