@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 from collections import deque
+from contextlib import nullcontext
 
 import httpx
 import pytest
@@ -19,7 +20,7 @@ from app.services import gemini_client
 from app.services.fake_gemini import FakeGemini
 from scripts import load_test_api_queue as queue_mode
 from scripts import load_test_api_scenario as scenario
-from scripts import staging_load, staging_seed
+from scripts import staging_database, staging_load, staging_seed
 from tests.unit.test_staging_seed import PASSWORD, Accounts
 
 STAGING = staging_load.STAGING_URL
@@ -194,7 +195,7 @@ def test_a_run_against_a_local_api_and_worker(database, empty_database, tmp_path
     # 3 a second for 5 seconds, each stored once, and a draft saved again moves on.
     assert sum(versions) == 15 and max(versions) > 1
     markdown = (tmp_path / "local.md").read_text()
-    assert "Read these from Google's console" in markdown
+    assert "Not measured by the client" in markdown and "## Database" not in markdown
 
 
 def test_steady_throughput_is_what_the_window_saw():
@@ -279,6 +280,14 @@ def _staging(monkeypatch, tmp_path, plan, report):
     )
     monkeypatch.setenv("NEXT_PUBLIC_FIREBASE_API_KEY", "key")
     monkeypatch.setenv("LOAD_TEST_PASSWORD", PASSWORD)
+    counts = staging_database.Counts(api=2, worker=3, everyone=6, reports_waiting=0)
+    monkeypatch.setattr(staging_database, "connect_to_staging", lambda: nullcontext("connection"))
+    monkeypatch.setattr(staging_database, "count", lambda _connection: counts)
+    monkeypatch.setattr(staging_database, "unfinished", lambda _connection: 0)
+    monkeypatch.setattr(
+        staging_database, "close_app_connections",
+        lambda _connection: requests.append("connections closed"),
+    )
     manifest = tmp_path / "seed.json"
     manifest.write_text(json.dumps({
         "students": [{"id": "u1", "email": "a@example.com"}, {"id": "u2", "email": "b@example.com"}],
@@ -300,6 +309,11 @@ def test_the_load_starts_only_after_both_replies_are_simulated(monkeypatch, tmp_
     assert saved["settings"]["fake Gemini check"].startswith("passed")
     # The check used one interview and the run the other, and only the run's is counted.
     assert "POST /api/sessions/f1/finish" in requests and "POST /api/sessions/f2/finish" in requests
+    # Closed after the check and before the load, so the run starts from none.
+    closed = requests.index("connections closed")
+    assert requests.index("POST /api/sessions/f1/finish") < closed < requests.index("POST /api/sessions/f2/finish")
+    assert saved["database"]["most_connections"] == {"api": 2, "worker": 3, "everyone": 6}
+    assert "Most connections, each at its own moment: 2 API, 3 worker, 6 in all" in (tmp_path / "x.md").read_text()
     assert "create" not in saved["result"]["endpoints"]
     assert saved["result"]["endpoints"]["finish"]["requests"] == 1
 
@@ -328,4 +342,4 @@ def test_a_cold_run_says_it_was_not_checked(monkeypatch, tmp_path):
 
     saved = json.loads((tmp_path / "x.json").read_text())
     assert saved["settings"]["fake Gemini check"].startswith("NOT checked")
-    assert "POST /api/sessions/" not in requests
+    assert "POST /api/sessions/" not in requests and "connections closed" not in requests

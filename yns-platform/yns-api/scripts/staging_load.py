@@ -12,6 +12,9 @@ a local one with replaced sign-in, is accepted. Real ID tokens only go to stagin
 
 On staging with --gemini simulated, one new interview and one report are first checked to
 be the fake provider's, so that a wrong setting can't cost thousands of real calls.
+
+On staging it also waits for the last run's reports, closes the connections that the API
+and the worker still hold, and counts connections every second (scripts/staging_database.py).
 """
 
 import argparse
@@ -23,20 +26,22 @@ import random
 import re
 import sys
 from collections import Counter, deque
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, nullcontext
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
+from sqlalchemy.exc import SQLAlchemyError
 
 from scripts import load_test_api_scenario as scenario
+from scripts import staging_database
 from scripts.ai_baseline import percentile
 from scripts.load_test_api import describe_environment
 from scripts.load_test_api_provider import ANSWER
 from scripts.load_test_api_server import ignore_env_file, raise_open_files
-from scripts.staging_seed import API_DIR, MANIFEST, PROJECT, used_file
+from scripts.staging_seed import API_DIR, MANIFEST, PROJECT, SeedError, used_file
 
 STAGING_URL = "https://yns-api-899993224058.us-central1.run.app"
 SIGN_IN_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
@@ -427,11 +432,11 @@ def summarize(
     }
 
 
+# scripts/staging_collect.py reads all but the cost.
 CONSOLE = (
     "Instance count over time, API and worker: Cloud Run, run.googleapis.com/container/instance_count.",
     "Queue depth and waiting time: Cloud Tasks, cloudtasks.googleapis.com/queue/depth and "
     "queue/task_attempt_delays.",
-    "Database connections in use: Cloud SQL, cloudsql.googleapis.com/database/postgresql/num_backends.",
     "Time in Gemini (here simulated unless stated otherwise): the `ai_attempt` lines in Cloud Logging, or traces.",
     "Cost: the billing report for the day.",
 )
@@ -485,10 +490,20 @@ def to_markdown(report: dict[str, Any]) -> str:
             for row in result["minutes"]
         ],
     )
+    if database := report.get("database"):
+        most = database["most_connections"]
+        lines += [
+            "", "## Database", "",
+            f"Most connections, each at its own moment: {most['api']} API, {most['worker']} worker, {most['everyone']} in all. "
+            f"Most reports waiting: {database['most_reports_waiting']}. "
+            f"Lost by an earlier run: {database['reports_lost_before']}.",
+        ]
+        if database["failure"]:
+            lines.append(f"**The counting stopped early ({database['failure']}).**")
     lines += [
         "", f"The latest any request had been sent: {result['latest_send_ms']} ms after its time.",
         "", "## Not measured by the client", "",
-        "Read these from Google's console, between the start and end times above:", "",
+        "Read by scripts/staging_collect.py, or in Google's console between the start and end times above:", "",
     ]
     lines += [f"- {note}" for note in CONSOLE]
     lines += ["", "The client's own network is part of every time."]
@@ -553,6 +568,10 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
             tokens = await sign_in(firebase, manifest["students"], api_key, password)
 
     async with AsyncExitStack() as cleanup:
+        database = None if local else cleanup.enter_context(staging_database.connect_to_staging())
+        lost_before = 0
+        if database is not None:
+            lost_before = await asyncio.to_thread(staging_database.wait_for_reports, database)
         http = await cleanup.enter_async_context(_new_http(options.url, context))
         if check:
             print("Checking that Gemini is simulated", flush=True)
@@ -571,10 +590,14 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
                 *(client.get("/load-test-open-connection") for client in clients.values()),
                 return_exceptions=True,
             )
+        if database is not None and not options.cold:
+            await asyncio.to_thread(staging_database.close_app_connections, database)
         started = datetime.now(timezone.utc)
         print(f"Started {started.isoformat(timespec='seconds')}", flush=True)
         client = Recording(http, clients)
-        reports = await run_events(client, events, supply, tokens, browsers, practicing)
+        watcher = staging_database.Watcher(database) if database is not None else None
+        with watcher or nullcontext():
+            reports = await run_events(client, events, supply, tokens, browsers, practicing)
         ended = started + timedelta(seconds=client.now())
 
     settings = {
@@ -598,7 +621,10 @@ async def run(options: argparse.Namespace, manifest: dict[str, Any]) -> dict[str
         client.outcomes, reports, warmup=options.warmup, duration=options.duration,
         burst=not options.finish_rate,
     )
-    return {"label": options.label, "settings": settings, "result": result}
+    report = {"label": options.label, "settings": settings, "result": result}
+    if watcher is not None:
+        report["database"] = {"reports_lost_before": lost_before, **watcher.summary()}
+    return report
 
 
 def parse_options(arguments: list[str] | None) -> argparse.Namespace:
@@ -665,11 +691,16 @@ def main(arguments: list[str] | None = None) -> None:
         raise_open_files()
         options.out.mkdir(parents=True, exist_ok=True)
         report = asyncio.run(run(options, manifest))
-    except LoadError as error:
+    except (LoadError, SeedError) as error:
         sys.exit(str(error))
+    except SQLAlchemyError as error:
+        sys.exit(f"Could not read the database ({type(error).__name__}). Is the tunnel in Terminal B running?")
     markdown = to_markdown(report)
-    outputs[0].write_text(json.dumps(report, indent=1) + "\n")
     outputs[1].write_text(markdown)
+    # Last and in one step: infra/scaling/common.sh takes this file as proof of a whole run.
+    partial = outputs[0].with_suffix(".partial")
+    partial.write_text(json.dumps(report, indent=1) + "\n")
+    partial.replace(outputs[0])
     print(f"\n{markdown}\nSaved {outputs[0]} and {outputs[1].name}")
 
 

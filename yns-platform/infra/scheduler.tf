@@ -31,7 +31,8 @@ resource "google_cloud_scheduler_job" "sweep" {
   }
 
   lifecycle {
-    ignore_changes = [paused]
+    # Google doesn't report a retry count of 0 back, so every plan would show it as a change.
+    ignore_changes = [paused, retry_config]
   }
 
   depends_on = [
