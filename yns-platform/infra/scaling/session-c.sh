@@ -19,7 +19,7 @@ bash "$HERE/test-6.sh"
 bash "$HERE/test-3-and-7.sh"
 # The next run would wait for late reports and count lost ones. The last one has no next run.
 look_at_database --wait
-for name in test6-shared test6-separate model-w2 test7-zero test3-steady test3-burst test7-warm; do
+for name in test6-shared test6-separate model-w2 model-w2-fast test7-zero test3-steady test3-burst test7-warm; do
   all_finished "$name" || stop "not every run of $name counts. Starting the session again repeats only those"
 done
 say "All tests of session C are done"

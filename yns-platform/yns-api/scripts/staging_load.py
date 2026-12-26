@@ -50,6 +50,8 @@ from scripts.staging_seed import API_DIR, MANIFEST, PROJECT, SeedError, used_fil
 STAGING_URL = "https://yns-api-899993224058.us-central1.run.app"
 SIGN_IN_URL = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword"
 SIGN_INS_AT_ONCE = 10
+# A short outage at Firebase must not end a session of hours (it did on 26 December).
+SECONDS_BETWEEN_SIGN_INS = (2, 5, 15, 30)
 # Fewer than any request limit we test. All at once would start API instances before the run.
 CONNECTIONS_AT_ONCE = 5
 # A token lasts an hour, and the last reports are waited for after the window.
@@ -108,15 +110,21 @@ async def sign_in(
 
     async def one(student: dict[str, str]) -> tuple[str, str]:
         async with turns:
-            try:
-                response = await http.post(
-                    SIGN_IN_URL,
-                    # A header, so the key is in no address that an error could print.
-                    headers={"x-goog-api-key": api_key},
-                    json={"email": student["email"], "password": password, "returnSecureToken": True},
-                )
-            except httpx.HTTPError as error:
-                raise LoadError(f"Could not reach Firebase ({type(error).__name__}).") from None
+            for wait in (*SECONDS_BETWEEN_SIGN_INS, None):
+                try:
+                    response = await http.post(
+                        SIGN_IN_URL,
+                        # A header, so the key is in no address that an error could print.
+                        headers={"x-goog-api-key": api_key},
+                        json={"email": student["email"], "password": password, "returnSecureToken": True},
+                    )
+                except httpx.HTTPError as error:
+                    if wait is None:
+                        raise LoadError(f"Could not reach Firebase ({type(error).__name__}).") from None
+                else:
+                    if wait is None or (response.status_code != 429 and response.status_code < 500):
+                        break
+                await asyncio.sleep(wait)
         if response.status_code != 200:
             try:
                 reason = str(response.json()["error"]["message"])

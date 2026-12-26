@@ -213,6 +213,21 @@ def _work(spans: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def timeline(spans: list[dict[str, Any]]) -> list[list[Any]]:
+    """Every request to the worker: kind, when its interview was finished, start, end, instance, status."""
+    finished = {span["trace"]: span["start"] for span in spans if span["name"] == FINISH and span["status"] == 200}
+    numbers: dict[str, int] = {}
+    return [
+        [
+            "score" if span["name"] == SCORE else "report",
+            round(finished[span["trace"]], 2) if span["trace"] in finished else None,
+            round(span["start"], 2), round(span["end"], 2),
+            numbers.setdefault(span["instance"], len(numbers) + 1), span["status"],
+        ]
+        for span in spans if span["name"] in (SCORE, REPORT)
+    ]
+
+
 def _seconds(entry: dict[str, Any], start: datetime) -> float:
     return datetime.fromisoformat(entry["timestamp"]).timestamp() - start.timestamp()
 
@@ -291,6 +306,7 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
     window = (start.isoformat(), (end + timedelta(minutes=1)).isoformat())
     return {
         "label": run["label"],
+        "timeline": timeline(spans),
         "work": work,
         "services": {
             service: _service(
@@ -377,8 +393,10 @@ def main(arguments: list[str] | None = None, google: Any = None) -> None:
     parser.add_argument("--project", required=True, choices=[PROJECT])
     parser.add_argument("--runs", type=Path, default=RUNS, help="the folder with the load client's files")
     parser.add_argument("--again", action="store_true", help="read finished runs too, and replace their files")
+    parser.add_argument("--only", default="", help="only runs whose name starts with this")
+    parser.add_argument("--timelines", type=Path, default=API_DIR / ".local-logs", help="folder for each task's times")
     options = parser.parse_args(arguments)
-    runs = [path for path in sorted(options.runs.glob("*.json")) if not path.name.endswith(".server.json")]
+    runs = [path for path in sorted(options.runs.glob(f"{options.only}*.json")) if not path.name.endswith(".server.json")]
     if not runs:
         sys.exit(f"No runs in {options.runs}.")
     try:
@@ -390,6 +408,9 @@ def main(arguments: list[str] | None = None, google: Any = None) -> None:
             print(f"Reading {path.stem}", flush=True)
             found = collect(google, json.loads(path.read_text()))
             path.with_suffix(".server.md").write_text(to_markdown(found))
+            # Long, and only for finding out why a run was slow, so git ignores its folder.
+            options.timelines.mkdir(parents=True, exist_ok=True)
+            (options.timelines / f"{path.stem}.timeline.json").write_text(json.dumps(found.pop("timeline")))
             saved.write_text(json.dumps(found, indent=1) + "\n")
     except CollectError as error:
         sys.exit(str(error))

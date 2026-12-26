@@ -89,6 +89,12 @@ Separate queues help the first students and hurt the last, because half of the c
 - **Limits of test 6.** Both setups have the same total limits, but Cloud Tasks speeds up each queue on its own and promises no order. Compare the waits of scores and reports before blaming a slow end on idle places.
 - **Test 6.** Which queue goes first is mixed (shared, separate, separate, shared, shared, separate), so a change over time affects both alike.
 
+**Added on 26 December, after the first part of session C.** In `model-w2-2` and `model-w2-3` the queue sent exactly 5 tasks a second for 25 seconds, half of its limit, while the workers had room. In test 3's steady runs it sent
+1 a second for the first 30 to 35 seconds. Google [says](https://docs.cloud.google.com/tasks/docs/manage-cloud-task-scaling) that a queue which has been idle speeds up gradually, but not how. So there is one more check:
+
+- **`model-w2-fast`** repeats the model check with a limit of 100 tasks a second and the same 20 at once. If the limit is the cause, all three medians are within 12.4 to 18.6 s. If they still vary up to 24 s, it is not.
+- **The burst of test 3** will probably be slower than predicted above, because its queue has been idle too. Its prediction stays as it was.
+
 ## A limit we found while preparing
 
 The sweep queues work again after 2 minutes, and marks it failed after about 8. It can't tell lost work from work that is still waiting in a long queue. So **no answer may wait 8 minutes**, or it fails while its task is

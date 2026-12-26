@@ -107,6 +107,31 @@ def test_sign_in_gets_a_staging_token_and_keeps_secrets_out_of_errors():
     assert "wrong-password" not in str(refused.value) and "api-key" not in str(refused.value)
 
 
+@pytest.mark.parametrize("failures, signed_in", [(2, True), (99, False)])
+def test_sign_in_is_tried_again_after_an_outage(monkeypatch, failures, signed_in):
+    monkeypatch.setattr(staging_load, "SECONDS_BETWEEN_SIGN_INS", (0, 0, 0, 0))
+    requests = []
+
+    def firebase(request):
+        requests.append(request)
+        if len(requests) > failures:
+            return httpx.Response(200, json={"idToken": _token("yns-interview-staging")})
+        if len(requests) == 1:
+            raise httpx.ConnectError("down")
+        return httpx.Response(503, json={"error": {"message": "unavailable"}})
+
+    async def sign_in():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(firebase)) as http:
+            return await staging_load.sign_in(http, [{"id": "u1", "email": "a@example.com"}], "key", PASSWORD)
+
+    if signed_in:
+        assert asyncio.run(sign_in()) == {"u1": _token("yns-interview-staging")}
+    else:
+        with pytest.raises(staging_load.LoadError, match="503"):
+            asyncio.run(sign_in())
+        assert len(requests) == 5
+
+
 @pytest.mark.parametrize("token", ["", "a.b.c", _token("another-project")])
 def test_a_token_for_another_project_is_refused(token):
     with pytest.raises(staging_load.LoadError):

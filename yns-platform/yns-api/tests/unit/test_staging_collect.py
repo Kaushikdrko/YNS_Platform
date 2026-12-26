@@ -116,13 +116,25 @@ def test_an_interview_is_followed_through_the_queue():
 def test_each_run_is_read_once(tmp_path):
     (tmp_path / "test1-w2-1.json").write_text(json.dumps(RUN))
     logs = Logs()
-    for _ in range(2):
-        staging_collect.main(["--project", staging_collect.PROJECT, "--runs", str(tmp_path)], logs)
 
+    def collect(*more):
+        staging_collect.main([
+            "--project", staging_collect.PROJECT, "--runs", str(tmp_path),
+            "--timelines", str(tmp_path / "times"), *more,
+        ], logs)
+
+    collect()
+    collect()
     assert len(logs.filters) == 3
-    staging_collect.main(["--project", staging_collect.PROJECT, "--runs", str(tmp_path), "--again"], logs)
+    collect("--again", "--only", "test1")
     assert len(logs.filters) == 6
+    with pytest.raises(SystemExit):
+        collect("--again", "--only", "test2")
     assert "1 of 1 finishes" in (tmp_path / "test1-w2-1.server.md").read_text()
+    assert "timeline" not in json.loads((tmp_path / "test1-w2-1.server.json").read_text())
+    assert json.loads((tmp_path / "times" / "test1-w2-1.timeline.json").read_text()) == [
+        ["score", 1.0, 2.0, 5.0, 1, 200], ["score", 1.0, 3.0, 3.1, 2, 503], ["report", 1.0, 6.0, 8.0, 2, 200],
+    ]
 
 
 def test_a_run_without_traces_is_not_saved(tmp_path, monkeypatch):
