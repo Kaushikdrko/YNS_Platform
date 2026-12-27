@@ -4,6 +4,7 @@ From yns-api/, with the test database running:
 
     .venv/bin/python -m scripts.measure_db_indexes --smoke  # under 1 minute
     .venv/bin/python -m scripts.measure_db_indexes          # a few minutes
+    .venv/bin/python -m scripts.measure_db_indexes --only champion  # the mentor's list
 
 Seeds a throwaway database, then tries each index option: its size, the plan and
 server time of every reader, and the time and WAL of inserting and updating
@@ -173,7 +174,10 @@ def measure_reads(engine: Any, calls: dict[str, Callable[[], Any]], runs: int) -
     return results
 
 
-def measure_writes(admin: Any, runs: int) -> dict[str, dict[str, float]]:
+def measure_writes(
+    admin: Any, runs: int, statements: dict[str, tuple[str, str]] | None = None,
+    *, count_hot: bool = False,
+) -> dict[str, dict[str, float]]:
     """Time and WAL of each write.
 
     The first change to a page after a checkpoint logs the whole page, so WAL depends on when
@@ -181,8 +185,9 @@ def measure_writes(admin: Any, runs: int) -> dict[str, dict[str, float]]:
     pages. The number of whole pages left is reported, to show that it worked.
     """
     results = {}
-    for name, (setup, statement) in writes().items():
+    for name, (setup, statement) in (statements or writes()).items():
         taken = []
+        updated = (0, 0)
         checkpoint(admin)
         for _ in range(runs + 1):
             with admin.connect() as connection:
@@ -191,6 +196,11 @@ def measure_writes(admin: Any, runs: int) -> dict[str, dict[str, float]]:
                 report = connection.execute(
                     text(f"EXPLAIN (ANALYZE, WAL, FORMAT JSON) {statement}")
                 ).scalar_one()[0]
+                if count_hot:
+                    updated = connection.execute(text(
+                        "SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables "
+                        "WHERE relname = 'interview_turns'"
+                    )).one()
                 connection.rollback()
             plan = report["Plan"]
             taken.append((
@@ -201,6 +211,8 @@ def measure_writes(admin: Any, runs: int) -> dict[str, dict[str, float]]:
         results[name] = {
             "ms": ms, "wal_mb": wal / 2**20, "wal_records": records, "wal_pages": pages,
         }
+        if updated[0]:
+            results[name]["hot_share"] = updated[1] / updated[0]
     return results
 
 
@@ -215,13 +227,15 @@ def vacuum(admin: Any, command: str) -> None:
             connection.execute(text(f"{command} {table}"))
 
 
-def set_indexes(admin: Any, list_index: str | None, turn_index: str | None) -> None:
+def set_indexes(
+    admin: Any, list_index: str | None, turn_index: str | None, answered_index: str | None = None
+) -> None:
     """Make just these, on tables and other indexes rebuilt so no option inherits bloat."""
     with admin.begin() as connection:
         for name in ("measured_list_idx", "interview_sessions_history_idx",
-                     "interview_turns_session_id_idx"):
+                     "interview_turns_session_id_idx", "interview_turns_answered_idx"):
             connection.execute(text(f"DROP INDEX IF EXISTS {name}"))
-        for statement in (list_index, turn_index):
+        for statement in (list_index, turn_index, answered_index):
             if statement:
                 connection.execute(text(statement))
     vacuum(admin, "VACUUM (FULL, ANALYZE)")
@@ -256,6 +270,8 @@ def markdown(title: str, options: dict[str, dict], index_name: str) -> str:
             f"{o['writes'][name]['ms']:.0f} ms, {o['writes'][name]['wal_mb']:.2f} MB WAL, "
             f"{o['writes'][name]['wal_records']:,.0f} records, "
             f"{o['writes'][name]['wal_pages']:,.0f} whole pages"
+            + (f", {o['writes'][name]['hot_share']:.0%} HOT"
+               if "hot_share" in o["writes"][name] else "")
             for o in options.values()
         )]
         for name in first["writes"]
@@ -281,9 +297,13 @@ def main(arguments: list[str] | None = None) -> None:
     parser.add_argument("--size", choices=paths.SIZES, default="stress")
     parser.add_argument("--runs", type=int, help="runs of each read and write (7)")
     parser.add_argument("--label", help="name of the result files")
+    parser.add_argument("--only", choices=("list", "turns", "champion"),
+                        help="one comparison (default: list and turns)")
     options = parser.parse_args(arguments)
     runs = options.runs or (1 if options.smoke else 7)
-    label = options.label or ("15b-indexes-smoke" if options.smoke else "15b-indexes")
+    chosen = (options.only,) if options.only else ("list", "turns")
+    name = "15b-champion-indexes" if options.only == "champion" else "15b-indexes"
+    label = options.label or (f"{name}-smoke" if options.smoke else name)
     size = paths.SMOKE_SIZE if options.smoke else paths.SIZES[options.size]
 
     # Before anything imports ``app``, which would load .env into this process.
@@ -321,35 +341,57 @@ def main(arguments: list[str] | None = None) -> None:
                 "writes": measure_writes(admin, runs),
             }
 
-        listed, turned = {}, {}
-        for name, statement in LIST_INDEXES.items():
-            print(f"measuring {name}", flush=True)
-            listed[name] = measure(statement, TURN_INDEX, "measured_list_idx")
-        for name, statement in TURN_INDEXES.items():
-            print(f"measuring answers {name}", flush=True)
-            turned[name] = measure(
-                LIST_INDEXES["partial (user_id, created_at DESC, id DESC) completed"], statement,
-                "interview_turns_session_id_idx",
-            )
+        listed, turned, championed = {}, {}, {}
+        if "list" in chosen:
+            for name, statement in LIST_INDEXES.items():
+                print(f"measuring {name}", flush=True)
+                listed[name] = measure(statement, TURN_INDEX, "measured_list_idx")
+        if "turns" in chosen:
+            for name, statement in TURN_INDEXES.items():
+                print(f"measuring answers {name}", flush=True)
+                turned[name] = measure(
+                    LIST_INDEXES["partial (user_id, created_at DESC, id DESC) completed"],
+                    statement, "interview_turns_session_id_idx",
+                )
+        if "champion" in chosen:
+            # Imports this module, and ``app`` when it measures.
+            from scripts import measure_db_champion as champion
+
+            # The list index the app has, which set_indexes would otherwise drop.
+            with admin.begin() as connection:
+                connection.execute(text("ALTER INDEX interview_sessions_history_idx "
+                                        "RENAME TO kept_history_idx"))
+            championed = champion.measure(engine, admin, dataset.people, runs, options.smoke)
         engine.dispose()
         admin.dispose()
 
     counts = ", ".join(f"{count:,} {table}" for table, count in rows.items())
-    report = "\n\n".join([
+    parts = [
         "# 15b: index options",
         f"{datetime.now(timezone.utc).date()}. {size.name} size: {counts}. Local Postgres in "
-        "Docker on `tmpfs`, not Cloud SQL; synthetic data. Reads are the app's own queries for "
-        f"the student with {size.heavy_interviews} interviews, median of {runs} runs of "
+        "Docker on `tmpfs`, not Cloud SQL; synthetic data. Reads are the app's own queries "
+        + ("for the champion list and one student's details, " if options.only == "champion"
+           else f"for the student with {size.heavy_interviews} interviews, ")
+        + f"median of {runs} runs of "
         "EXPLAIN ANALYZE. Writes are one bulk statement, rolled back, after a "
         "checkpoint and one uncounted run, so that few whole pages are logged. About "
         f"{PENDING_SHARE:.0%} of answers are waiting for a score, with up to {WAITING_REPORTS} "
         "report jobs waiting on them.",
-        markdown("Indexes for the history list", listed, "new index"),
-        markdown("`interview_turns_session_id_idx`", turned, "the index"),
-    ]) + "\n"
+    ]
+    plans = ""
+    if listed:
+        parts.append(markdown("Indexes for the history list", listed, "new index"))
+        plans += plans_text("list", listed)
+    if turned:
+        parts.append(markdown("`interview_turns_session_id_idx`", turned, "the index"))
+        plans += plans_text("answers", turned)
+    if championed:
+        parts.append(champion.markdown(championed))
+        plans += champion.plans_text(championed)
+    report = "\n\n".join(parts) + "\n"
     paths.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     outputs[0].write_text(report)
-    outputs[1].write_text(plans_text("list", listed) + plans_text("answers", turned))
+    outputs[1].write_text(plans)
     print("\n" + report)
 
 

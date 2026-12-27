@@ -109,6 +109,16 @@ class InterviewTurn(Base):
     )
 
 
+# Lets the champion list count answers without reading them. The condition must stay
+# the same as the query's, in app/api/champion/service.py.
+Index(
+    "interview_turns_answered_idx",
+    InterviewTurn.session_id,
+    InterviewTurn.created_at,
+    postgresql_where=text("NULLIF(BTRIM(answer_text), '') IS NOT NULL"),
+)
+
+
 class InterviewFollowUp(Base):
     """A question the interviewer asked about an answer, before moving on."""
 

@@ -179,6 +179,9 @@ CREATE INDEX interview_sessions_user_id_idx ON public.interview_sessions USING b
 -- interview_turns_session_id_idx, which the unique key on (session_id, turn_index) covers.
 CREATE INDEX interview_sessions_history_idx ON public.interview_sessions USING btree (user_id, created_at DESC, id DESC) WHERE (status = 'completed'::text);
 
+-- Lets the champion list count answers without reading them (migration 0013).
+CREATE INDEX interview_turns_answered_idx ON public.interview_turns USING btree (session_id, created_at) WHERE (NULLIF(btrim(answer_text), ''::text) IS NOT NULL);
+
 CREATE INDEX ix_job_postings_user_id ON public.job_postings USING btree (user_id);
 
 CREATE INDEX ix_resumes_user_id ON public.resumes USING btree (user_id);
