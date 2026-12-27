@@ -1,15 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, ChevronRight, Clock, History as HistoryIcon, ListChecks, Loader2, Search, Sparkles, Star, X } from 'lucide-react';
 
 import { Sidebar } from '@/components/dashboard/Sidebar';
+import { HistoryLoadMore } from '@/components/history/HistoryLoadMore';
 import { Input } from '@/components/ui/input';
-import { getSessionHistory, type SessionSummary } from '@/lib/services/interview-assistant';
+import { useInterviewHistory, type HistoryFilter } from '@/hooks/use-interview-history';
 import { cn } from '@/lib/utils';
-
-type HistoryFilter = 'all' | 'behavioral' | 'technical' | 'resume' | 'job_posting' | 'mixed';
 
 const historyFilters: { label: string; value: HistoryFilter }[] = [
   { label: 'All', value: 'all' },
@@ -59,53 +57,14 @@ function getRatingTone(rating: number | null) {
 }
 
 export default function HistoryPage() {
-  const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [activeFilter, setActiveFilter] = useState<HistoryFilter>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
+  const {
+    activeFilter, setActiveFilter, searchQuery, setSearchQuery, sessions, loaded,
+    isLoading, error, hasMore, isLoadingMore, loadMoreError, loadMore,
+  } = useInterviewHistory();
 
-  useEffect(() => {
-    let isMounted = true;
-    const timeoutId = window.setTimeout(() => {
-      void load();
-    }, 250);
-
-    async function load() {
-      try {
-        setIsLoading(true);
-        setError('');
-        const data = await getSessionHistory(searchQuery);
-        if (isMounted) setSessions(data.sessions);
-      } catch (loadError) {
-        if (isMounted) setError(loadError instanceof Error ? loadError.message : 'Unable to load interview history.');
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
-
-    return () => {
-      isMounted = false;
-      window.clearTimeout(timeoutId);
-    };
-  }, [searchQuery]);
-
-  const filteredSessions = useMemo(() => {
-    if (activeFilter === 'all') return sessions;
-    return sessions.filter((session) => session.session_type === activeFilter);
-  }, [activeFilter, sessions]);
-
-  const filterCounts = useMemo(() => {
-    return historyFilters.reduce(
-      (counts, filter) => {
-        counts[filter.value] =
-          filter.value === 'all' ? sessions.length : sessions.filter((session) => session.session_type === filter.value).length;
-        return counts;
-      },
-      {} as Record<HistoryFilter, number>
-    );
-  }, [sessions]);
-
+  // Why an empty list is empty, going by what was asked for rather than what is being typed.
+  const isEmpty = !isLoading && !error && sessions.length === 0;
+  const isSearch = Boolean(loaded?.query);
   const selectedFilterLabel = historyFilters.find((filter) => filter.value === activeFilter)?.label ?? 'selected';
 
   return (
@@ -150,59 +109,49 @@ export default function HistoryPage() {
             </div>
           ) : null}
 
-          {!error ? (
-            <section className="flex flex-col gap-3 rounded-[18px] border border-[#e8ded4] bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
-              <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-                {historyFilters.map((filter) => {
-                  const isActive = activeFilter === filter.value;
+          <section className="flex flex-col gap-3 rounded-[18px] border border-[#e8ded4] bg-white p-3 shadow-sm lg:flex-row lg:items-center lg:justify-between">
+            <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              {historyFilters.map((filter) => {
+                const isActive = activeFilter === filter.value;
 
-                  return (
-                    <button
-                      key={filter.value}
-                      type="button"
-                      onClick={() => setActiveFilter(filter.value)}
-                      className={cn(
-                        'inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-extrabold transition',
-                        isActive ? 'bg-[#ad2d1f] text-white shadow-sm' : 'bg-transparent text-[#7a6e68] hover:bg-[#f5eee8] hover:text-[#271f1b]'
-                      )}
-                    >
-                      <span>{filter.label}</span>
-                      <span
-                        className={cn(
-                          'flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-xs',
-                          isActive ? 'bg-white/18 text-white' : 'bg-[#f1ece6] text-[#9b8f87]'
-                        )}
-                      >
-                        {filterCounts[filter.value]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="relative w-full lg:max-w-sm">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a3958b]" aria-hidden="true" />
-                <Input
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search sessions"
-                  className="h-10 rounded-full border-[#e8ded4] bg-white pl-10 pr-10 text-sm font-medium text-[#271f1b] placeholder:text-[#9b8f87] focus-visible:ring-[#ad2d1f]"
-                />
-                {searchQuery ? (
+                return (
                   <button
+                    key={filter.value}
                     type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[#a3958b] transition hover:bg-[#f5efe8] hover:text-[#71645e]"
-                    aria-label="Clear history search"
+                    onClick={() => setActiveFilter(filter.value)}
+                    className={cn(
+                      'inline-flex h-10 shrink-0 items-center rounded-full px-4 text-sm font-extrabold transition',
+                      isActive ? 'bg-[#ad2d1f] text-white shadow-sm' : 'bg-transparent text-[#7a6e68] hover:bg-[#f5eee8] hover:text-[#271f1b]'
+                    )}
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    {filter.label}
                   </button>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
+                );
+              })}
+            </div>
 
-          {!isLoading && !error && sessions.length === 0 && !searchQuery.trim() ? (
+            <div className="relative w-full lg:max-w-sm">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a3958b]" aria-hidden="true" />
+              <Input
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search sessions"
+                className="h-10 rounded-full border-[#e8ded4] bg-white pl-10 pr-10 text-sm font-medium text-[#271f1b] placeholder:text-[#9b8f87] focus-visible:ring-[#ad2d1f]"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-[#a3958b] transition hover:bg-[#f5efe8] hover:text-[#71645e]"
+                  aria-label="Clear history search"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+          </section>
+
+          {isEmpty && !isSearch && activeFilter === 'all' ? (
             <div className="flex flex-col items-center gap-3 rounded-[10px] border border-dashed border-[#e8ded4] bg-white p-10 text-center shadow-sm">
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#fff1e9] text-[#ad2d1f]">
                 <HistoryIcon className="h-6 w-6" aria-hidden="true" />
@@ -220,7 +169,7 @@ export default function HistoryPage() {
             </div>
           ) : null}
 
-          {!isLoading && !error && sessions.length === 0 && searchQuery.trim() ? (
+          {isEmpty && isSearch ? (
             <div className="flex flex-col items-center gap-3 rounded-[10px] border border-dashed border-[#e8ded4] bg-white p-10 text-center shadow-sm">
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#fff1e9] text-[#ad2d1f]">
                 <Search className="h-6 w-6" aria-hidden="true" />
@@ -232,7 +181,7 @@ export default function HistoryPage() {
             </div>
           ) : null}
 
-          {!isLoading && !error && sessions.length > 0 && filteredSessions.length === 0 ? (
+          {isEmpty && !isSearch && activeFilter !== 'all' ? (
             <div className="flex flex-col items-center gap-3 rounded-[10px] border border-dashed border-[#e8ded4] bg-white p-10 text-center shadow-sm">
               <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#fff1e9] text-[#ad2d1f]">
                 <HistoryIcon className="h-6 w-6" aria-hidden="true" />
@@ -244,9 +193,9 @@ export default function HistoryPage() {
             </div>
           ) : null}
 
-          {!isLoading && filteredSessions.length > 0 ? (
+          {!isLoading && sessions.length > 0 ? (
             <div className="space-y-3">
-              {filteredSessions.map((session) => {
+              {sessions.map((session) => {
                 const formattedDate = formatDate(session.completed_at);
                 const formattedDuration = formatDuration(session.duration_minutes);
                 const progress = session.question_count > 0 ? (session.answered_count / session.question_count) * 100 : 0;
@@ -316,6 +265,8 @@ export default function HistoryPage() {
               })}
             </div>
           ) : null}
+
+          {hasMore ? <HistoryLoadMore isLoading={isLoadingMore} error={loadMoreError} onLoadMore={loadMore} /> : null}
         </div>
       </div>
     </main>

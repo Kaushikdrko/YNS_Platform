@@ -22,6 +22,5 @@ create index if not exists app_users_email_trgm_idx
 create index if not exists interview_sessions_user_status_completed_idx
     on interview_sessions (user_id, status, completed_at);
 
--- "Questions answered" counts turns per session inside a date window.
-create index if not exists interview_turns_session_created_idx
-    on interview_turns (session_id, created_at);
+-- "Questions answered" uses interview_turns_answered_idx, which migration 0013
+-- creates. Don't create it here too, or that migration fails.

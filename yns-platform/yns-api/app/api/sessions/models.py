@@ -106,6 +106,8 @@ class SessionSummary(BaseModel):
 
 class SessionListResponse(BaseModel):
     sessions: list[SessionSummary]
+    # Send as ``cursor`` to get the next page. None on the last one.
+    next_cursor: str | None = None
 
 
 class UnfinishedSessionResponse(BaseModel):

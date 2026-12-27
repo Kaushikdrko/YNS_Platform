@@ -180,9 +180,14 @@ rather than a plausible-looking wrong value.
 
 ## Indexes
 
-Apply `docs/champion-dashboard.sql` before the roster grows. It adds a trigram
-extension and index for the search box (a leading-wildcard `ILIKE` cannot use a
-btree index) plus composite indexes for the date-window aggregates.
+Migration 0013 adds `interview_turns_answered_idx`, a partial index on answered
+questions. The list counts answers from it alone, without reading their text
+(`docs/benchmarks/15b-champion-indexes.md`). A change to the query's test for a
+blank answer must change the index too.
+
+The indexes in `docs/champion-dashboard.sql` are optional and not in the
+migrations: a trigram extension and index for the search box (a leading-wildcard
+`ILIKE` cannot use a btree index) and composite indexes for the other aggregates.
 
 ### Scaling note
 

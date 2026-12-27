@@ -5,13 +5,14 @@ skipped when the local test database is not running (see ``local_db.py``).
 """
 
 import json
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import bindparam, event, text
 from sqlalchemy.orm import Session
 
-from app.api.champion import service
+from app.api.champion import domain, service
 
 pytestmark = pytest.mark.database
 
@@ -185,3 +186,253 @@ def test_details_for_an_unknown_student_are_none(db):
     assert service.get_student_details(
         db, "00000000-0000-0000-0000-000000000000", range_key="30d"
     ) is None
+
+
+# The list and details SQL as it was before the index of migration 0013, frozen
+# here. It reads the answers from the table, so it is the reference for what an
+# index-only scan must return.
+REFERENCE_CTE = """
+WITH students AS (
+    SELECT u.id, COALESCE(NULLIF(BTRIM(u.name), ''), u.email) AS full_name, u.email, u.user_type
+    FROM app_users u
+    WHERE u.user_type IN :student_user_types
+      AND (CAST(:student_id AS uuid) IS NULL OR u.id = CAST(:student_id AS uuid))
+),
+turn_totals AS (
+    SELECT s.user_id,
+        COUNT(*) FILTER (
+            WHERE CAST(:start_at AS timestamptz) IS NULL
+               OR t.created_at >= CAST(:start_at AS timestamptz)
+        ) AS questions_in_range,
+        COUNT(*) AS questions_lifetime
+    FROM interview_turns t
+    JOIN interview_sessions s ON s.id = t.session_id
+    JOIN students st ON st.id = s.user_id
+    WHERE NULLIF(BTRIM(t.answer_text), '') IS NOT NULL
+    GROUP BY s.user_id
+),
+session_totals AS (
+    SELECT s.user_id,
+        COUNT(*) FILTER (
+            WHERE s.status = 'completed'
+              AND (CAST(:start_at AS timestamptz) IS NULL
+                   OR COALESCE(s.completed_at, s.started_at) >= CAST(:start_at AS timestamptz))
+        ) AS interviews_in_range,
+        COUNT(*) FILTER (WHERE s.status = 'completed') AS interviews_lifetime,
+        COALESCE(SUM(LEAST(
+            GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+            CAST(:max_session_seconds AS numeric)
+        )) FILTER (
+            WHERE s.status = 'completed' AND s.completed_at IS NOT NULL
+              AND (CAST(:start_at AS timestamptz) IS NULL
+                   OR s.completed_at >= CAST(:start_at AS timestamptz))
+        ), 0) AS practice_seconds_in_range,
+        COALESCE(SUM(LEAST(
+            GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+            CAST(:max_session_seconds AS numeric)
+        )) FILTER (
+            WHERE s.status = 'completed' AND s.completed_at IS NOT NULL
+        ), 0) AS practice_seconds_lifetime
+    FROM interview_sessions s
+    JOIN students st ON st.id = s.user_id
+    GROUP BY s.user_id
+),
+rolled_up AS (
+    SELECT st.id, st.full_name, st.email, st.user_type,
+        LOWER(st.full_name) AS sort_full_name,
+        CAST(COALESCE(tt.questions_in_range, 0) AS bigint) AS questions_answered,
+        CAST(COALESCE(se.interviews_in_range, 0) AS bigint) AS interviews_completed,
+        CAST(COALESCE(se.practice_seconds_in_range, 0) AS bigint) AS practice_time_seconds,
+        CAST(COALESCE(tt.questions_lifetime, 0) AS bigint) AS questions_lifetime,
+        CAST(COALESCE(se.interviews_lifetime, 0) AS bigint) AS interviews_lifetime,
+        CAST(COALESCE(se.practice_seconds_lifetime, 0) AS bigint) AS practice_seconds_lifetime
+    FROM students st
+    LEFT JOIN turn_totals tt ON tt.user_id = st.id
+    LEFT JOIN session_totals se ON se.user_id = st.id
+),
+classified AS (
+    SELECT r.*,
+        CASE
+            WHEN r.questions_lifetime = 0 AND r.interviews_lifetime = 0
+             AND r.practice_seconds_lifetime = 0 THEN 'never_started'
+            WHEN r.questions_answered > 0 OR r.interviews_completed > 0 THEN 'active'
+            ELSE 'inactive'
+        END AS activity_status
+    FROM rolled_up r
+),
+filtered AS (
+    SELECT c.* FROM classified c
+    WHERE (:status = 'all' OR c.activity_status = :status)
+      AND (CAST(:search_pattern AS text) IS NULL
+           OR c.full_name ILIKE CAST(:search_pattern AS text)
+           OR c.email ILIKE CAST(:search_pattern AS text))
+)
+"""
+
+RANGES = ("7d", "30d", "school_year", "all_time")
+# What a student typed, and whether it counts as an answer. Only spaces are
+# trimmed, so tabs and newlines alone count, as they always have.
+ANSWERS = {
+    "null": (None, False),
+    "empty": ("", False),
+    "one space": (" ", False),
+    "spaces": ("     ", False),
+    "long spaces": (" " * 20_000, False),
+    "tab": ("\t", True),
+    "newline": ("\n", True),
+    "spaces and a tab": ("  \t  ", True),
+    "leading spaces": ("   answer", True),
+    "trailing spaces": ("answer   ", True),
+    "long": ("".join(uuid.UUID(int=n * 7919**9).hex for n in range(300)), True),
+    "long, leading spaces": (
+        "    " + "".join(uuid.UUID(int=n * 104729**7).hex for n in range(300)), True,
+    ),
+}
+
+
+def add_turns(conn, user_id, answers, *, at, status="completed"):
+    session_id = conn.execute(
+        text("insert into interview_sessions "
+             "(user_id, session_type, status, session_plan, started_at, completed_at) "
+             "values (:u, 'behavioral', :status, cast(:p as jsonb), :s, :c) returning id"),
+        {"u": user_id, "status": status, "p": PLAN, "s": at - timedelta(minutes=10),
+         "c": at if status == "completed" else None},
+    ).scalar_one()
+    for index, answer in enumerate(answers):
+        conn.execute(
+            text("insert into interview_turns "
+                 "(session_id, turn_index, question, answer_text, created_at) "
+                 "values (:sid, :i, cast(:q as jsonb), :a, :ts)"),
+            {"sid": session_id, "i": index, "q": QUESTION, "a": answer, "ts": at},
+        )
+
+
+@pytest.fixture
+def varied(database):
+    """Students whose answers differ in ways the count could get wrong."""
+    with database.begin() as conn:
+        for name, (answer, _) in ANSWERS.items():
+            user_id = add_student(conn, f"Only {name}")
+            # Unfinished, so that the answer alone decides the activity status.
+            add_turns(conn, user_id, [answer], at=NOW - timedelta(days=2), status="in_progress")
+        every = [answer for answer, _ in ANSWERS.values()]
+        user_id = add_student(conn, "Every Answer", grade="12th Grade")
+        add_turns(conn, user_id, every, at=NOW - timedelta(days=3))
+        add_turns(conn, user_id, every[::2], at=NOW - timedelta(days=90), status="abandoned")
+
+        for range_key in RANGES[:-1]:
+            start = domain.range_start(range_key, NOW)
+            user_id = add_student(conn, f"Edge of {range_key}", user_type="recent_graduate")
+            for seconds, count in ((-1, 1), (0, 2), (1, 4)):
+                add_turns(conn, user_id, ["answer"] * count, at=start + timedelta(seconds=seconds))
+
+        add_student(conn, "Nothing Yet")
+        add_student(conn, "Finished Only", interviews=2, seconds=900, days_ago=45)
+    # An index-only scan needs the visibility map.
+    with database.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+        conn.execute(text("vacuum analyze"))
+    return database
+
+
+def reference(conn, sql, *, range_key, status="all", search=None, student_id=None):
+    params = {
+        "student_user_types": list(domain.STUDENT_USER_TYPES),
+        "student_id": student_id,
+        "start_at": domain.range_start(range_key, NOW),
+        "max_session_seconds": domain.MAX_SESSION_SECONDS,
+        "status": status,
+        "search_pattern": f"%{domain.escape_like(search)}%" if search else None,
+    }
+    statement = text(REFERENCE_CTE + sql).bindparams(
+        bindparam("student_user_types", expanding=True)
+    )
+    return conn.execute(statement, params).mappings().all()
+
+
+def totals(row):
+    return (row["questions_answered"], row["interviews_completed"], row["practice_time_seconds"])
+
+
+def test_the_list_and_details_match_the_old_sql(varied):
+    """Every range, status, sort and search, with the app made to use the new index."""
+    with varied.connect() as old, varied.connect() as new:
+        # As before migration 0013: the answers are read from the table.
+        for setting in ("enable_indexscan", "enable_indexonlyscan", "enable_bitmapscan"):
+            old.execute(text(f"set {setting} = off"))
+        new.execute(text("set enable_seqscan = off"))
+        # That makes the plans look costly enough to compile, hundreds of times.
+        for connection in (old, new):
+            connection.execute(text("set jit = off"))
+        with Session(bind=new) as db:
+            for range_key in RANGES:
+                for status in ("all", "active", "inactive", "never_started"):
+                    for sort_by in domain.SORT_COLUMNS:
+                        for order in ("asc", "desc"):
+                            for search in (None, "long", "edge_of", "%", "nobody"):
+                                expected = reference(
+                                    old,
+                                    "SELECT * FROM filtered ORDER BY "
+                                    + domain.order_by_clause(sort_by, order),
+                                    range_key=range_key, status=status, search=search,
+                                )
+                                found = service.list_students(
+                                    db, search=search, status=status, range_key=range_key,
+                                    sort_by=sort_by, sort_order=order, page=1, page_size=100,
+                                    now=NOW,
+                                )
+                                case = (range_key, status, sort_by, order, search)
+                                assert found.total_count == len(expected), case
+                                assert [
+                                    (s.id, s.full_name, s.questions_answered,
+                                     s.interviews_completed, s.practice_time_seconds)
+                                    for s in found.students
+                                ] == [
+                                    (str(row["id"]), row["full_name"], *totals(row))
+                                    for row in expected
+                                ], case
+
+                for row in reference(old, "SELECT * FROM filtered", range_key=range_key):
+                    details = service.get_student_details(
+                        db, str(row["id"]), range_key=range_key, now=NOW
+                    )
+                    assert (details.full_name, details.email, details.questions_answered,
+                            details.interviews_completed, details.practice_time_seconds) == (
+                        row["full_name"], row["email"], *totals(row)
+                    ), (range_key, row["full_name"])
+
+
+def test_only_non_blank_answers_are_counted(varied):
+    """The rule itself, so that the two queries cannot agree on a wrong one."""
+    with Session(bind=varied) as db:
+        counted = {s.full_name: s.questions_answered for s in query(db, page_size=100).students}
+
+    for name, (_, answered) in ANSWERS.items():
+        assert counted[f"Only {name}"] == int(answered), name
+
+
+@pytest.mark.parametrize("call", ["list", "details"])
+def test_the_answers_are_counted_from_the_index_alone(varied, call):
+    # Fails if the query's condition and the index's stop being the same: the
+    # partial index could then not be used at all.
+    sent = []
+
+    def record(_connection, _cursor, statement, parameters, *_rest):
+        sent.append((statement, parameters))
+
+    with varied.connect() as conn:
+        student = str(conn.execute(
+            text("select id from app_users where name = 'Every Answer'")
+        ).scalar_one())
+        conn.execute(text("set enable_seqscan = off"))
+        with Session(bind=conn) as db:
+            event.listen(conn, "before_cursor_execute", record)
+            if call == "list":
+                query(db)
+            else:
+                service.get_student_details(db, student, range_key="30d")
+            event.remove(conn, "before_cursor_execute", record)
+
+        [(statement, parameters)] = sent
+        plan = "\n".join(conn.exec_driver_sql(f"EXPLAIN {statement}", parameters).scalars())
+
+    assert "Index Only Scan using interview_turns_answered_idx" in plan, plan

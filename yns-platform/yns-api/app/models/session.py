@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -51,6 +52,16 @@ class InterviewSession(Base):
     creation_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+# The history list, in its own order. See app/api/sessions/history.py.
+Index(
+    "interview_sessions_history_idx",
+    InterviewSession.user_id,
+    InterviewSession.created_at.desc(),
+    InterviewSession.id.desc(),
+    postgresql_where=InterviewSession.status == "completed",
+)
+
+
 class InterviewTurn(Base):
     __tablename__ = "interview_turns"
     __table_args__ = (
@@ -64,8 +75,9 @@ class InterviewTurn(Base):
     id: Mapped[str] = mapped_column(
         UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid.uuid4())
     )
+    # Indexed by the unique key on (session_id, turn_index), which the database has.
     session_id: Mapped[str] = mapped_column(
-        UUID(as_uuid=False), ForeignKey("interview_sessions.id"), nullable=False, index=True
+        UUID(as_uuid=False), ForeignKey("interview_sessions.id"), nullable=False
     )
     turn_index: Mapped[int] = mapped_column(Integer, nullable=False)
     question: Mapped[dict] = mapped_column(JSONB, nullable=False)
@@ -95,6 +107,16 @@ class InterviewTurn(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+
+
+# Lets the champion list count answers without reading them. The condition must stay
+# the same as the query's, in app/api/champion/service.py.
+Index(
+    "interview_turns_answered_idx",
+    InterviewTurn.session_id,
+    InterviewTurn.created_at,
+    postgresql_where=text("NULLIF(BTRIM(answer_text), '') IS NOT NULL"),
+)
 
 
 class InterviewFollowUp(Base):

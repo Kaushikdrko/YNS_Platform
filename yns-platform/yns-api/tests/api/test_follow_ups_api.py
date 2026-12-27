@@ -436,13 +436,13 @@ def test_the_report_sees_the_reply_and_may_quote_it(client, opened, monkeypatch)
 # Everything else that reads answers
 
 
-def test_a_reply_can_be_searched_and_counts_as_one_answer(client, opened):
+# Searching for a reply needs Postgres: see tests/integration/test_session_history.py.
+def test_a_reply_counts_as_one_answer(client, opened):
     reply(client, opened, "I called twelve bakeries.")
     finish(client, opened)
 
-    for query in ("bakeries", "part was yours"):
-        (found,) = client.get("/api/sessions/", params={"q": query}).json()["sessions"]
-        assert found["answered_count"] == 1
+    (found,) = client.get("/api/sessions/").json()["sessions"]
+    assert found["answered_count"] == 1
     assert client.get("/api/sessions/stats").json()["questions_answered"] == 1
 
 

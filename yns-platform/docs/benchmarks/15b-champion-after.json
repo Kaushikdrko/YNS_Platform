@@ -1,0 +1,1653 @@
+{
+  "environment": {
+    "date": "2026-12-27T18:22:26+00:00",
+    "commit": "c6a6c1a with uncommitted changes",
+    "machine": "Apple M6, 12 CPUs, Darwin arm64",
+    "Python": "3.13.18",
+    "Postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit",
+    "Postgres settings": "shared_buffers 128MB, work_mem 4MB, max_parallel_workers_per_gather 2, jit on",
+    "requests at once": 20,
+    "requests per path": 200,
+    "one-at-a-time requests": 30,
+    "warmup": "40 untimed requests, 20 at once, before each path",
+    "seed": 15
+  },
+  "sizes": [
+    {
+      "name": "realistic",
+      "students": 100,
+      "interviews": 20,
+      "heavy_interviews": 200,
+      "rows": {
+        "app_users": 100,
+        "interview_sessions": 2180,
+        "interview_turns": 13080,
+        "interview_follow_ups": 3914,
+        "speech_transcription_jobs": 99
+      },
+      "typical_students": 99,
+      "database_bytes": 58442255,
+      "paths": [
+        {
+          "name": "history list, typical",
+          "response_bytes": {
+            "p50": 5625,
+            "max": 5713
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 7.8,
+              "p95": 14.2,
+              "p99": 14.8
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 6.8,
+              "p95": 12.2,
+              "p99": 12.7
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 3.4,
+            "python_ms": 4.3,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 11.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 42.5,
+              "p95": 79.5,
+              "p99": 591.5
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 555.5
+            },
+            "held": {
+              "p50": 28.9,
+              "p95": 59.8,
+              "p99": 65.6
+            },
+            "connect_ms": 0.8,
+            "ping_ms": 9.3,
+            "database_ms": 26.8,
+            "python_ms": 2.4,
+            "queries": 3.0,
+            "rows_returned": 176.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 58.9,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 171,
+            "server_ms": 0.503,
+            "buffers_hit": 168,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history list, heavy",
+          "response_bytes": {
+            "p50": 5668,
+            "max": 5668
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 6.6,
+              "p95": 9.9,
+              "p99": 10.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 5.7,
+              "p95": 8.4,
+              "p99": 8.9
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 3.5,
+            "python_ms": 2.6,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 7.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 43.8,
+              "p95": 94.6,
+              "p99": 623.5
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 594.4
+            },
+            "held": {
+              "p50": 29.8,
+              "p95": 64.8,
+              "p99": 77.8
+            },
+            "connect_ms": 0.6,
+            "ping_ms": 9.2,
+            "database_ms": 27.8,
+            "python_ms": 2.5,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 78.0,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 175,
+            "server_ms": 1.3410000000000002,
+            "buffers_hit": 170,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, typical",
+          "response_bytes": {
+            "p50": 1677,
+            "max": 3352
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 9.6,
+              "p95": 12.0,
+              "p99": 12.1
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.1
+            },
+            "held": {
+              "p50": 8.0,
+              "p95": 10.4,
+              "p99": 10.7
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 4.3,
+            "python_ms": 4.3,
+            "queries": 3.0,
+            "rows_returned": 49.5,
+            "checkouts": 2.0,
+            "longest_hold_ms": 6.3,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 21.5,
+              "p95": 36.0,
+              "p99": 276.1
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 261.1
+            },
+            "held": {
+              "p50": 15.1,
+              "p95": 24.0,
+              "p99": 26.1
+            },
+            "connect_ms": 0.5,
+            "ping_ms": 4.4,
+            "database_ms": 14.0,
+            "python_ms": 1.2,
+            "queries": 3.0,
+            "rows_returned": 49.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 22.6,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 153,
+            "server_ms": 4.327,
+            "buffers_hit": 1064,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, heavy",
+          "response_bytes": {
+            "p50": 5769,
+            "max": 5769
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 16.1,
+              "p95": 23.5,
+              "p99": 30.2
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 14.7,
+              "p95": 21.3,
+              "p99": 27.2
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 8.6,
+            "python_ms": 7.0,
+            "queries": 3.0,
+            "rows_returned": 181.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 17.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 54.0,
+              "p95": 94.4,
+              "p99": 761.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 726.1
+            },
+            "held": {
+              "p50": 40.6,
+              "p95": 70.0,
+              "p99": 88.4
+            },
+            "connect_ms": 0.6,
+            "ping_ms": 10.1,
+            "database_ms": 37.7,
+            "python_ms": 3.0,
+            "queries": 3.0,
+            "rows_returned": 181.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 74.1,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 622,
+            "server_ms": 13.741,
+            "buffers_hit": 3669,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "dashboard stats, typical",
+          "response_bytes": {
+            "p50": 105,
+            "max": 105
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 7.7,
+              "p95": 13.3,
+              "p99": 13.5
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 7.0,
+              "p95": 11.9,
+              "p99": 12.4
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.2,
+            "database_ms": 3.3,
+            "python_ms": 4.3,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 12.4,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 38.2,
+              "p95": 76.8,
+              "p99": 545.3
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 528.5
+            },
+            "held": {
+              "p50": 28.6,
+              "p95": 60.7,
+              "p99": 71.7
+            },
+            "connect_ms": 0.9,
+            "ping_ms": 5.1,
+            "database_ms": 26.1,
+            "python_ms": 2.2,
+            "queries": 3.0,
+            "rows_returned": 176.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 84.7,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 171,
+            "server_ms": 1.6880000000000002,
+            "buffers_hit": 162,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "dashboard stats, heavy",
+          "response_bytes": {
+            "p50": 107,
+            "max": 107
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 30.4,
+              "p95": 70.6,
+              "p99": 72.7
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 28.6,
+              "p95": 67.1,
+              "p99": 70.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.2,
+            "database_ms": 14.8,
+            "python_ms": 15.5,
+            "queries": 5.0,
+            "rows_returned": 1748.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 70.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 445.0,
+              "p95": 1051.8,
+              "p99": 4054.3
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 329.0,
+              "p99": 3331.0
+            },
+            "held": {
+              "p50": 380.5,
+              "p95": 643.5,
+              "p99": 753.3
+            },
+            "connect_ms": 3.8,
+            "ping_ms": 32.9,
+            "database_ms": 299.8,
+            "python_ms": 82.9,
+            "queries": 5.0,
+            "rows_returned": 1748.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 826.6,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 9289,
+            "server_ms": 3.4829999999999997,
+            "buffers_hit": 1476,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "champion list",
+          "response_bytes": {
+            "p50": 3819,
+            "max": 3819
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 4.7,
+              "p95": 5.7,
+              "p99": 6.2
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 4.0,
+              "p95": 4.9,
+              "p99": 5.6
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.3,
+            "database_ms": 3.3,
+            "python_ms": 1.2,
+            "queries": 1.0,
+            "rows_returned": 25.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 5.6,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 8.5,
+              "p95": 18.0,
+              "p99": 112.2
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 106.9
+            },
+            "held": {
+              "p50": 6.4,
+              "p95": 10.6,
+              "p99": 11.6
+            },
+            "connect_ms": 0.5,
+            "ping_ms": 1.3,
+            "database_ms": 6.1,
+            "python_ms": 0.4,
+            "queries": 1.0,
+            "rows_returned": 25.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 12.1,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 17540,
+            "server_ms": 5.631,
+            "buffers_hit": 1089,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history list, heavy, deep page",
+          "response_bytes": {
+            "p50": 5711,
+            "max": 5711
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 7.9,
+              "p95": 14.2,
+              "p99": 14.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 6.8,
+              "p95": 11.8,
+              "p99": 13.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 3.2,
+            "python_ms": 4.5,
+            "queries": 3.0,
+            "rows_returned": 172.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 11.2,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 44.1,
+              "p95": 84.7,
+              "p99": 604.1
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 568.8
+            },
+            "held": {
+              "p50": 31.0,
+              "p95": 65.0,
+              "p99": 79.2
+            },
+            "connect_ms": 1.1,
+            "ping_ms": 9.5,
+            "database_ms": 28.7,
+            "python_ms": 2.5,
+            "queries": 3.0,
+            "rows_returned": 172.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 67.7,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 172,
+            "server_ms": 1.1280000000000001,
+            "buffers_hit": 161,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, heavy, no match",
+          "response_bytes": {
+            "p50": 34,
+            "max": 34
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 17.8,
+              "p95": 23.6,
+              "p99": 39.0
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 17.1,
+              "p95": 22.5,
+              "p99": 37.1
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.2,
+            "database_ms": 16.6,
+            "python_ms": 1.0,
+            "queries": 1.0,
+            "rows_returned": 0.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 37.1,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 34.5,
+              "p95": 51.4,
+              "p99": 474.0
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 443.6
+            },
+            "held": {
+              "p50": 30.9,
+              "p95": 46.4,
+              "p99": 49.9
+            },
+            "connect_ms": 0.6,
+            "ping_ms": 1.8,
+            "database_ms": 30.7,
+            "python_ms": 0.4,
+            "queries": 1.0,
+            "rows_returned": 0.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 55.1,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 1400,
+            "server_ms": 21.447999999999997,
+            "buffers_hit": 10612,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "speech poll, finished",
+          "response_bytes": {
+            "p50": 1010,
+            "max": 1501
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 3.1,
+              "p95": 3.7,
+              "p99": 3.7
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 2.4,
+              "p95": 2.9,
+              "p99": 3.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 1.6,
+            "python_ms": 1.1,
+            "queries": 2.0,
+            "rows_returned": 1.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 3.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 5.8,
+              "p95": 20.2,
+              "p99": 81.9
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 78.9
+            },
+            "held": {
+              "p50": 4.3,
+              "p95": 9.0,
+              "p99": 11.2
+            },
+            "connect_ms": 0.6,
+            "ping_ms": 1.2,
+            "database_ms": 4.1,
+            "python_ms": 0.3,
+            "queries": 2.0,
+            "rows_returned": 1.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 17.0,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 100,
+            "server_ms": 0.493,
+            "buffers_hit": 16,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "speech poll, running",
+          "response_bytes": {
+            "p50": 145,
+            "max": 145
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 3.7,
+              "p95": 4.9,
+              "p99": 5.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 2.8,
+              "p95": 3.7,
+              "p99": 4.3
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.6,
+            "database_ms": 2.1,
+            "python_ms": 1.0,
+            "queries": 3.0,
+            "rows_returned": 2.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 3.1,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 10.1,
+              "p95": 17.3,
+              "p99": 118.2
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 112.6
+            },
+            "held": {
+              "p50": 6.8,
+              "p95": 11.0,
+              "p99": 13.1
+            },
+            "connect_ms": 0.4,
+            "ping_ms": 2.4,
+            "database_ms": 6.5,
+            "python_ms": 0.5,
+            "queries": 3.0,
+            "rows_returned": 2.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 9.2,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 101,
+            "server_ms": 0.7010000000000001,
+            "buffers_hit": 18,
+            "buffers_read": 0
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "name": "interview_turns_answered_idx",
+          "bytes": 696320,
+          "scans": {
+            "history list, typical": 0,
+            "history list, heavy": 0,
+            "history search, typical": 0,
+            "history search, heavy": 0,
+            "dashboard stats, typical": 0,
+            "dashboard stats, heavy": 0,
+            "champion list": 230,
+            "history list, heavy, deep page": 0,
+            "history search, heavy, no match": 0,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        },
+        {
+          "name": "interview_turns_pkey",
+          "bytes": 598016,
+          "scans": {
+            "history list, typical": 0,
+            "history list, heavy": 0,
+            "history search, typical": 0,
+            "history search, heavy": 0,
+            "dashboard stats, typical": 0,
+            "dashboard stats, heavy": 0,
+            "champion list": 0,
+            "history list, heavy, deep page": 0,
+            "history search, heavy, no match": 0,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        },
+        {
+          "name": "interview_turns_session_id_turn_index_key",
+          "bytes": 696320,
+          "scans": {
+            "history list, typical": 4073,
+            "history list, heavy": 4600,
+            "history search, typical": 5810,
+            "history search, heavy": 21850,
+            "dashboard stats, typical": 4073,
+            "dashboard stats, heavy": 14950,
+            "champion list": 460,
+            "history list, heavy, deep page": 3680,
+            "history search, heavy, no match": 46000,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "stress",
+      "students": 1000,
+      "interviews": 50,
+      "heavy_interviews": 500,
+      "rows": {
+        "app_users": 1000,
+        "interview_sessions": 50450,
+        "interview_turns": 302700,
+        "interview_follow_ups": 90618,
+        "speech_transcription_jobs": 200
+      },
+      "typical_students": 200,
+      "database_bytes": 1141842447,
+      "paths": [
+        {
+          "name": "history list, typical",
+          "response_bytes": {
+            "p50": 5723,
+            "max": 5791
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 7.8,
+              "p95": 15.0,
+              "p99": 18.0
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 7.0,
+              "p95": 13.1,
+              "p99": 16.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 3.5,
+            "python_ms": 3.7,
+            "queries": 3.0,
+            "rows_returned": 178.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 13.4,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 48.1,
+              "p95": 88.2,
+              "p99": 668.0
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 638.2
+            },
+            "held": {
+              "p50": 33.3,
+              "p95": 63.7,
+              "p99": 73.7
+            },
+            "connect_ms": 1.7,
+            "ping_ms": 9.1,
+            "database_ms": 31.1,
+            "python_ms": 2.5,
+            "queries": 3.0,
+            "rows_returned": 177.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 70.3,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 180,
+            "server_ms": 0.659,
+            "buffers_hit": 455,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history list, heavy",
+          "response_bytes": {
+            "p50": 5799,
+            "max": 5799
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 7.1,
+              "p95": 16.3,
+              "p99": 20.5
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 6.2,
+              "p95": 13.9,
+              "p99": 17.9
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 3.5,
+            "python_ms": 3.1,
+            "queries": 3.0,
+            "rows_returned": 171.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 11.4,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 43.8,
+              "p95": 86.5,
+              "p99": 625.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 589.2
+            },
+            "held": {
+              "p50": 30.1,
+              "p95": 67.1,
+              "p99": 72.8
+            },
+            "connect_ms": 0.7,
+            "ping_ms": 8.7,
+            "database_ms": 28.1,
+            "python_ms": 2.5,
+            "queries": 3.0,
+            "rows_returned": 171.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 68.4,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 171,
+            "server_ms": 1.811,
+            "buffers_hit": 450,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, typical",
+          "response_bytes": {
+            "p50": 3671,
+            "max": 5755
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 15.3,
+              "p95": 23.1,
+              "p99": 24.9
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 13.4,
+              "p95": 20.6,
+              "p99": 22.4
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 8.1,
+            "python_ms": 6.4,
+            "queries": 3.0,
+            "rows_returned": 117.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 12.5,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 44.9,
+              "p95": 84.0,
+              "p99": 638.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 611.9
+            },
+            "held": {
+              "p50": 32.3,
+              "p95": 61.4,
+              "p99": 75.1
+            },
+            "connect_ms": 0.7,
+            "ping_ms": 8.5,
+            "database_ms": 30.6,
+            "python_ms": 2.6,
+            "queries": 3.0,
+            "rows_returned": 115.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 60.7,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 409,
+            "server_ms": 9.275,
+            "buffers_hit": 3383,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, heavy",
+          "response_bytes": {
+            "p50": 5760,
+            "max": 5760
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 18.0,
+              "p95": 21.4,
+              "p99": 29.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 16.2,
+              "p95": 19.7,
+              "p99": 27.5
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 9.7,
+            "python_ms": 7.4,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 18.5,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 54.0,
+              "p95": 90.9,
+              "p99": 769.2
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 726.4
+            },
+            "held": {
+              "p50": 40.2,
+              "p95": 69.5,
+              "p99": 80.6
+            },
+            "connect_ms": 0.6,
+            "ping_ms": 11.2,
+            "database_ms": 37.7,
+            "python_ms": 3.2,
+            "queries": 3.0,
+            "rows_returned": 175.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 63.8,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 652,
+            "server_ms": 12.180000000000001,
+            "buffers_hit": 5593,
+            "buffers_read": 1
+          }
+        },
+        {
+          "name": "dashboard stats, typical",
+          "response_bytes": {
+            "p50": 105,
+            "max": 105
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 9.7,
+              "p95": 25.2,
+              "p99": 38.9
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 9.1,
+              "p95": 22.9,
+              "p99": 38.1
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.2,
+            "database_ms": 5.3,
+            "python_ms": 4.3,
+            "queries": 3.0,
+            "rows_returned": 440.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 38.1,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 95.3,
+              "p95": 166.1,
+              "p99": 1326.7
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 1282.6
+            },
+            "held": {
+              "p50": 72.9,
+              "p95": 134.4,
+              "p99": 149.9
+            },
+            "connect_ms": 0.7,
+            "ping_ms": 13.0,
+            "database_ms": 68.3,
+            "python_ms": 5.1,
+            "queries": 3.0,
+            "rows_returned": 440.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 155.3,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 448,
+            "server_ms": 1.8339999999999999,
+            "buffers_hit": 1029,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "dashboard stats, heavy",
+          "response_bytes": {
+            "p50": 107,
+            "max": 107
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 76.2,
+              "p95": 105.9,
+              "p99": 152.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 71.1,
+              "p95": 101.4,
+              "p99": 146.1
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.3,
+            "database_ms": 35.4,
+            "python_ms": 39.7,
+            "queries": 8.0,
+            "rows_returned": 4363.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 146.1,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 1690.3,
+              "p95": 3929.1,
+              "p99": 6010.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 2377.3,
+              "p99": 4146.9
+            },
+            "held": {
+              "p50": 1337.3,
+              "p95": 2005.3,
+              "p99": 2239.3
+            },
+            "connect_ms": 0.9,
+            "ping_ms": 52.9,
+            "database_ms": 899.9,
+            "python_ms": 463.5,
+            "queries": 8.0,
+            "rows_returned": 4363.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 2756.7,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 4363,
+            "server_ms": 6.2090000000000005,
+            "buffers_hit": 9154,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "champion list",
+          "response_bytes": {
+            "p50": 3827,
+            "max": 3827
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 67.4,
+              "p95": 73.7,
+              "p99": 94.9
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 66.7,
+              "p95": 72.6,
+              "p99": 94.1
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.3,
+            "database_ms": 65.7,
+            "python_ms": 1.5,
+            "queries": 1.0,
+            "rows_returned": 25.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 94.1,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 156.6,
+              "p95": 266.2,
+              "p99": 2264.7
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 2149.5
+            },
+            "held": {
+              "p50": 150.5,
+              "p95": 250.9,
+              "p99": 272.8
+            },
+            "connect_ms": 0.5,
+            "ping_ms": 2.8,
+            "database_ms": 150.5,
+            "python_ms": 0.7,
+            "queries": 1.0,
+            "rows_returned": 25.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 279.1,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 404600,
+            "server_ms": 102.231,
+            "buffers_hit": 30116,
+            "buffers_read": 19386
+          }
+        },
+        {
+          "name": "history list, heavy, deep page",
+          "response_bytes": {
+            "p50": 5668,
+            "max": 5668
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 8.3,
+              "p95": 13.7,
+              "p99": 16.1
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 7.2,
+              "p95": 11.7,
+              "p99": 13.7
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.4,
+            "database_ms": 3.4,
+            "python_ms": 4.4,
+            "queries": 3.0,
+            "rows_returned": 183.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 11.3,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 43.0,
+              "p95": 86.5,
+              "p99": 636.1
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 601.2
+            },
+            "held": {
+              "p50": 30.7,
+              "p95": 57.4,
+              "p99": 74.6
+            },
+            "connect_ms": 0.9,
+            "ping_ms": 9.7,
+            "database_ms": 28.6,
+            "python_ms": 2.5,
+            "queries": 3.0,
+            "rows_returned": 183.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 67.0,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 183,
+            "server_ms": 0.8439999999999999,
+            "buffers_hit": 447,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "history search, heavy, no match",
+          "response_bytes": {
+            "p50": 34,
+            "max": 34
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 42.8,
+              "p95": 44.8,
+              "p99": 66.9
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 41.8,
+              "p95": 43.7,
+              "p99": 66.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.3,
+            "database_ms": 41.3,
+            "python_ms": 1.1,
+            "queries": 1.0,
+            "rows_returned": 0.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 66.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 84.8,
+              "p95": 146.0,
+              "p99": 1188.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 1115.6
+            },
+            "held": {
+              "p50": 79.9,
+              "p95": 128.0,
+              "p99": 146.3
+            },
+            "connect_ms": 1.1,
+            "ping_ms": 2.6,
+            "database_ms": 79.8,
+            "python_ms": 0.5,
+            "queries": 1.0,
+            "rows_returned": 0.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 153.1,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 3500,
+            "server_ms": 44.106,
+            "buffers_hit": 35847,
+            "buffers_read": 2
+          }
+        },
+        {
+          "name": "speech poll, finished",
+          "response_bytes": {
+            "p50": 1105,
+            "max": 1494
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 2.8,
+              "p95": 3.4,
+              "p99": 3.5
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 2.3,
+              "p95": 2.7,
+              "p99": 3.0
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.3,
+            "database_ms": 1.5,
+            "python_ms": 1.0,
+            "queries": 2.0,
+            "rows_returned": 1.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 3.0,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 6.4,
+              "p95": 15.1,
+              "p99": 75.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 72.8
+            },
+            "held": {
+              "p50": 4.3,
+              "p95": 8.7,
+              "p99": 10.7
+            },
+            "connect_ms": 0.5,
+            "ping_ms": 1.3,
+            "database_ms": 4.1,
+            "python_ms": 0.3,
+            "queries": 2.0,
+            "rows_returned": 1.0,
+            "checkouts": 1.0,
+            "longest_hold_ms": 13.7,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 1,
+            "server_ms": 0.427,
+            "buffers_hit": 6,
+            "buffers_read": 0
+          }
+        },
+        {
+          "name": "speech poll, running",
+          "response_bytes": {
+            "p50": 145,
+            "max": 145
+          },
+          "alone": {
+            "requests": 30,
+            "total": {
+              "p50": 4.3,
+              "p95": 4.5,
+              "p99": 4.6
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 0.0
+            },
+            "held": {
+              "p50": 3.3,
+              "p95": 3.4,
+              "p99": 3.6
+            },
+            "connect_ms": 0.0,
+            "ping_ms": 0.5,
+            "database_ms": 2.0,
+            "python_ms": 1.6,
+            "queries": 3.0,
+            "rows_returned": 2.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 2.3,
+            "connections_during_network_call": 0
+          },
+          "many": {
+            "requests": 200,
+            "total": {
+              "p50": 9.4,
+              "p95": 18.9,
+              "p99": 121.4
+            },
+            "wait": {
+              "p50": 0.0,
+              "p95": 0.0,
+              "p99": 115.0
+            },
+            "held": {
+              "p50": 6.2,
+              "p95": 10.2,
+              "p99": 11.1
+            },
+            "connect_ms": 0.4,
+            "ping_ms": 2.4,
+            "database_ms": 5.9,
+            "python_ms": 0.4,
+            "queries": 3.0,
+            "rows_returned": 2.0,
+            "checkouts": 2.0,
+            "longest_hold_ms": 12.5,
+            "connections_during_network_call": 0
+          },
+          "errors": {},
+          "explain": {
+            "rows_read": 2,
+            "server_ms": 0.23500000000000001,
+            "buffers_hit": 8,
+            "buffers_read": 0
+          }
+        }
+      ],
+      "indexes": [
+        {
+          "name": "interview_turns_answered_idx",
+          "bytes": 16154624,
+          "scans": {
+            "history list, typical": 0,
+            "history list, heavy": 0,
+            "history search, typical": 0,
+            "history search, heavy": 0,
+            "dashboard stats, typical": 0,
+            "dashboard stats, heavy": 0,
+            "champion list": 230,
+            "history list, heavy, deep page": 0,
+            "history search, heavy, no match": 0,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        },
+        {
+          "name": "interview_turns_pkey",
+          "bytes": 11788288,
+          "scans": {
+            "history list, typical": 0,
+            "history list, heavy": 0,
+            "history search, typical": 0,
+            "history search, heavy": 0,
+            "dashboard stats, typical": 0,
+            "dashboard stats, heavy": 0,
+            "champion list": 0,
+            "history list, heavy, deep page": 0,
+            "history search, heavy, no match": 0,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        },
+        {
+          "name": "interview_turns_session_id_turn_index_key",
+          "bytes": 16154624,
+          "scans": {
+            "history list, typical": 4581,
+            "history list, heavy": 4600,
+            "history search, typical": 14563,
+            "history search, heavy": 23690,
+            "dashboard stats, typical": 11358,
+            "dashboard stats, heavy": 99360,
+            "champion list": 460,
+            "history list, heavy, deep page": 4600,
+            "history search, heavy, no match": 115000,
+            "speech poll, finished": 0,
+            "speech poll, running": 0
+          }
+        }
+      ]
+    }
+  ]
+}

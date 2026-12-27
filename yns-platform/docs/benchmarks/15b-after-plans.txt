@@ -1,0 +1,1995 @@
+================================================================================
+realistic: history list, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.16 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.054 ms, rows=20, loops=1)
+    Shared Hit Blocks: 28
+    Shared Read Blocks: 0
+  Sort (actual time=0.053 ms, rows=20, loops=1)
+      Sort Key: ["created_at DESC", "id DESC"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 28
+      Shared Read Blocks: 0
+    Bitmap Heap Scan on interview_sessions (actual time=0.031 ms, rows=20, loops=1)
+        Recheck Cond: "((user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid) AND (status = 'completed'::text))"
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 22
+        Shared Read Blocks: 0
+      Bitmap Index Scan using interview_sessions_history_idx (actual time=0.004 ms, rows=20, loops=1)
+          Index Cond: "(user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid)"
+          Shared Hit Blocks: 2
+          Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.31 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.168 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 78
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.098 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{8b65913d-0051-4883-85c1-93441daf63aa,8a6a9a0e-00f5-437f-b452-c25facb57e04,4fe419ca-ea1f-4437-8e48-f249b480de6f,a2798d9d-ec07-493c-ba4e-113173ced813,45578ef8-565a-45ea-a005-fefd0abe6160,0441f94d-8291-4326-90d3-f9af7dfdf924,18b75729-6de3-4825-8a45-0237331e8705 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 75
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.033 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{8b65913d-0051-4883-85c1-93441daf63aa,8a6a9a0e-00f5-437f-b452-c25facb57e04,4fe419ca-ea1f-4437-8e48-f249b480de6f,a2798d9d-ec07-493c-ba4e-113173ced813,45578ef8-565a-45ea-a005-fefd0abe6160,0441f94d-8291-4326-90d3-f9af7dfdf924,18b75729-6de3-4825-8a45-0237331e8705 …
+        Shared Hit Blocks: 34
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.13 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.07 ms, rows=31, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 62
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.066 ms, rows=31, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{f648e183-c039-4fd4-9e5d-b8f296077839,b2ccd543-8ae5-4e0c-abc5-2a3fed0b5705,bfd6872d-1dbe-4118-be69-70bfd29d5294,6a588340-edc7-4d80-91c0-e21334ec24df,879d1ae5-70f0-4de0-8eac-2dc8826e1c5a,6405cd1a-f57c-475e-9f67-7f7789075038,8350a8ec-bedf-4b09-93ce-f000b79484dc,0c …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 62
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.046 ms, rows=31, loops=1)
+        Index Cond: "(turn_id = ANY ('{f648e183-c039-4fd4-9e5d-b8f296077839,b2ccd543-8ae5-4e0c-abc5-2a3fed0b5705,bfd6872d-1dbe-4118-be69-70bfd29d5294,6a588340-edc7-4d80-91c0-e21334ec24df,879d1ae5-70f0-4de0-8eac-2dc8826e1c5a,6405cd1a-f57c-475e-9f67-7f7789075038,8350a8ec-bedf-4b09-93ce-f000b79484dc,0c …
+        Shared Hit Blocks: 46
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: history list, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.50 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.095 ms, rows=21, loops=1)
+    Shared Hit Blocks: 21
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=0.091 ms, rows=21, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 21
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.79 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.375 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 82
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.239 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{165733bf-621a-462f-acf7-f72ae9617793,2d15ebf3-3ee6-49a0-aef9-a0685cf6e4b5,481bf729-fd54-4bac-ac89-77f51868002c,7a3c4600-d266-42b9-b2d0-e55ab4d072ac,f181ac71-2df2-4a94-876d-58986544dbef,3eb9bf22-db0c-49fe-80aa-64fcc4843c74,5ef20077-2f1c-4062-9f5e-6fec6c5a90d7 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 79
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.12 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{165733bf-621a-462f-acf7-f72ae9617793,2d15ebf3-3ee6-49a0-aef9-a0685cf6e4b5,481bf729-fd54-4bac-ac89-77f51868002c,7a3c4600-d266-42b9-b2d0-e55ab4d072ac,f181ac71-2df2-4a94-876d-58986544dbef,3eb9bf22-db0c-49fe-80aa-64fcc4843c74,5ef20077-2f1c-4062-9f5e-6fec6c5a90d7 …
+        Shared Hit Blocks: 40
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.39 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.196 ms, rows=34, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 67
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.182 ms, rows=34, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{204a6d34-946a-4e7d-9a66-49047b6f0d9f,85a5d014-d7df-4dee-91b6-ec98f651c7d3,b1bb70ca-9bf7-42c9-902b-5be8f0b57f63,575e3e84-a614-46ca-a8a4-d67f7f638965,7cd7dfca-09fd-4a64-9c07-7ef6fbf5bbb5,28472008-f6df-4fa7-9fd1-5a52804a93fb,a4f09359-ad63-47af-bab1-8260d350fcad,e4 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 67
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.143 ms, rows=34, loops=1)
+        Index Cond: "(turn_id = ANY ('{204a6d34-946a-4e7d-9a66-49047b6f0d9f,85a5d014-d7df-4dee-91b6-ec98f651c7d3,b1bb70ca-9bf7-42c9-902b-5be8f0b57f63,575e3e84-a614-46ca-a8a4-d67f7f638965,7cd7dfca-09fd-4a64-9c07-7ef6fbf5bbb5,28472008-f6df-4fa7-9fd1-5a52804a93fb,a4f09359-ad63-47af-bab1-8260d350fcad,e4 …
+        Shared Hit Blocks: 50
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: history search, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 5.01 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=4.154 ms, rows=2, loops=1)
+    Shared Hit Blocks: 1034
+    Shared Read Blocks: 0
+  Sort (actual time=4.152 ms, rows=2, loops=1)
+      Sort Key: ["interview_sessions.created_at DESC", "interview_sessions.id DESC"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 1034
+      Shared Read Blocks: 0
+    Bitmap Heap Scan on interview_sessions (actual time=4.128 ms, rows=2, loops=1)
+        Recheck Cond: "((user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid) AND (status = 'completed'::text))"
+        Filter: "((strpos(lower(session_type), 'robotics'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'robotics'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'robotics'::text) > 0) OR EXISTS(SubPlan 2) OR EXISTS(SubP …
+        Rows Removed by Filter: 18
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 1028
+        Shared Read Blocks: 0
+      Bitmap Index Scan using interview_sessions_history_idx (actual time=0.012 ms, rows=20, loops=1)
+          Index Cond: "(user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid)"
+          Shared Hit Blocks: 2
+          Shared Read Blocks: 0
+      Function Scan (actual time=0.031 ms, rows=0, loops=20)
+          Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'robotics'::text) > 0) OR (strpos(lower((SubPlan 1)), 'robotics'::text) > 0))"
+          Rows Removed by Filter: 6
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Aggregate (actual time=0.002 ms, rows=1, loops=120)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+          Function Scan (actual time=0.001 ms, rows=2, loops=120)
+              Shared Hit Blocks: 0
+              Shared Read Blocks: 0
+      Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.162 ms, rows=0, loops=20)
+          Index Cond: "(session_id = interview_sessions.id)"
+          Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower(answer_text), 'robotics'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u202 …
+          Rows Removed by Filter: 6
+          Rows Removed by Index Recheck: 0
+          Shared Hit Blocks: 1006
+          Shared Read Blocks: 0
+        Subquery Scan (actual time=0.004 ms, rows=0, loops=112)
+            Filter: "((strpos(lower(latest.question), 'robotics'::text) > 0) OR (strpos(lower(latest.reply_text), 'robotics'::text) > 0))"
+            Rows Removed by Filter: 0
+            Shared Hit Blocks: 255
+            Shared Read Blocks: 0
+          Limit (actual time=0.002 ms, rows=0, loops=112)
+              Shared Hit Blocks: 255
+              Shared Read Blocks: 0
+            Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.002 ms, rows=0, loops=112)
+                Index Cond: "(turn_id = turn.id)"
+                Rows Removed by Index Recheck: 0
+                Shared Hit Blocks: 255
+                Shared Read Blocks: 0
+        Function Scan (actual time=0.004 ms, rows=0, loops=112)
+            Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+            Rows Removed by Filter: 1
+            Shared Hit Blocks: 239
+            Shared Read Blocks: 0
+        Function Scan (actual time=0.003 ms, rows=0, loops=112)
+            Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+            Rows Removed by Filter: 1
+            Shared Hit Blocks: 216
+            Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.17 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, %(session_id_1_2)s::UUID) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.031 ms, rows=12, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 11
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.018 ms, rows=12, loops=1)
+      Recheck Cond: "(session_id = ANY ('{f91d10c9-e2a8-4b1d-ade3-3328506de9fe,4de791ed-19d0-4c3c-95c7-736316b96634}'::uuid[]))"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 8
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.009 ms, rows=12, loops=1)
+        Index Cond: "(session_id = ANY ('{f91d10c9-e2a8-4b1d-ade3-3328506de9fe,4de791ed-19d0-4c3c-95c7-736316b96634}'::uuid[]))"
+        Shared Hit Blocks: 4
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.07 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 12 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.019 ms, rows=1, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 19
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.017 ms, rows=1, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{cf9b3551-d95d-498c-b858-25b58716c019,58a91a82-80db-4804-92d6-c48f7d5622ef,c66a3420-f1a2-4c4f-9f46-702a6fa42201,1c4deed0-e2df-4721-97e4-40adcb973335,84e686ff-7a4c-43a1-a3d4-d9b58b3a4589,06ee416b-66be-41d1-af46-76650caf8025,bbe3386f-e84f-4e89-aa5e-515cf18b4ef4,1d …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 19
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.014 ms, rows=1, loops=1)
+        Index Cond: "(turn_id = ANY ('{cf9b3551-d95d-498c-b858-25b58716c019,58a91a82-80db-4804-92d6-c48f7d5622ef,c66a3420-f1a2-4c4f-9f46-702a6fa42201,1c4deed0-e2df-4721-97e4-40adcb973335,84e686ff-7a4c-43a1-a3d4-d9b58b3a4589,06ee416b-66be-41d1-af46-76650caf8025,bbe3386f-e84f-4e89-aa5e-515cf18b4ef4,1d …
+        Shared Hit Blocks: 18
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: history search, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 8.63 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=8.209 ms, rows=21, loops=1)
+    Shared Hit Blocks: 3521
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=8.207 ms, rows=21, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Filter: "((strpos(lower(session_type), 'robotics'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'robotics'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'robotics'::text) > 0) OR EXISTS(SubPlan 2) OR EXISTS(SubPla …
+      Rows Removed by Filter: 56
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 3521
+      Shared Read Blocks: 0
+    Function Scan (actual time=0.018 ms, rows=0, loops=77)
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'robotics'::text) > 0) OR (strpos(lower((SubPlan 1)), 'robotics'::text) > 0))"
+        Rows Removed by Filter: 6
+        Shared Hit Blocks: 0
+        Shared Read Blocks: 0
+      Aggregate (actual time=0.001 ms, rows=1, loops=462)
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Function Scan (actual time=0.001 ms, rows=2, loops=462)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+    Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.084 ms, rows=0, loops=77)
+        Index Cond: "(session_id = interview_sessions.id)"
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower(answer_text), 'robotics'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\ …
+        Rows Removed by Filter: 5
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 3457
+        Shared Read Blocks: 0
+      Subquery Scan (actual time=0.002 ms, rows=0, loops=388)
+          Filter: "((strpos(lower(latest.question), 'robotics'::text) > 0) OR (strpos(lower(latest.reply_text), 'robotics'::text) > 0))"
+          Rows Removed by Filter: 0
+          Shared Hit Blocks: 881
+          Shared Read Blocks: 0
+        Limit (actual time=0.001 ms, rows=0, loops=388)
+            Shared Hit Blocks: 881
+            Shared Read Blocks: 0
+          Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.001 ms, rows=0, loops=388)
+              Index Cond: "(turn_id = turn.id)"
+              Rows Removed by Index Recheck: 0
+              Shared Hit Blocks: 881
+              Shared Read Blocks: 0
+      Function Scan (actual time=0.002 ms, rows=0, loops=388)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 641
+          Shared Read Blocks: 0
+      Function Scan (actual time=0.001 ms, rows=0, loops=388)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 618
+          Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.17 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.076 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 79
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.041 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{cf02ba75-5161-4ab1-8490-ac2dad18be8b,1ee8dfc6-2b25-404e-9cea-3922cec84ce8,2e086753-99a6-4f6e-8ccd-239a2cb6adc5,a7df2839-9f7a-425e-97d9-2cc419146ff8,b09135f3-ff72-49fa-9570-61f812886dcd,e36aa363-ab5e-4d80-8984-fce971f86cdf,dfb08edc-2a30-493a-8277-20d5f51b7f29 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 76
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.015 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{cf02ba75-5161-4ab1-8490-ac2dad18be8b,1ee8dfc6-2b25-404e-9cea-3922cec84ce8,2e086753-99a6-4f6e-8ccd-239a2cb6adc5,a7df2839-9f7a-425e-97d9-2cc419146ff8,b09135f3-ff72-49fa-9570-61f812886dcd,e36aa363-ab5e-4d80-8984-fce971f86cdf,dfb08edc-2a30-493a-8277-20d5f51b7f29 …
+        Shared Hit Blocks: 36
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.10 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.06 ms, rows=40, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 69
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.053 ms, rows=40, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{6c466a52-2bef-4cca-a902-e0513d96e98a,2e0af946-f9f0-4bd8-a784-3b503c522b03,43f077ee-1b32-4801-b4e4-90cf3968a836,c31ebf9c-9478-436a-b5a6-8884e8baef76,c0bb695e-f4f5-4cda-a5ca-347123544b06,75dfefd8-ba9f-4ebf-9022-d898c8a40e38,8a2ef63b-0354-42af-a315-4d2bbbefdda1,41 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 69
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.042 ms, rows=40, loops=1)
+        Index Cond: "(turn_id = ANY ('{6c466a52-2bef-4cca-a902-e0513d96e98a,2e0af946-f9f0-4bd8-a784-3b503c522b03,43f077ee-1b32-4801-b4e4-90cf3968a836,c31ebf9c-9478-436a-b5a6-8884e8baef76,c0bb695e-f4f5-4cda-a5ca-347123544b06,75dfefd8-ba9f-4ebf-9022-d898c8a40e38,8a2ef63b-0354-42af-a315-4d2bbbefdda1,41 …
+        Shared Hit Blocks: 50
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: dashboard stats, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.33 ms
+SELECT interview_sessions.id AS interview_sessions_id, interview_sessions.user_id AS interview_sessions_user_id, interview_sessions.session_type AS interview_sessions_session_type, interview_sessions.status AS interview_sessions_status, interview_sessions.session_plan AS interview_sessions_session_plan, interview_sessions.started_at AS interview_sessions_started_at, interview_sessions.completed_at AS interview_sessions_completed_at, interview_sessions.created_at AS interview_sessions_created_at, interview_sessions.creation_key AS interview_sessions_creation_key, interview_sessions.creation_hash AS interview_sessions_creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID
+
+Bitmap Heap Scan on interview_sessions (actual time=0.089 ms, rows=20, loops=1)
+    Recheck Cond: "(user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 22
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_sessions_user_id_creation_key_key (actual time=0.016 ms, rows=20, loops=1)
+      Index Cond: "(user_id = 'e36642fb-6f17-4782-ac03-4771f2c06390'::uuid)"
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.63 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values)
+
+Bitmap Heap Scan on interview_turns (actual time=0.236 ms, rows=120, loops=1)
+    Recheck Cond: "(session_id = ANY ('{e46951a9-a116-4a10-a5dd-3774fffc0ac7,03c0c40d-afdb-4a08-843a-5ae23b4ff3f8,cc8a7b32-978b-4e43-bd50-06365dd10b1d,dd335b7b-7b11-42d9-b647-b0c3765dfbb2,2e7d7151-fa0c-459f-a960-c900c40bb655,9dd6a533-9b01-466b-9ebd-5a863b56c791,54a26d80-a9f6-4a66-b4b0-f50785f6f723,c …
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 75
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.096 ms, rows=120, loops=1)
+      Index Cond: "(session_id = ANY ('{e46951a9-a116-4a10-a5dd-3774fffc0ac7,03c0c40d-afdb-4a08-843a-5ae23b4ff3f8,cc8a7b32-978b-4e43-bd50-06365dd10b1d,dd335b7b-7b11-42d9-b647-b0c3765dfbb2,2e7d7151-fa0c-459f-a960-c900c40bb655,9dd6a533-9b01-466b-9ebd-5a863b56c791,54a26d80-a9f6-4a66-b4b0-f50785f6f723,c …
+      Shared Hit Blocks: 34
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.36 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.189 ms, rows=31, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 65
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.17 ms, rows=31, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{9fae2d7a-30de-4c2f-becd-57825a089ee8,a5537f8b-339d-438a-8550-90e0a994bc3d,d21f147e-421e-4e46-b0a3-c63a2deaeabb,0d7018d5-d9ce-4816-aeeb-0b7b3f487d70,e3f98d81-9a12-41b5-bcdf-5cae240329b4,a4909836-d6a8-4154-84c5-8955a0757f3d,7d493ab9-2c2c-453d-9146-8466c3829fb8,37 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 62
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.121 ms, rows=31, loops=1)
+        Index Cond: "(turn_id = ANY ('{9fae2d7a-30de-4c2f-becd-57825a089ee8,a5537f8b-339d-438a-8550-90e0a994bc3d,d21f147e-421e-4e46-b0a3-c63a2deaeabb,0d7018d5-d9ce-4816-aeeb-0b7b3f487d70,e3f98d81-9a12-41b5-bcdf-5cae240329b4,a4909836-d6a8-4154-84c5-8955a0757f3d,7d493ab9-2c2c-453d-9146-8466c3829fb8,37 …
+        Shared Hit Blocks: 46
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: dashboard stats, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.39 ms
+SELECT interview_sessions.id AS interview_sessions_id, interview_sessions.user_id AS interview_sessions_user_id, interview_sessions.session_type AS interview_sessions_session_type, interview_sessions.status AS interview_sessions_status, interview_sessions.session_plan AS interview_sessions_session_plan, interview_sessions.started_at AS interview_sessions_started_at, interview_sessions.completed_at AS interview_sessions_completed_at, interview_sessions.created_at AS interview_sessions_created_at, interview_sessions.creation_key AS interview_sessions_creation_key, interview_sessions.creation_hash AS interview_sessions_creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID
+
+Bitmap Heap Scan on interview_sessions (actual time=0.217 ms, rows=200, loops=1)
+    Recheck Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 171
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_sessions_user_id_creation_key_key (actual time=0.015 ms, rows=200, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 1.35 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 200 values)
+
+Bitmap Heap Scan on interview_turns (actual time=0.93 ms, rows=1200, loops=1)
+    Recheck Cond: "(session_id = ANY ('{101d91cc-974c-497d-9e95-7fdc4403282f,d5096e14-8bf5-4379-8810-3b4efacea447,0f91643a-1ea6-4421-ab9f-57cea57a41e1,0a95f1f7-9093-4aa8-9889-b8730d50e6d4,f353abf0-bde9-4d2e-858b-226e733394ce,8565584f-7e33-4080-83f8-f37455a4e202,1a3bd490-70d3-4ef6-90d5-4f73e8b414e9,c …
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 530
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.263 ms, rows=1200, loops=1)
+      Index Cond: "(session_id = ANY ('{101d91cc-974c-497d-9e95-7fdc4403282f,d5096e14-8bf5-4379-8810-3b4efacea447,0f91643a-1ea6-4421-ab9f-57cea57a41e1,0a95f1f7-9093-4aa8-9889-b8730d50e6d4,f353abf0-bde9-4d2e-858b-226e733394ce,8565584f-7e33-4080-83f8-f37455a4e202,1a3bd490-70d3-4ef6-90d5-4f73e8b414e9,c …
+      Shared Hit Blocks: 137
+      Shared Read Blocks: 0
+
+-- run 3 time(s) a request; slowest shown, 0.73 ms; the runs used 2 different plan shapes
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 500 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.516 ms, rows=142, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 351
+    Shared Read Blocks: 0
+  Seq Scan on interview_follow_ups (actual time=0.466 ms, rows=142, loops=1)
+      Filter: "(turn_id = ANY ('{5122e942-96c6-4dd0-b12c-1ad2c88aa2aa,f7be0e57-06e7-4153-bb54-dc80c9e3c307,d31b826c-4983-498f-ac4a-2af18666090d,8f33145e-9e3d-4b9b-b621-e0ea9dd63ce3,262aeacf-18f6-4c64-8236-fa8a54e2f88c,5e2673bf-239d-42da-9a4b-fea237965c8f,fb75c09a-38df-4e7a-b0a6-399bf45aa2ab,dc69100a …
+      Rows Removed by Filter: 3772
+      Shared Hit Blocks: 348
+      Shared Read Blocks: 0
+
+================================================================================
+realistic: champion list
+================================================================================
+-- run 1 time(s) a request; slowest shown, 32.84 ms
+
+WITH students AS (
+    SELECT
+        u.id AS id,
+        COALESCE(NULLIF(BTRIM(u.name), ''), u.email) AS full_name,
+        u.email AS email,
+        u.user_type AS user_type
+    FROM app_users u
+    WHERE u.user_type IN (%(student_user_types_1)s, %(student_user_types_2)s, %(student_user_types_3)s, %(student_user_types_4)s, %(student_user_types_5)s)
+      AND (
+        CAST(%(student_id)s AS uuid) IS NULL
+        OR u.id = CAST(%(student_id)s AS uuid)
+      )
+),
+turn_totals AS (
+    SELECT
+        s.user_id AS user_id,
+        COUNT(*) FILTER (
+            WHERE CAST(%(start_at)s AS timestamptz) IS NULL
+               OR t.created_at >= CAST(%(start_at)s AS timestamptz)
+        ) AS questions_in_range,
+        COUNT(*) AS questions_lifetime
+    FROM interview_turns t
+    JOIN interview_sessions s ON s.id = t.session_id
+    JOIN students st ON st.id = s.user_id
+    WHERE NULLIF(BTRIM(t.answer_text), '') IS NOT NULL
+    GROUP BY s.user_id
+),
+session_totals AS (
+    SELECT
+        s.user_id AS user_id,
+        COUNT(*) FILTER (
+            WHERE s.status = 'completed'
+              AND (
+                CAST(%(start_at)s AS timestamptz) IS NULL
+                OR COALESCE(s.completed_at, s.started_at) >= CAST(%(start_at)s AS timestamptz)
+              )
+        ) AS interviews_in_range,
+        COUNT(*) FILTER (WHERE s.status = 'completed') AS interviews_lifetime,
+        COALESCE(SUM(
+            LEAST(
+                GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+                CAST(%(max_session_seconds)s AS numeric)
+            )
+        ) FILTER (
+            WHERE s.status = 'completed'
+              AND s.completed_at IS NOT NULL
+              AND (
+                CAST(%(start_at)s AS timestamptz) IS NULL
+                OR s.completed_at >= CAST(%(start_at)s AS timestamptz)
+              )
+        ), 0) AS practice_seconds_in_range,
+        COALESCE(SUM(
+            LEAST(
+                GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+                CAST(%(max_session_seconds)s AS numeric)
+            )
+        ) FILTER (
+            WHERE s.status = 'completed' AND s.completed_at IS NOT NULL
+        ), 0) AS practice_seconds_lifetime
+    FROM interview_sessions s
+    JOIN students st ON st.id = s.user_id
+    GROUP BY s.user_id
+),
+rolled_up AS (
+    SELECT
+        st.id AS id,
+        st.full_name AS full_name,
+        st.email AS email,
+        st.user_type AS user_type,
+        LOWER(st.full_name) AS sort_full_name,
+        CAST(COALESCE(tt.questions_in_range, 0) AS bigint) AS questions_answered,
+        CAST(COALESCE(se.interviews_in_range, 0) AS bigint) AS interviews_completed,
+        CAST(COALESCE(se.practice_seconds_in_range, 0) AS bigint) AS practice_time_seconds,
+        CAST(COALESCE(tt.questions_lifetime, 0) AS bigint) AS questions_lifetime,
+        CAST(COALESCE(se.interviews_lifetime, 0) AS bigint) AS interviews_lifetime,
+        CAST(COALESCE(se.practice_seconds_lifetime, 0) AS bigint) AS practice_seconds_lifetime
+    FROM students st
+    LEFT JOIN turn_totals tt ON tt.user_id = st.id
+    LEFT JOIN session_totals se ON se.user_id = st.id
+),
+classified AS (
+    SELECT
+        r.*,
+        CASE
+            WHEN r.questions_lifetime = 0
+             AND r.interviews_lifetime = 0
+             AND r.practice_seconds_lifetime = 0 THEN 'never_started'
+            WHEN r.questions_answered > 0 OR r.interviews_completed > 0 THEN 'active'
+            ELSE 'inactive'
+        END AS activity_status
+    FROM rolled_up r
+),
+filtered AS (
+    SELECT c.*
+    FROM classified c
+    WHERE (%(status)s = 'all' OR c.activity_status = %(status)s)
+      AND (
+        CAST(%(search_pattern)s AS text) IS NULL
+        OR c.full_name ILIKE CAST(%(search_pattern)s AS text)
+        OR c.email ILIKE CAST(%(search_pattern)s AS text)
+      )
+)
+ SELECT f.*, COUNT(*) OVER () AS total_count FROM filtered f ORDER BY sort_full_name ASC NULLS LAST, id ASC LIMIT %(limit)s OFFSET %(offset)s
+
+Limit (actual time=32.145 ms, rows=25, loops=1)
+    Shared Hit Blocks: 19706
+    Shared Read Blocks: 0
+  Seq Scan on app_users (actual time=0.017 ms, rows=100, loops=1)
+      Filter: "(user_type = ANY ('{high_school,college_student,college,recent_graduate,recent_grad}'::text[]))"
+      Rows Removed by Filter: 0
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+  Sort (actual time=32.143 ms, rows=25, loops=1)
+      Sort Key: ["(lower(st.full_name))", "st.id"]
+      Sort Method: "top-N heapsort"
+      Shared Hit Blocks: 19706
+      Shared Read Blocks: 0
+    WindowAgg (actual time=32.067 ms, rows=100, loops=1)
+        Shared Hit Blocks: 19700
+        Shared Read Blocks: 0
+      Hash Join (actual time=31.996 ms, rows=100, loops=1)
+          Hash Cond: "(st.id = tt.user_id)"
+          Shared Hit Blocks: 19700
+          Shared Read Blocks: 0
+        Hash Join (actual time=1.223 ms, rows=100, loops=1)
+            Hash Cond: "(s.user_id = st.id)"
+            Shared Hit Blocks: 500
+            Shared Read Blocks: 0
+          Aggregate (actual time=1.168 ms, rows=100, loops=1)
+              Shared Hit Blocks: 498
+              Shared Read Blocks: 0
+            Hash Join (actual time=0.71 ms, rows=2180, loops=1)
+                Hash Cond: "(s.user_id = st_1.id)"
+                Shared Hit Blocks: 498
+                Shared Read Blocks: 0
+              Seq Scan on interview_sessions (actual time=0.232 ms, rows=2180, loops=1)
+                  Shared Hit Blocks: 498
+                  Shared Read Blocks: 0
+              Hash (actual time=0.011 ms, rows=100, loops=1)
+                  Shared Hit Blocks: 0
+                  Shared Read Blocks: 0
+                CTE Scan (actual time=0.004 ms, rows=100, loops=1)
+                    Shared Hit Blocks: 0
+                    Shared Read Blocks: 0
+          Hash (actual time=0.038 ms, rows=100, loops=1)
+              Shared Hit Blocks: 2
+              Shared Read Blocks: 0
+            CTE Scan (actual time=0.03 ms, rows=100, loops=1)
+                Shared Hit Blocks: 2
+                Shared Read Blocks: 0
+        Hash (actual time=30.761 ms, rows=100, loops=1)
+            Shared Hit Blocks: 19200
+            Shared Read Blocks: 0
+          Subquery Scan (actual time=30.753 ms, rows=100, loops=1)
+              Shared Hit Blocks: 19200
+              Shared Read Blocks: 0
+            Aggregate (actual time=30.749 ms, rows=100, loops=1)
+                Shared Hit Blocks: 19200
+                Shared Read Blocks: 0
+              Hash Join (actual time=29.839 ms, rows=13080, loops=1)
+                  Hash Cond: "(s_1.user_id = st_2.id)"
+                  Shared Hit Blocks: 19200
+                  Shared Read Blocks: 0
+                Hash Join (actual time=28.916 ms, rows=13080, loops=1)
+                    Hash Cond: "(t.session_id = s_1.id)"
+                    Shared Hit Blocks: 19200
+                    Shared Read Blocks: 0
+                  Seq Scan on interview_turns (actual time=27.633 ms, rows=13080, loops=1)
+                      Filter: "(NULLIF(btrim(answer_text), ''::text) IS NOT NULL)"
+                      Rows Removed by Filter: 0
+                      Shared Hit Blocks: 18702
+                      Shared Read Blocks: 0
+                  Hash (actual time=0.258 ms, rows=2180, loops=1)
+                      Shared Hit Blocks: 498
+                      Shared Read Blocks: 0
+                    Seq Scan on interview_sessions (actual time=0.124 ms, rows=2180, loops=1)
+                        Shared Hit Blocks: 498
+                        Shared Read Blocks: 0
+                Hash (actual time=0.011 ms, rows=100, loops=1)
+                    Shared Hit Blocks: 0
+                    Shared Read Blocks: 0
+                  CTE Scan (actual time=0.004 ms, rows=100, loops=1)
+                      Shared Hit Blocks: 0
+                      Shared Read Blocks: 0
+
+================================================================================
+realistic: history list, heavy, deep page
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.34 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND (interview_sessions.created_at, interview_sessions.id) < (%(param_1)s, %(param_2)s::UUID) ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_3)s
+
+Limit (actual time=0.062 ms, rows=21, loops=1)
+    Shared Hit Blocks: 22
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=0.058 ms, rows=21, loops=1)
+      Index Cond: "((user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid) AND (ROW(created_at, id) < ROW('2026-03-26 11:01:03.72739+00'::timestamp with time zone, '88f80721-36d2-4553-afe3-d80e6588149c'::uuid)))"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 22
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.66 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.31 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 74
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.191 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{629fd34f-a67e-475c-82b4-bc751bd6bee1,3f34d131-bae5-4adb-bcc8-a0fb5ba021b5,101d91cc-974c-497d-9e95-7fdc4403282f,4e79dc60-5b19-4273-abff-fc04b90c19f5,216bbda0-65a9-424d-b046-c7e1641d8add,b8a6fe29-f49e-43d2-b8d9-8bf57e9e0971,1622b10c-9619-4c34-92cc-5ae1d8af7f15 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 71
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.089 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{629fd34f-a67e-475c-82b4-bc751bd6bee1,3f34d131-bae5-4adb-bcc8-a0fb5ba021b5,101d91cc-974c-497d-9e95-7fdc4403282f,4e79dc60-5b19-4273-abff-fc04b90c19f5,216bbda0-65a9-424d-b046-c7e1641d8add,b8a6fe29-f49e-43d2-b8d9-8bf57e9e0971,1622b10c-9619-4c34-92cc-5ae1d8af7f15 …
+        Shared Hit Blocks: 32
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.33 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.171 ms, rows=31, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 65
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.16 ms, rows=31, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{da5d67cb-2473-489d-a5ce-64cc1461595c,f3430bf6-dde7-440b-a2b4-f1f21ecdf172,afa916ec-447d-427e-a9d7-68e25acdd932,63e733fa-2a7a-4d1d-b3e6-729cec7e2e6e,79823e43-5bfb-4be8-b9da-97e74c7a7b46,122ea107-8e41-44ee-8113-e4a2ce1d88a5,b9871726-738d-4b63-b42a-84a851dff4de,55 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 65
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.127 ms, rows=31, loops=1)
+        Index Cond: "(turn_id = ANY ('{da5d67cb-2473-489d-a5ce-64cc1461595c,f3430bf6-dde7-440b-a2b4-f1f21ecdf172,afa916ec-447d-427e-a9d7-68e25acdd932,63e733fa-2a7a-4d1d-b3e6-729cec7e2e6e,79823e43-5bfb-4be8-b9da-97e74c7a7b46,122ea107-8e41-44ee-8113-e4a2ce1d88a5,b9871726-738d-4b63-b42a-84a851dff4de,55 …
+        Shared Hit Blocks: 49
+        Shared Read Blocks: 0
+
+================================================================================
+realistic: history search, heavy, no match
+================================================================================
+-- run 1 time(s) a request; slowest shown, 21.25 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=20.792 ms, rows=0, loops=1)
+    Shared Hit Blocks: 10612
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=20.791 ms, rows=0, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Filter: "((strpos(lower(session_type), 'no match 0451'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'no match 0451'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'no match 0451'::text) > 0) OR EXISTS(SubPlan 2) O …
+      Rows Removed by Filter: 200
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 10612
+      Shared Read Blocks: 0
+    Function Scan (actual time=0.016 ms, rows=0, loops=200)
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'no match 0451'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'no match 0451'::text) > 0) OR (strpos(lower((SubPlan 1)), 'no match 0451'::text) > 0))"
+        Rows Removed by Filter: 6
+        Shared Hit Blocks: 0
+        Shared Read Blocks: 0
+      Aggregate (actual time=0.001 ms, rows=1, loops=1200)
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Function Scan (actual time=0.0 ms, rows=2, loops=1200)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+    Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.084 ms, rows=0, loops=200)
+        Index Cond: "(session_id = interview_sessions.id)"
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'no match 0451'::text) > 0) OR (strpos(lower(answer_text), 'no match 0451'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2 …
+        Rows Removed by Filter: 6
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 10436
+        Shared Read Blocks: 0
+      Subquery Scan (actual time=0.002 ms, rows=0, loops=1200)
+          Filter: "((strpos(lower(latest.question), 'no match 0451'::text) > 0) OR (strpos(lower(latest.reply_text), 'no match 0451'::text) > 0))"
+          Rows Removed by Filter: 0
+          Shared Hit Blocks: 2748
+          Shared Read Blocks: 0
+        Limit (actual time=0.001 ms, rows=0, loops=1200)
+            Shared Hit Blocks: 2748
+            Shared Read Blocks: 0
+          Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.0 ms, rows=0, loops=1200)
+              Index Cond: "(turn_id = turn.id)"
+              Rows Removed by Index Recheck: 0
+              Shared Hit Blocks: 2748
+              Shared Read Blocks: 0
+      Function Scan (actual time=0.002 ms, rows=0, loops=1200)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'no match 0451'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 1940
+          Shared Read Blocks: 0
+      Function Scan (actual time=0.001 ms, rows=0, loops=1200)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'no match 0451'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 1917
+          Shared Read Blocks: 0
+
+================================================================================
+realistic: speech poll, finished
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.58 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.expires_at <= %(expires_at_1)s ORDER BY speech_transcription_jobs.expires_at ASC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.084 ms, rows=0, loops=1)
+    Shared Hit Blocks: 14
+    Shared Read Blocks: 0
+  Sort (actual time=0.083 ms, rows=0, loops=1)
+      Sort Key: ["expires_at"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 14
+      Shared Read Blocks: 0
+    Seq Scan on speech_transcription_jobs (actual time=0.072 ms, rows=0, loops=1)
+        Filter: "(expires_at <= '2026-12-27 05:29:35.722196+00'::timestamp with time zone)"
+        Rows Removed by Filter: 99
+        Shared Hit Blocks: 11
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.08 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(id_1)s::UUID AND speech_transcription_jobs.user_id = %(user_id_1)s::UUID AND speech_transcription_jobs.session_id = %(session_id_1)s::UUID 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.006 ms, rows=1, loops=1)
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+  Index Scan using speech_transcription_jobs_user_session_idx on speech_transcription_jobs (actual time=0.006 ms, rows=1, loops=1)
+      Index Cond: "((user_id = '7506f35a-d4e8-4bdf-a5e4-0f48e04e532c'::uuid) AND (session_id = '6b7fdabc-f5ae-4acd-9157-18903f0b6185'::uuid))"
+      Filter: "(id = '21263309-175b-4c77-8822-687c3636a4c5'::uuid)"
+      Rows Removed by Filter: 0
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+================================================================================
+realistic: speech poll, running
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.52 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.expires_at <= %(expires_at_1)s ORDER BY speech_transcription_jobs.expires_at ASC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.084 ms, rows=0, loops=1)
+    Shared Hit Blocks: 14
+    Shared Read Blocks: 0
+  Sort (actual time=0.083 ms, rows=0, loops=1)
+      Sort Key: ["expires_at"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 14
+      Shared Read Blocks: 0
+    Seq Scan on speech_transcription_jobs (actual time=0.069 ms, rows=0, loops=1)
+        Filter: "(expires_at <= '2026-12-27 05:29:38.011317+00'::timestamp with time zone)"
+        Rows Removed by Filter: 99
+        Shared Hit Blocks: 11
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.07 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(id_1)s::UUID AND speech_transcription_jobs.user_id = %(user_id_1)s::UUID AND speech_transcription_jobs.session_id = %(session_id_1)s::UUID 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.005 ms, rows=1, loops=1)
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+  Index Scan using speech_transcription_jobs_user_session_idx on speech_transcription_jobs (actual time=0.004 ms, rows=1, loops=1)
+      Index Cond: "((user_id = '8bfee9a8-1576-42f3-b1e2-a9fdd08bc23c'::uuid) AND (session_id = '9fcc7d72-a7a7-4bcb-8a35-66345c3d091e'::uuid))"
+      Filter: "(id = '15396a5b-27af-4af6-86ba-c0a0053331db'::uuid)"
+      Rows Removed by Filter: 0
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.03 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(pk_1)s::UUID
+
+Index Scan using speech_transcription_jobs_pkey on speech_transcription_jobs (actual time=0.004 ms, rows=1, loops=1)
+    Index Cond: "(id = '15396a5b-27af-4af6-86ba-c0a0053331db'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+
+================================================================================
+stress: history list, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.14 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.026 ms, rows=21, loops=1)
+    Shared Hit Blocks: 24
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=0.025 ms, rows=21, loops=1)
+      Index Cond: "(user_id = '4f09f9ac-4dfa-4b7f-ad8b-a79cdc624f86'::uuid)"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 24
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.26 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.146 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 103
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.1 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{6c5580b5-68f7-4a7c-9063-09e575f0fa00,705a7504-5ef4-4e37-9e40-a62b38d0db96,8082776d-85bb-491d-b452-15530d27b551,e7f4e7c6-cb91-4155-a595-863dbbec716d,6dd5e333-372f-4226-9b81-722f0e0802d5,b8e0ddb5-1a15-46a6-b67e-a1bc6b5d6e5f,5a10bc94-3193-4bf7-bc11-8da7653bdb07 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 100
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.058 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{6c5580b5-68f7-4a7c-9063-09e575f0fa00,705a7504-5ef4-4e37-9e40-a62b38d0db96,8082776d-85bb-491d-b452-15530d27b551,e7f4e7c6-cb91-4155-a595-863dbbec716d,6dd5e333-372f-4226-9b81-722f0e0802d5,b8e0ddb5-1a15-46a6-b67e-a1bc6b5d6e5f,5a10bc94-3193-4bf7-bc11-8da7653bdb07 …
+        Shared Hit Blocks: 60
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.27 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.202 ms, rows=39, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 328
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.196 ms, rows=39, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{8e45bd3a-925b-4640-829f-88db0baa9fc9,7ed3d311-f161-4900-96e7-3b2b51bd68f7,4113c825-beb6-4985-9f46-9b0c45aa8452,bea58cf7-e631-4057-8fec-03ff7afaad32,c7d9a626-3b17-4764-ae94-abd9abc5fc05,096e895a-33cc-4f60-a51d-3327404789e4,c0f14399-a390-4888-ab95-eac91d64b9cc,eb …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 328
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.177 ms, rows=39, loops=1)
+        Index Cond: "(turn_id = ANY ('{8e45bd3a-925b-4640-829f-88db0baa9fc9,7ed3d311-f161-4900-96e7-3b2b51bd68f7,4113c825-beb6-4985-9f46-9b0c45aa8452,bea58cf7-e631-4057-8fec-03ff7afaad32,c7d9a626-3b17-4764-ae94-abd9abc5fc05,096e895a-33cc-4f60-a51d-3327404789e4,c0f14399-a390-4888-ab95-eac91d64b9cc,eb …
+        Shared Hit Blocks: 309
+        Shared Read Blocks: 0
+
+================================================================================
+stress: history list, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.42 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.084 ms, rows=21, loops=1)
+    Shared Hit Blocks: 24
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=0.081 ms, rows=21, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 24
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.75 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.429 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 104
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.312 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{90349569-d7cb-4883-b33c-6337e79c8bb9,c97c338e-c883-43fb-830f-e3949372861b,6c7e9d39-dd4a-4721-a108-9b4c6b6d9e11,52169257-3e98-4555-ad9e-8616a34428cb,8324ee74-3af8-4e25-9aea-f55dd9b4c027,966dce63-1e89-40ab-b022-045110980d2a,aece74c9-a49e-48ef-ade2-86d2a89403f8 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 101
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.164 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{90349569-d7cb-4883-b33c-6337e79c8bb9,c97c338e-c883-43fb-830f-e3949372861b,6c7e9d39-dd4a-4721-a108-9b4c6b6d9e11,52169257-3e98-4555-ad9e-8616a34428cb,8324ee74-3af8-4e25-9aea-f55dd9b4c027,966dce63-1e89-40ab-b022-045110980d2a,aece74c9-a49e-48ef-ade2-86d2a89403f8 …
+        Shared Hit Blocks: 60
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.81 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.658 ms, rows=30, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 322
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.646 ms, rows=30, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{77c9f905-5d4b-444c-b1fd-660738009c11,eaa69570-c463-45eb-be2b-897a99f9b398,5b1bd4e5-74d5-4747-a1d5-a50d959af57c,183910b3-ed36-49bb-bbc5-22f3fd9c98c2,9d947e45-ced2-4d80-bd6a-ec0494ed54b4,c08176bf-6b3d-49ea-9019-7f6ad34ff428,0aee8c94-af22-4e4f-80c7-42386524b4ee,45 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 322
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.572 ms, rows=30, loops=1)
+        Index Cond: "(turn_id = ANY ('{77c9f905-5d4b-444c-b1fd-660738009c11,eaa69570-c463-45eb-be2b-897a99f9b398,5b1bd4e5-74d5-4747-a1d5-a50d959af57c,183910b3-ed36-49bb-bbc5-22f3fd9c98c2,9d947e45-ced2-4d80-bd6a-ec0494ed54b4,c08176bf-6b3d-49ea-9019-7f6ad34ff428,0aee8c94-af22-4e4f-80c7-42386524b4ee,45 …
+        Shared Hit Blocks: 303
+        Shared Read Blocks: 0
+
+================================================================================
+stress: history search, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 9.08 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=8.341 ms, rows=13, loops=1)
+    Shared Hit Blocks: 3092
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=8.34 ms, rows=13, loops=1)
+      Index Cond: "(user_id = '4f09f9ac-4dfa-4b7f-ad8b-a79cdc624f86'::uuid)"
+      Filter: "((strpos(lower(session_type), 'robotics'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'robotics'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'robotics'::text) > 0) OR EXISTS(SubPlan 2) OR EXISTS(SubPla …
+      Rows Removed by Filter: 37
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 3092
+      Shared Read Blocks: 0
+    Function Scan (actual time=0.025 ms, rows=0, loops=50)
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'robotics'::text) > 0) OR (strpos(lower((SubPlan 1)), 'robotics'::text) > 0))"
+        Rows Removed by Filter: 6
+        Shared Hit Blocks: 0
+        Shared Read Blocks: 0
+      Aggregate (actual time=0.001 ms, rows=1, loops=300)
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Function Scan (actual time=0.001 ms, rows=2, loops=300)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+    Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.134 ms, rows=0, loops=50)
+        Index Cond: "(session_id = interview_sessions.id)"
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower(answer_text), 'robotics'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\ …
+        Rows Removed by Filter: 5
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 3039
+        Shared Read Blocks: 0
+      Subquery Scan (actual time=0.005 ms, rows=0, loops=253)
+          Filter: "((strpos(lower(latest.question), 'robotics'::text) > 0) OR (strpos(lower(latest.reply_text), 'robotics'::text) > 0))"
+          Rows Removed by Filter: 0
+          Shared Hit Blocks: 838
+          Shared Read Blocks: 0
+        Limit (actual time=0.003 ms, rows=0, loops=253)
+            Shared Hit Blocks: 838
+            Shared Read Blocks: 0
+          Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.003 ms, rows=0, loops=253)
+              Index Cond: "(turn_id = turn.id)"
+              Rows Removed by Index Recheck: 0
+              Shared Hit Blocks: 838
+              Shared Read Blocks: 0
+      Function Scan (actual time=0.003 ms, rows=0, loops=253)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 548
+          Shared Read Blocks: 0
+      Function Scan (actual time=0.002 ms, rows=0, loops=253)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 548
+          Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.19 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 13 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.082 ms, rows=78, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 68
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.052 ms, rows=78, loops=1)
+      Recheck Cond: "(session_id = ANY ('{6c5580b5-68f7-4a7c-9063-09e575f0fa00,b8e0ddb5-1a15-46a6-b67e-a1bc6b5d6e5f,7ae677e5-9417-4e94-9268-3b0d0079d7d3,967e51f5-a719-4e99-9971-a6bd956720e7,2763bcb9-f5c5-42e4-8564-3daea65a1a38,4ad00897-4eae-4bb3-b4e2-009e8c301d22,3bb4b0b6-d834-4bea-ac5f-ee53d4f504d7 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 65
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.021 ms, rows=78, loops=1)
+        Index Cond: "(session_id = ANY ('{6c5580b5-68f7-4a7c-9063-09e575f0fa00,b8e0ddb5-1a15-46a6-b67e-a1bc6b5d6e5f,7ae677e5-9417-4e94-9268-3b0d0079d7d3,967e51f5-a719-4e99-9971-a6bd956720e7,2763bcb9-f5c5-42e4-8564-3daea65a1a38,4ad00897-4eae-4bb3-b4e2-009e8c301d22,3bb4b0b6-d834-4bea-ac5f-ee53d4f504d7 …
+        Shared Hit Blocks: 39
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.19 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 78 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.135 ms, rows=31, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 223
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.128 ms, rows=31, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{0da07046-a61f-4d89-a2d3-6770f04413c1,ccc03a43-0082-4d8c-8f05-8f84953f7a6c,f62d240c-adba-417b-a9ad-4218c3522d48,dbc16044-961d-478c-adfe-a40da92dfa37,49092346-7fba-49aa-8866-e3a8b39bb719,692430bc-0b8f-4e80-a293-f980a4508952,3142bf57-4e03-4bee-8f6a-00083bf96e9b,ef …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 223
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.11 ms, rows=31, loops=1)
+        Index Cond: "(turn_id = ANY ('{0da07046-a61f-4d89-a2d3-6770f04413c1,ccc03a43-0082-4d8c-8f05-8f84953f7a6c,f62d240c-adba-417b-a9ad-4218c3522d48,dbc16044-961d-478c-adfe-a40da92dfa37,49092346-7fba-49aa-8866-e3a8b39bb719,692430bc-0b8f-4e80-a293-f980a4508952,3142bf57-4e03-4bee-8f6a-00083bf96e9b,ef …
+        Shared Hit Blocks: 210
+        Shared Read Blocks: 0
+
+================================================================================
+stress: history search, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 11.60 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=10.923 ms, rows=21, loops=1)
+    Shared Hit Blocks: 5137
+    Shared Read Blocks: 1
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=10.921 ms, rows=21, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Filter: "((strpos(lower(session_type), 'robotics'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'robotics'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'robotics'::text) > 0) OR EXISTS(SubPlan 2) OR EXISTS(SubPla …
+      Rows Removed by Filter: 62
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 5137
+      Shared Read Blocks: 1
+    Function Scan (actual time=0.02 ms, rows=0, loops=83)
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'robotics'::text) > 0) OR (strpos(lower((SubPlan 1)), 'robotics'::text) > 0))"
+        Rows Removed by Filter: 6
+        Shared Hit Blocks: 0
+        Shared Read Blocks: 0
+      Aggregate (actual time=0.001 ms, rows=1, loops=498)
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Function Scan (actual time=0.001 ms, rows=2, loops=498)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+    Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.105 ms, rows=0, loops=83)
+        Index Cond: "(session_id = interview_sessions.id)"
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'robotics'::text) > 0) OR (strpos(lower(answer_text), 'robotics'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\ …
+        Rows Removed by Filter: 5
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 5054
+        Shared Read Blocks: 1
+      Subquery Scan (actual time=0.003 ms, rows=0, loops=418)
+          Filter: "((strpos(lower(latest.question), 'robotics'::text) > 0) OR (strpos(lower(latest.reply_text), 'robotics'::text) > 0))"
+          Rows Removed by Filter: 0
+          Shared Hit Blocks: 1365
+          Shared Read Blocks: 0
+        Limit (actual time=0.002 ms, rows=0, loops=418)
+            Shared Hit Blocks: 1365
+            Shared Read Blocks: 0
+          Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.002 ms, rows=0, loops=418)
+              Index Cond: "(turn_id = turn.id)"
+              Rows Removed by Index Recheck: 0
+              Shared Hit Blocks: 1365
+              Shared Read Blocks: 0
+      Function Scan (actual time=0.002 ms, rows=0, loops=418)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 894
+          Shared Read Blocks: 1
+      Function Scan (actual time=0.002 ms, rows=0, loops=418)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'robotics'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 872
+          Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.22 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.098 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 104
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.063 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{c97c338e-c883-43fb-830f-e3949372861b,6c7e9d39-dd4a-4721-a108-9b4c6b6d9e11,8324ee74-3af8-4e25-9aea-f55dd9b4c027,259a7485-9647-4ce6-9b07-cc6f0b30c44a,480d31ca-fdb6-4d71-a463-4fa24effca1d,a46c13bf-b05d-4a82-93b8-f8030123378c,3cd06e35-c1bf-4cbb-9342-250f68228b7d …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 101
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.026 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{c97c338e-c883-43fb-830f-e3949372861b,6c7e9d39-dd4a-4721-a108-9b4c6b6d9e11,8324ee74-3af8-4e25-9aea-f55dd9b4c027,259a7485-9647-4ce6-9b07-cc6f0b30c44a,480d31ca-fdb6-4d71-a463-4fa24effca1d,a46c13bf-b05d-4a82-93b8-f8030123378c,3cd06e35-c1bf-4cbb-9342-250f68228b7d …
+        Shared Hit Blocks: 60
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.18 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.136 ms, rows=34, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 352
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.129 ms, rows=34, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{eaa69570-c463-45eb-be2b-897a99f9b398,7233a702-2197-4760-afb4-80a3206f4e24,339fe48b-831d-45a4-8591-f8f5532662db,bbc13e9c-ee92-45db-9ac2-6e952c85d51e,8c180954-b22b-4e79-af0e-ddbda4385b67,397be448-0c0d-4013-a4d1-4157ae33d196,8014ebf3-c8a2-4894-8c52-ed22850844b7,55 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 352
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.11 ms, rows=34, loops=1)
+        Index Cond: "(turn_id = ANY ('{eaa69570-c463-45eb-be2b-897a99f9b398,7233a702-2197-4760-afb4-80a3206f4e24,339fe48b-831d-45a4-8591-f8f5532662db,bbc13e9c-ee92-45db-9ac2-6e952c85d51e,8c180954-b22b-4e79-af0e-ddbda4385b67,397be448-0c0d-4013-a4d1-4157ae33d196,8014ebf3-c8a2-4894-8c52-ed22850844b7,55 …
+        Shared Hit Blocks: 330
+        Shared Read Blocks: 0
+
+================================================================================
+stress: dashboard stats, typical
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.29 ms
+SELECT interview_sessions.id AS interview_sessions_id, interview_sessions.user_id AS interview_sessions_user_id, interview_sessions.session_type AS interview_sessions_session_type, interview_sessions.status AS interview_sessions_status, interview_sessions.session_plan AS interview_sessions_session_plan, interview_sessions.started_at AS interview_sessions_started_at, interview_sessions.completed_at AS interview_sessions_completed_at, interview_sessions.created_at AS interview_sessions_created_at, interview_sessions.creation_key AS interview_sessions_creation_key, interview_sessions.creation_hash AS interview_sessions_creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID
+
+Bitmap Heap Scan on interview_sessions (actual time=0.107 ms, rows=50, loops=1)
+    Recheck Cond: "(user_id = '4f09f9ac-4dfa-4b7f-ad8b-a79cdc624f86'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 52
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_sessions_user_id_creation_key_key (actual time=0.008 ms, rows=50, loops=1)
+      Index Cond: "(user_id = '4f09f9ac-4dfa-4b7f-ad8b-a79cdc624f86'::uuid)"
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.94 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 50 values)
+
+Bitmap Heap Scan on interview_turns (actual time=0.638 ms, rows=300, loops=1)
+    Recheck Cond: "(session_id = ANY ('{d6f9bf9d-05f2-41a4-8210-27389bbaa3b4,5f95076e-5c3f-42de-83e9-2a2f4bb1fc1e,89462d50-15fa-4938-8392-190f45ee7124,b7634bfc-4d63-4f74-bcf5-702d1d0a6433,2054a271-7675-4e6d-9cb8-494b7aa229e6,0af790d5-2711-4bf8-b53b-1c6e1ebc8d9f,da4c5ecb-0106-4892-98ec-e8dd826ee027,6 …
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 251
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.25 ms, rows=300, loops=1)
+      Index Cond: "(session_id = ANY ('{d6f9bf9d-05f2-41a4-8210-27389bbaa3b4,5f95076e-5c3f-42de-83e9-2a2f4bb1fc1e,89462d50-15fa-4938-8392-190f45ee7124,b7634bfc-4d63-4f74-bcf5-702d1d0a6433,2054a271-7675-4e6d-9cb8-494b7aa229e6,0af790d5-2711-4bf8-b53b-1c6e1ebc8d9f,da4c5ecb-0106-4892-98ec-e8dd826ee027,6 …
+      Shared Hit Blocks: 150
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 1.26 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 300 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=1.018 ms, rows=98, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 726
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.97 ms, rows=98, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{0da07046-a61f-4d89-a2d3-6770f04413c1,c1dabe11-9592-4468-a579-bb7c67da7731,003ee2bb-2868-49b0-b394-09210cf60989,1b163d25-1c58-4bd3-bf1f-6f61e5b0e4f9,1e6a4231-0b90-4a76-8836-b0f92855cb4c,09be41f0-b6b8-4ce3-afb9-211e7e6d06d1,ca58e49f-1ff8-490d-842e-29f08c3b1399,24 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 723
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.865 ms, rows=98, loops=1)
+        Index Cond: "(turn_id = ANY ('{0da07046-a61f-4d89-a2d3-6770f04413c1,c1dabe11-9592-4468-a579-bb7c67da7731,003ee2bb-2868-49b0-b394-09210cf60989,1b163d25-1c58-4bd3-bf1f-6f61e5b0e4f9,1e6a4231-0b90-4a76-8836-b0f92855cb4c,09be41f0-b6b8-4ce3-afb9-211e7e6d06d1,ca58e49f-1ff8-490d-842e-29f08c3b1399,24 …
+        Shared Hit Blocks: 675
+        Shared Read Blocks: 0
+
+================================================================================
+stress: dashboard stats, heavy
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.70 ms
+SELECT interview_sessions.id AS interview_sessions_id, interview_sessions.user_id AS interview_sessions_user_id, interview_sessions.session_type AS interview_sessions_session_type, interview_sessions.status AS interview_sessions_status, interview_sessions.session_plan AS interview_sessions_session_plan, interview_sessions.started_at AS interview_sessions_started_at, interview_sessions.completed_at AS interview_sessions_completed_at, interview_sessions.created_at AS interview_sessions_created_at, interview_sessions.creation_key AS interview_sessions_creation_key, interview_sessions.creation_hash AS interview_sessions_creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID
+
+Bitmap Heap Scan on interview_sessions (actual time=0.516 ms, rows=500, loops=1)
+    Recheck Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 492
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_sessions_user_id_creation_key_key (actual time=0.038 ms, rows=500, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 2.65 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 500 values)
+
+Bitmap Heap Scan on interview_turns (actual time=2.275 ms, rows=3000, loops=1)
+    Recheck Cond: "(session_id = ANY ('{65c67d26-0f17-49d8-8b27-f9114ec635cf,aa4e200c-c44e-4422-9a9b-e4669e2b6990,6d0bde41-7966-476b-9be7-f792144dff59,3c831681-040f-4af1-87ae-7984b65cd28c,247d90cc-4276-4a12-af82-02dc31e5dab6,589bea93-9b8c-4d28-a354-2b292841cd75,3ddbaec1-0a19-4d65-b471-9696e841b663,d …
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 2322
+    Shared Read Blocks: 0
+  Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.862 ms, rows=3000, loops=1)
+      Index Cond: "(session_id = ANY ('{65c67d26-0f17-49d8-8b27-f9114ec635cf,aa4e200c-c44e-4422-9a9b-e4669e2b6990,6d0bde41-7966-476b-9be7-f792144dff59,3c831681-040f-4af1-87ae-7984b65cd28c,247d90cc-4276-4a12-af82-02dc31e5dab6,589bea93-9b8c-4d28-a354-2b292841cd75,3ddbaec1-0a19-4d65-b471-9696e841b663,d …
+      Shared Hit Blocks: 1300
+      Shared Read Blocks: 0
+
+-- run 6 time(s) a request; slowest shown, 0.79 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 500 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.625 ms, rows=174, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 1038
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.573 ms, rows=174, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{baa890de-415f-4c48-9945-c18f21fe0a90,2dc58c71-3163-425c-9874-bf1154903b49,228d84a9-e20c-4229-b586-1d85aee72695,ed47763f-9e7b-4ad1-bf86-3228c090fba0,0024c2f3-39f6-45ca-a11f-c38110827379,fa841040-18b8-4503-8bf2-b3cf48212c41,260a13bb-e13f-455b-aedd-007cea4dd979,bd …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 1035
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.495 ms, rows=174, loops=1)
+        Index Cond: "(turn_id = ANY ('{baa890de-415f-4c48-9945-c18f21fe0a90,2dc58c71-3163-425c-9874-bf1154903b49,228d84a9-e20c-4229-b586-1d85aee72695,ed47763f-9e7b-4ad1-bf86-3228c090fba0,0024c2f3-39f6-45ca-a11f-c38110827379,fa841040-18b8-4503-8bf2-b3cf48212c41,260a13bb-e13f-455b-aedd-007cea4dd979,bd …
+        Shared Hit Blocks: 955
+        Shared Read Blocks: 0
+
+================================================================================
+stress: champion list
+================================================================================
+-- run 1 time(s) a request; slowest shown, 797.08 ms
+
+WITH students AS (
+    SELECT
+        u.id AS id,
+        COALESCE(NULLIF(BTRIM(u.name), ''), u.email) AS full_name,
+        u.email AS email,
+        u.user_type AS user_type
+    FROM app_users u
+    WHERE u.user_type IN (%(student_user_types_1)s, %(student_user_types_2)s, %(student_user_types_3)s, %(student_user_types_4)s, %(student_user_types_5)s)
+      AND (
+        CAST(%(student_id)s AS uuid) IS NULL
+        OR u.id = CAST(%(student_id)s AS uuid)
+      )
+),
+turn_totals AS (
+    SELECT
+        s.user_id AS user_id,
+        COUNT(*) FILTER (
+            WHERE CAST(%(start_at)s AS timestamptz) IS NULL
+               OR t.created_at >= CAST(%(start_at)s AS timestamptz)
+        ) AS questions_in_range,
+        COUNT(*) AS questions_lifetime
+    FROM interview_turns t
+    JOIN interview_sessions s ON s.id = t.session_id
+    JOIN students st ON st.id = s.user_id
+    WHERE NULLIF(BTRIM(t.answer_text), '') IS NOT NULL
+    GROUP BY s.user_id
+),
+session_totals AS (
+    SELECT
+        s.user_id AS user_id,
+        COUNT(*) FILTER (
+            WHERE s.status = 'completed'
+              AND (
+                CAST(%(start_at)s AS timestamptz) IS NULL
+                OR COALESCE(s.completed_at, s.started_at) >= CAST(%(start_at)s AS timestamptz)
+              )
+        ) AS interviews_in_range,
+        COUNT(*) FILTER (WHERE s.status = 'completed') AS interviews_lifetime,
+        COALESCE(SUM(
+            LEAST(
+                GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+                CAST(%(max_session_seconds)s AS numeric)
+            )
+        ) FILTER (
+            WHERE s.status = 'completed'
+              AND s.completed_at IS NOT NULL
+              AND (
+                CAST(%(start_at)s AS timestamptz) IS NULL
+                OR s.completed_at >= CAST(%(start_at)s AS timestamptz)
+              )
+        ), 0) AS practice_seconds_in_range,
+        COALESCE(SUM(
+            LEAST(
+                GREATEST(EXTRACT(EPOCH FROM (s.completed_at - s.started_at)), 0),
+                CAST(%(max_session_seconds)s AS numeric)
+            )
+        ) FILTER (
+            WHERE s.status = 'completed' AND s.completed_at IS NOT NULL
+        ), 0) AS practice_seconds_lifetime
+    FROM interview_sessions s
+    JOIN students st ON st.id = s.user_id
+    GROUP BY s.user_id
+),
+rolled_up AS (
+    SELECT
+        st.id AS id,
+        st.full_name AS full_name,
+        st.email AS email,
+        st.user_type AS user_type,
+        LOWER(st.full_name) AS sort_full_name,
+        CAST(COALESCE(tt.questions_in_range, 0) AS bigint) AS questions_answered,
+        CAST(COALESCE(se.interviews_in_range, 0) AS bigint) AS interviews_completed,
+        CAST(COALESCE(se.practice_seconds_in_range, 0) AS bigint) AS practice_time_seconds,
+        CAST(COALESCE(tt.questions_lifetime, 0) AS bigint) AS questions_lifetime,
+        CAST(COALESCE(se.interviews_lifetime, 0) AS bigint) AS interviews_lifetime,
+        CAST(COALESCE(se.practice_seconds_lifetime, 0) AS bigint) AS practice_seconds_lifetime
+    FROM students st
+    LEFT JOIN turn_totals tt ON tt.user_id = st.id
+    LEFT JOIN session_totals se ON se.user_id = st.id
+),
+classified AS (
+    SELECT
+        r.*,
+        CASE
+            WHEN r.questions_lifetime = 0
+             AND r.interviews_lifetime = 0
+             AND r.practice_seconds_lifetime = 0 THEN 'never_started'
+            WHEN r.questions_answered > 0 OR r.interviews_completed > 0 THEN 'active'
+            ELSE 'inactive'
+        END AS activity_status
+    FROM rolled_up r
+),
+filtered AS (
+    SELECT c.*
+    FROM classified c
+    WHERE (%(status)s = 'all' OR c.activity_status = %(status)s)
+      AND (
+        CAST(%(search_pattern)s AS text) IS NULL
+        OR c.full_name ILIKE CAST(%(search_pattern)s AS text)
+        OR c.email ILIKE CAST(%(search_pattern)s AS text)
+      )
+)
+ SELECT f.*, COUNT(*) OVER () AS total_count FROM filtered f ORDER BY sort_full_name ASC NULLS LAST, id ASC LIMIT %(limit)s OFFSET %(offset)s
+
+Limit (actual time=790.094 ms, rows=25, loops=1)
+    Shared Hit Blocks: 445283
+    Shared Read Blocks: 133239
+  Seq Scan on app_users (actual time=0.158 ms, rows=1000, loops=1)
+      Filter: "(user_type = ANY ('{high_school,college_student,college,recent_graduate,recent_grad}'::text[]))"
+      Rows Removed by Filter: 0
+      Shared Hit Blocks: 0
+      Shared Read Blocks: 15
+  Sort (actual time=780.562 ms, rows=25, loops=1)
+      Sort Key: ["(lower(st.full_name))", "st.id"]
+      Sort Method: "top-N heapsort"
+      Shared Hit Blocks: 445283
+      Shared Read Blocks: 133239
+    WindowAgg (actual time=780.327 ms, rows=1000, loops=1)
+        Shared Hit Blocks: 445280
+        Shared Read Blocks: 133239
+      Hash Join (actual time=779.959 ms, rows=1000, loops=1)
+          Hash Cond: "(st.id = se.user_id)"
+          Shared Hit Blocks: 445280
+          Shared Read Blocks: 133239
+        Merge Join (actual time=757.626 ms, rows=1000, loops=1)
+            Shared Hit Blocks: 445280
+            Shared Read Blocks: 121943
+          Sort (actual time=0.367 ms, rows=1000, loops=1)
+              Sort Key: ["st.id"]
+              Sort Method: "quicksort"
+              Shared Hit Blocks: 0
+              Shared Read Blocks: 15
+            CTE Scan (actual time=0.277 ms, rows=1000, loops=1)
+                Shared Hit Blocks: 0
+                Shared Read Blocks: 15
+          Sort (actual time=757.141 ms, rows=1000, loops=1)
+              Sort Key: ["tt.user_id"]
+              Sort Method: "quicksort"
+              Shared Hit Blocks: 445280
+              Shared Read Blocks: 121928
+            Subquery Scan (actual time=757.034 ms, rows=1000, loops=1)
+                Shared Hit Blocks: 445280
+                Shared Read Blocks: 121928
+              Aggregate (actual time=756.995 ms, rows=1000, loops=1)
+                  Shared Hit Blocks: 445280
+                  Shared Read Blocks: 121928
+                Hash Join (actual time=736.336 ms, rows=302700, loops=1)
+                    Hash Cond: "(s.user_id = st_1.id)"
+                    Shared Hit Blocks: 445280
+                    Shared Read Blocks: 121928
+                  Hash Join (actual time=712.457 ms, rows=302700, loops=1)
+                      Hash Cond: "(t.session_id = s.id)"
+                      Shared Hit Blocks: 445280
+                      Shared Read Blocks: 121928
+                    Seq Scan on interview_turns (actual time=670.559 ms, rows=302700, loops=1)
+                        Filter: "(NULLIF(btrim(answer_text), ''::text) IS NOT NULL)"
+                        Rows Removed by Filter: 0
+                        Shared Hit Blocks: 445248
+                        Shared Read Blocks: 110664
+                    Hash (actual time=10.713 ms, rows=50450, loops=1)
+                        Shared Hit Blocks: 32
+                        Shared Read Blocks: 11264
+                      Seq Scan on interview_sessions (actual time=7.824 ms, rows=50450, loops=1)
+                          Shared Hit Blocks: 32
+                          Shared Read Blocks: 11264
+                  Hash (actual time=0.08 ms, rows=1000, loops=1)
+                      Shared Hit Blocks: 0
+                      Shared Read Blocks: 0
+                    CTE Scan (actual time=0.034 ms, rows=1000, loops=1)
+                        Shared Hit Blocks: 0
+                        Shared Read Blocks: 0
+        Hash (actual time=22.24 ms, rows=1000, loops=1)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 11296
+          Subquery Scan (actual time=22.169 ms, rows=1000, loops=1)
+              Shared Hit Blocks: 0
+              Shared Read Blocks: 11296
+            Aggregate (actual time=22.127 ms, rows=1000, loops=1)
+                Shared Hit Blocks: 0
+                Shared Read Blocks: 11296
+              Hash Join (actual time=12.767 ms, rows=50450, loops=1)
+                  Hash Cond: "(s_1.user_id = st_2.id)"
+                  Shared Hit Blocks: 0
+                  Shared Read Blocks: 11296
+                Seq Scan on interview_sessions (actual time=7.563 ms, rows=50450, loops=1)
+                    Shared Hit Blocks: 0
+                    Shared Read Blocks: 11296
+                Hash (actual time=0.096 ms, rows=1000, loops=1)
+                    Shared Hit Blocks: 0
+                    Shared Read Blocks: 0
+                  CTE Scan (actual time=0.037 ms, rows=1000, loops=1)
+                      Shared Hit Blocks: 0
+                      Shared Read Blocks: 0
+
+================================================================================
+stress: history list, heavy, deep page
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.39 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND (interview_sessions.created_at, interview_sessions.id) < (%(param_1)s, %(param_2)s::UUID) ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_3)s
+
+Limit (actual time=0.041 ms, rows=21, loops=1)
+    Shared Hit Blocks: 24
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=0.039 ms, rows=21, loops=1)
+      Index Cond: "((user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid) AND (ROW(created_at, id) < ROW('2026-02-04 05:48:48.313578+00'::timestamp with time zone, '5dfa8d3e-1da4-4460-8323-086d76be4c99'::uuid)))"
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 24
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.45 ms
+SELECT interview_turns.id AS interview_turns_id, interview_turns.session_id AS interview_turns_session_id, interview_turns.turn_index AS interview_turns_turn_index, interview_turns.question AS interview_turns_question, interview_turns.answer_text AS interview_turns_answer_text, interview_turns.evaluation AS interview_turns_evaluation, interview_turns.created_at AS interview_turns_created_at, interview_turns.answer_version AS interview_turns_answer_version, interview_turns.evaluation_status AS interview_turns_evaluation_status, interview_turns.evaluation_source AS interview_turns_evaluation_source, interview_turns.scoring_claimed_at AS interview_turns_scoring_claimed_at, interview_turns.scoring_queued_at AS interview_turns_scoring_queued_at, interview_turns.scoring_requeues AS interview_turns_scoring_requeues 
+FROM interview_turns 
+WHERE interview_turns.session_id IN (%(session_id_1_1)s::UUID, … 20 values) ORDER BY interview_turns.turn_index ASC
+
+Sort (actual time=0.236 ms, rows=120, loops=1)
+    Sort Key: ["turn_index"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 103
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_turns (actual time=0.173 ms, rows=120, loops=1)
+      Recheck Cond: "(session_id = ANY ('{a8829774-de71-4bf7-98a0-78b06dbdc280,6e32cbd0-022d-4d2a-83fc-082358eb8a4e,c553713e-6f66-4b68-8c1c-f1e1b18c52bc,70863588-fbd2-4937-81b3-5b35c97d68f8,a73f9ddc-379b-4af2-a62d-4d751d8352f7,09c5861e-f113-4954-b61e-6f32509d6957,529e89a9-e2a4-40c2-a3c5-e55ad417fb9d …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 100
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_turns_session_id_turn_index_key (actual time=0.084 ms, rows=120, loops=1)
+        Index Cond: "(session_id = ANY ('{a8829774-de71-4bf7-98a0-78b06dbdc280,6e32cbd0-022d-4d2a-83fc-082358eb8a4e,c553713e-6f66-4b68-8c1c-f1e1b18c52bc,70863588-fbd2-4937-81b3-5b35c97d68f8,a73f9ddc-379b-4af2-a62d-4d751d8352f7,09c5861e-f113-4954-b61e-6f32509d6957,529e89a9-e2a4-40c2-a3c5-e55ad417fb9d …
+        Shared Hit Blocks: 60
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.36 ms
+SELECT interview_follow_ups.turn_id AS interview_follow_ups_turn_id, interview_follow_ups.id AS interview_follow_ups_id, interview_follow_ups.sequence AS interview_follow_ups_sequence, interview_follow_ups.kind AS interview_follow_ups_kind, interview_follow_ups.question AS interview_follow_ups_question, interview_follow_ups.reply_text AS interview_follow_ups_reply_text, interview_follow_ups.created_at AS interview_follow_ups_created_at, interview_follow_ups.replied_at AS interview_follow_ups_replied_at 
+FROM interview_follow_ups 
+WHERE interview_follow_ups.turn_id IN (%(primary_keys_1)s::UUID, … 120 values) ORDER BY interview_follow_ups.sequence
+
+Sort (actual time=0.242 ms, rows=42, loops=1)
+    Sort Key: ["sequence"]
+    Sort Method: "quicksort"
+    Shared Hit Blocks: 320
+    Shared Read Blocks: 0
+  Bitmap Heap Scan on interview_follow_ups (actual time=0.232 ms, rows=42, loops=1)
+      Recheck Cond: "(turn_id = ANY ('{313592eb-97e4-4190-b143-4b4116da767e,925a8140-7bd9-4506-a2e8-e5c1d84a6fc8,7660a4e5-da97-4b7a-8279-5216b03db5b7,e9a55ad6-f4c5-4fea-8cb5-a107f0fa1666,5ac629a5-3b14-4649-867d-532d82d3acc2,472a77b3-5a92-44d8-9d22-d0416e8fbbc0,eff1c35b-5582-4713-8afc-f57268ad0cf3,70 …
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 320
+      Shared Read Blocks: 0
+    Bitmap Index Scan using interview_follow_ups_turn_id_sequence_key (actual time=0.199 ms, rows=42, loops=1)
+        Index Cond: "(turn_id = ANY ('{313592eb-97e4-4190-b143-4b4116da767e,925a8140-7bd9-4506-a2e8-e5c1d84a6fc8,7660a4e5-da97-4b7a-8279-5216b03db5b7,e9a55ad6-f4c5-4fea-8cb5-a107f0fa1666,5ac629a5-3b14-4649-867d-532d82d3acc2,472a77b3-5a92-44d8-9d22-d0416e8fbbc0,eff1c35b-5582-4713-8afc-f57268ad0cf3,70 …
+        Shared Hit Blocks: 300
+        Shared Read Blocks: 0
+
+================================================================================
+stress: history search, heavy, no match
+================================================================================
+-- run 1 time(s) a request; slowest shown, 71.68 ms
+SELECT interview_sessions.id, interview_sessions.user_id, interview_sessions.session_type, interview_sessions.status, interview_sessions.session_plan, interview_sessions.started_at, interview_sessions.completed_at, interview_sessions.created_at, interview_sessions.creation_key, interview_sessions.creation_hash 
+FROM interview_sessions 
+WHERE interview_sessions.user_id = %(user_id_1)s::UUID AND interview_sessions.status = %(status_1)s AND 
+(
+    strpos(lower(interview_sessions.session_type), lower(%(query)s)) > 0
+    OR strpos(lower(interview_sessions.session_plan ->> 'session_type'), lower(%(query)s)) > 0
+    OR strpos(
+        lower(replace(interview_sessions.session_plan ->> 'session_type', '_', ' ')),
+        lower(%(query)s)
+    ) > 0
+    OR EXISTS (
+        SELECT 1
+        FROM jsonb_path_query(interview_sessions.session_plan, '$.questions[*]') AS planned(question)
+        WHERE strpos(lower(planned.question ->> 'text'), lower(%(query)s)) > 0
+            OR strpos(lower(planned.question ->> 'intent'), lower(%(query)s)) > 0
+            OR strpos(lower((
+                SELECT string_agg(focus.skill #>> '{}', ' ' ORDER BY focus.position)
+                FROM jsonb_path_query(planned.question, '$.rubric_focus[*]')
+                    WITH ORDINALITY AS focus(skill, position)
+            )), lower(%(query)s)) > 0
+    )
+    OR EXISTS (
+        SELECT 1
+        FROM interview_turns AS turn
+        WHERE turn.session_id = interview_sessions.id
+            AND (
+                strpos(lower(turn.question ->> 'text'), lower(%(query)s)) > 0
+                OR strpos(lower(turn.answer_text), lower(%(query)s)) > 0
+                OR btrim(turn.answer_text, %(whitespace)s) <> '' AND (
+                    EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT question, reply_text
+                            FROM interview_follow_ups
+                            WHERE turn_id = turn.id
+                            ORDER BY sequence DESC
+                            LIMIT 1
+                        ) AS latest
+                        WHERE strpos(lower(latest.question), lower(%(query)s)) > 0
+                            OR strpos(lower(latest.reply_text), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_strengths[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                    OR EXISTS (
+                        SELECT 1
+                        FROM jsonb_path_query(turn.evaluation, '$.notable_gaps[*]') AS note(value)
+                        WHERE strpos(lower(note.value #>> '{}'), lower(%(query)s)) > 0
+                    )
+                )
+            )
+        OFFSET 0
+    )
+)
+ ORDER BY interview_sessions.created_at DESC, interview_sessions.id DESC 
+ LIMIT %(param_1)s
+
+Limit (actual time=70.791 ms, rows=0, loops=1)
+    Shared Hit Blocks: 35849
+    Shared Read Blocks: 0
+  Index Scan using interview_sessions_history_idx on interview_sessions (actual time=70.788 ms, rows=0, loops=1)
+      Index Cond: "(user_id = 'a8098d62-83f0-4c51-83fc-3d75f16bf271'::uuid)"
+      Filter: "((strpos(lower(session_type), 'no match 0451'::text) > 0) OR (strpos(lower((session_plan ->> 'session_type'::text)), 'no match 0451'::text) > 0) OR (strpos(lower(replace((session_plan ->> 'session_type'::text), '_'::text, ' '::text)), 'no match 0451'::text) > 0) OR EXISTS(SubPlan 2) O …
+      Rows Removed by Filter: 500
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 35849
+      Shared Read Blocks: 0
+    Function Scan (actual time=0.018 ms, rows=0, loops=500)
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'no match 0451'::text) > 0) OR (strpos(lower((question ->> 'intent'::text)), 'no match 0451'::text) > 0) OR (strpos(lower((SubPlan 1)), 'no match 0451'::text) > 0))"
+        Rows Removed by Filter: 6
+        Shared Hit Blocks: 0
+        Shared Read Blocks: 0
+      Aggregate (actual time=0.001 ms, rows=1, loops=3000)
+          Shared Hit Blocks: 0
+          Shared Read Blocks: 0
+        Function Scan (actual time=0.001 ms, rows=2, loops=3000)
+            Shared Hit Blocks: 0
+            Shared Read Blocks: 0
+    Index Scan using interview_turns_session_id_turn_index_key on interview_turns (actual time=0.117 ms, rows=0, loops=500)
+        Index Cond: "(session_id = interview_sessions.id)"
+        Filter: "((strpos(lower((question ->> 'text'::text)), 'no match 0451'::text) > 0) OR (strpos(lower(answer_text), 'no match 0451'::text) > 0) OR ((btrim(answer_text, '\t\n\u000b\f\r\u001c\u001d\u001e\u001f \u0085\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2 …
+        Rows Removed by Filter: 6
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 35349
+        Shared Read Blocks: 0
+      Subquery Scan (actual time=0.004 ms, rows=0, loops=3000)
+          Filter: "((strpos(lower(latest.question), 'no match 0451'::text) > 0) OR (strpos(lower(latest.reply_text), 'no match 0451'::text) > 0))"
+          Rows Removed by Filter: 0
+          Shared Hit Blocks: 9863
+          Shared Read Blocks: 0
+        Limit (actual time=0.003 ms, rows=0, loops=3000)
+            Shared Hit Blocks: 9863
+            Shared Read Blocks: 0
+          Index Scan using interview_follow_ups_turn_id_sequence_key on interview_follow_ups (actual time=0.003 ms, rows=0, loops=3000)
+              Index Cond: "(turn_id = turn.id)"
+              Rows Removed by Index Recheck: 0
+              Shared Hit Blocks: 9863
+              Shared Read Blocks: 0
+      Function Scan (actual time=0.003 ms, rows=0, loops=3000)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'no match 0451'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 6643
+          Shared Read Blocks: 0
+      Function Scan (actual time=0.002 ms, rows=0, loops=3000)
+          Filter: "(strpos(lower((value #>> '{}'::text[])), 'no match 0451'::text) > 0)"
+          Rows Removed by Filter: 1
+          Shared Hit Blocks: 6620
+          Shared Read Blocks: 0
+
+================================================================================
+stress: speech poll, finished
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.42 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.expires_at <= %(expires_at_1)s ORDER BY speech_transcription_jobs.expires_at ASC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.021 ms, rows=0, loops=1)
+    Shared Hit Blocks: 4
+    Shared Read Blocks: 0
+  Sort (actual time=0.02 ms, rows=0, loops=1)
+      Sort Key: ["expires_at"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 4
+      Shared Read Blocks: 0
+    Index Scan using speech_transcription_jobs_status_expires_idx on speech_transcription_jobs (actual time=0.011 ms, rows=0, loops=1)
+        Index Cond: "(expires_at <= '2026-12-27 05:32:07.933467+00'::timestamp with time zone)"
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 1
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.05 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(id_1)s::UUID AND speech_transcription_jobs.user_id = %(user_id_1)s::UUID AND speech_transcription_jobs.session_id = %(session_id_1)s::UUID 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.012 ms, rows=1, loops=1)
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+  Index Scan using speech_transcription_jobs_pkey on speech_transcription_jobs (actual time=0.011 ms, rows=1, loops=1)
+      Index Cond: "(id = 'b8418d1c-b096-4265-9767-b12887ee157e'::uuid)"
+      Filter: "((user_id = '579aad43-4f38-4284-b8c2-fbb671ba8177'::uuid) AND (session_id = '81344d5b-1f6c-4ec0-bec1-99363ffe086c'::uuid))"
+      Rows Removed by Filter: 0
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+================================================================================
+stress: speech poll, running
+================================================================================
+-- run 1 time(s) a request; slowest shown, 0.62 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.expires_at <= %(expires_at_1)s ORDER BY speech_transcription_jobs.expires_at ASC 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.027 ms, rows=0, loops=1)
+    Shared Hit Blocks: 4
+    Shared Read Blocks: 0
+  Sort (actual time=0.026 ms, rows=0, loops=1)
+      Sort Key: ["expires_at"]
+      Sort Method: "quicksort"
+      Shared Hit Blocks: 4
+      Shared Read Blocks: 0
+    Index Scan using speech_transcription_jobs_status_expires_idx on speech_transcription_jobs (actual time=0.015 ms, rows=0, loops=1)
+        Index Cond: "(expires_at <= '2026-12-27 05:32:10.212776+00'::timestamp with time zone)"
+        Rows Removed by Index Recheck: 0
+        Shared Hit Blocks: 1
+        Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.07 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(id_1)s::UUID AND speech_transcription_jobs.user_id = %(user_id_1)s::UUID AND speech_transcription_jobs.session_id = %(session_id_1)s::UUID 
+ LIMIT %(param_1)s
+
+Limit (actual time=0.014 ms, rows=1, loops=1)
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+  Index Scan using speech_transcription_jobs_pkey on speech_transcription_jobs (actual time=0.013 ms, rows=1, loops=1)
+      Index Cond: "(id = '01f6820f-e0ed-4799-bd2d-015518653156'::uuid)"
+      Filter: "((user_id = '29e94193-1656-418a-88f1-0643f33395a5'::uuid) AND (session_id = '204c7868-ae1c-4d40-909b-9667fbcecea5'::uuid))"
+      Rows Removed by Filter: 0
+      Rows Removed by Index Recheck: 0
+      Shared Hit Blocks: 2
+      Shared Read Blocks: 0
+
+-- run 1 time(s) a request; slowest shown, 0.03 ms
+SELECT speech_transcription_jobs.id AS speech_transcription_jobs_id, speech_transcription_jobs.user_id AS speech_transcription_jobs_user_id, speech_transcription_jobs.session_id AS speech_transcription_jobs_session_id, speech_transcription_jobs.storage_path AS speech_transcription_jobs_storage_path, speech_transcription_jobs.operation_name AS speech_transcription_jobs_operation_name, speech_transcription_jobs.status AS speech_transcription_jobs_status, speech_transcription_jobs.transcript AS speech_transcription_jobs_transcript, speech_transcription_jobs.error_message AS speech_transcription_jobs_error_message, speech_transcription_jobs.audio_size_bytes AS speech_transcription_jobs_audio_size_bytes, speech_transcription_jobs.audio_duration_ms AS speech_transcription_jobs_audio_duration_ms, speech_transcription_jobs.created_at AS speech_transcription_jobs_created_at, speech_transcription_jobs.updated_at AS speech_transcription_jobs_updated_at, speech_transcription_jobs.completed_at AS speech_transcription_jobs_completed_at, speech_transcription_jobs.expires_at AS speech_transcription_jobs_expires_at 
+FROM speech_transcription_jobs 
+WHERE speech_transcription_jobs.id = %(pk_1)s::UUID
+
+Index Scan using speech_transcription_jobs_pkey on speech_transcription_jobs (actual time=0.003 ms, rows=1, loops=1)
+    Index Cond: "(id = '01f6820f-e0ed-4799-bd2d-015518653156'::uuid)"
+    Rows Removed by Index Recheck: 0
+    Shared Hit Blocks: 2
+    Shared Read Blocks: 0
+

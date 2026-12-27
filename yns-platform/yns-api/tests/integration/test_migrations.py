@@ -194,6 +194,52 @@ def test_indexes_the_models_declare_exist(database):
     assert missing == set()
 
 
+HISTORY_INDEX = (
+    "CREATE INDEX interview_sessions_history_idx ON public.interview_sessions USING btree "
+    "(user_id, created_at DESC, id DESC) WHERE (status = 'completed'::text)"
+)
+TURN_SESSION_INDEX = (
+    "CREATE INDEX interview_turns_session_id_idx ON public.interview_turns USING btree (session_id)"
+)
+
+
+ANSWERED_INDEX = (
+    "CREATE INDEX interview_turns_answered_idx ON public.interview_turns USING btree "
+    "(session_id, created_at) WHERE (NULLIF(btrim(answer_text), ''::text) IS NOT NULL)"
+)
+
+
+def test_the_indexes_change_at_their_own_revisions(empty_database):
+    config = alembic_config(empty_database)
+    engine = create_engine(empty_database)
+    expected = {
+        "0010": {TURN_SESSION_INDEX},
+        "0011": {TURN_SESSION_INDEX, HISTORY_INDEX},
+        "0012": {HISTORY_INDEX},
+        "0013": {HISTORY_INDEX, ANSWERED_INDEX},
+    }
+
+    def present() -> set[str]:
+        with engine.connect() as connection:
+            return set(connection.execute(text(
+                "select indexdef from pg_indexes where indexname in "
+                "('interview_sessions_history_idx', 'interview_turns_session_id_idx', "
+                "'interview_turns_answered_idx')"
+            )).scalars())
+
+    try:
+        for revision in ("0010", "0011", "0012", "0013"):
+            command.upgrade(config, revision)
+            assert present() == expected[revision], f"up to {revision}"
+        for revision in ("0012", "0011", "0010"):
+            command.downgrade(config, revision)
+            assert present() == expected[revision], f"down to {revision}"
+        command.upgrade(config, "0013")
+        assert present() == expected["0013"]
+    finally:
+        engine.dispose()
+
+
 # The models declare neither of the next two, so only these tests cover them.
 
 USER_ID = "00000000-0000-0000-0000-000000000001"
