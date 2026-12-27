@@ -64,11 +64,16 @@ all_finished() {
   finished "$1-1" && finished "$1-2" && finished "$1-3"
 }
 
-# load LABEL OPTIONS: one run. A finished run is skipped, so a test that stopped halfway
-# can be started again. An invalid one is put aside and done again.
+# load LABEL OPTIONS: one run of the load client.
 load() {
-  local label=$1
-  shift
+  one_run send "$@"
+}
+
+# one_run COMMAND LABEL OPTIONS: COMMAND LABEL FOLDER OPTIONS, once. A finished run is skipped, so a
+# test that stopped halfway can be started again. An invalid one is put aside and done again.
+one_run() {
+  local command=$1 label=$2
+  shift 2
   if finished "$label"; then
     say "$label is already done"
     return
@@ -81,7 +86,7 @@ load() {
     done
   fi
   say "$label"
-  send "$label" "$RESULTS" "$@"
+  "$command" "$label" "$RESULTS" "$@"
   finished "$label" || say "$label does not count. Its file says why. Starting the session again repeats it"
 }
 

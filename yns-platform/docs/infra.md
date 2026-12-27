@@ -267,6 +267,7 @@ In the load test above, 10 requests at once used at most 7.
 `infra/scaling/` has a script for each test, run by the owner. `common.sh` passes the values below with `-var`, on top of `staging.tfvars`, so an apply with only that file
 puts everything back. It applies without showing the plan, so `scripts/staging_plan.py` first refuses a plan that touches anything but the worker, the queues, the sweep or their alerts.
 `turn-off.sh` ends every session. The expected results are in `benchmarks/staging/expected.md`.
+`drill.sh` is the recovery drill: dead workers, lost tasks and database restarts, with `scripts/staging_drill.py`.
 
 Every default keeps today's behavior. Worker and queue settings go in `staging.tfvars`, then plan and apply.
 
