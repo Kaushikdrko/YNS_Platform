@@ -49,15 +49,21 @@ def add_attempt_task(attempt_id: str) -> None:
 
 
 def add_report_task(session_id: str) -> None:
-    """Queue the report of a finished interview, after committing its last score."""
+    """Queue the report of a finished interview, after committing its last score.
+
+    It goes to REPORT_QUEUE if that is set, and otherwise shares SCORING_QUEUE.
+    """
     body = {"session_id": session_id}
-    _enqueue("/tasks/write-report", body, body)
+    queue = settings.report_queue.strip() or settings.scoring_queue
+    _enqueue("/tasks/write-report", body, body, queue)
 
 
-def _enqueue(path: str, body: dict[str, Any], log_data: dict[str, Any]) -> None:
+def _enqueue(
+    path: str, body: dict[str, Any], log_data: dict[str, Any], queue: str | None = None
+) -> None:
     try:
         response = _get_session().post(
-            f"https://cloudtasks.googleapis.com/v2/{settings.scoring_queue}/tasks",
+            f"https://cloudtasks.googleapis.com/v2/{queue or settings.scoring_queue}/tasks",
             json={"task": _task(path, body)},
             timeout=_TIMEOUT_SECONDS,
             # Covers renewing the token as well.

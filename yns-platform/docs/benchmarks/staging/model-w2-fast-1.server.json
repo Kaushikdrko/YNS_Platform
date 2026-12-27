@@ -1,0 +1,343 @@
+{
+ "label": "model-w2-fast-1",
+ "work": {
+  "finishes": 90,
+  "reports_written": 90,
+  "tasks_done": 180,
+  "tasks_per_minute_first_to_last_start": 317.1,
+  "reports_per_minute": 147.8,
+  "score_wait_ms": {
+   "p50": 6364,
+   "p95": 13270,
+   "max": 13602
+  },
+  "report_wait_ms": {
+   "p50": 11122,
+   "p95": 13621,
+   "max": 13988
+  },
+  "finish_to_written_ms": {
+   "p50": 23746,
+   "p95": 26449,
+   "max": 26711
+  }
+ },
+ "services": {
+  "yns-api": {
+   "requests": {
+    "GET": {
+     "count": 42,
+     "statuses": {
+      "404": 42
+     },
+     "ms": {
+      "p50": 1,
+      "p95": 2,
+      "max": 2
+     }
+    },
+    "GET /api/reports/{session_id}": {
+     "count": 180,
+     "statuses": {
+      "200": 90,
+      "404": 90
+     },
+     "ms": {
+      "p50": 73,
+      "p95": 329,
+      "max": 1162
+     }
+    },
+    "GET /api/reports/{session_id}/status": {
+     "count": 574,
+     "statuses": {
+      "200": 574
+     },
+     "ms": {
+      "p50": 82,
+      "p95": 401,
+      "max": 1171
+     }
+    },
+    "GET /api/sessions/": {
+     "count": 140,
+     "statuses": {
+      "200": 140
+     },
+     "ms": {
+      "p50": 69,
+      "p95": 249,
+      "max": 638
+     }
+    },
+    "GET /api/sessions/{session_id}": {
+     "count": 561,
+     "statuses": {
+      "200": 561
+     },
+     "ms": {
+      "p50": 79,
+      "p95": 369,
+      "max": 1076
+     }
+    },
+    "POST /api/sessions/{session_id}/finish": {
+     "count": 90,
+     "statuses": {
+      "200": 90
+     },
+     "ms": {
+      "p50": 400,
+      "p95": 810,
+      "max": 1216
+     }
+    },
+    "POST /api/sessions/{session_id}/turns": {
+     "count": 350,
+     "statuses": {
+      "200": 350
+     },
+     "ms": {
+      "p50": 76,
+      "p95": 301,
+      "max": 1103
+     }
+    }
+   },
+   "most_at_once": 37,
+   "instances": [
+    {
+     "first_request_second": 0.0,
+     "requests": 933,
+     "most_at_once": 20
+    },
+    {
+     "first_request_second": 0.1,
+     "requests": 972,
+     "most_at_once": 19
+    },
+    {
+     "first_request_second": 27.3,
+     "requests": 32,
+     "most_at_once": 20
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 2,
+    "p95": 49,
+    "max": 175
+   },
+   "most_threads_in_use": 19.0,
+   "ai_calls": {},
+   "ai_ms": null,
+   "most_ai_calls_at_once": 0
+  },
+  "yns-worker": {
+   "requests": {
+    "POST /tasks/score": {
+     "count": 90,
+     "statuses": {
+      "200": 90
+     },
+     "ms": {
+      "p50": 2830,
+      "p95": 4181,
+      "max": 4292
+     }
+    },
+    "POST /tasks/write-report": {
+     "count": 90,
+     "statuses": {
+      "200": 90
+     },
+     "ms": {
+      "p50": 2516,
+      "p95": 2729,
+      "max": 2819
+     }
+    }
+   },
+   "most_at_once": 20,
+   "instances": [
+    {
+     "first_request_second": 11.0,
+     "requests": 95,
+     "most_at_once": 10
+    },
+    {
+     "first_request_second": 11.3,
+     "requests": 85,
+     "most_at_once": 10
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 0,
+    "p95": 1,
+    "max": 7
+   },
+   "most_threads_in_use": 9.0,
+   "ai_calls": {
+    "evaluate_answer ok": 90,
+    "write_report ok": 90
+   },
+   "ai_ms": {
+    "p50": 2396,
+    "p95": 3720,
+    "max": 4061
+   },
+   "most_ai_calls_at_once": 20
+  }
+ },
+ "refused_or_failed": {},
+ "instance_starts": [
+  {
+   "service": "yns-api",
+   "second": 16.1,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 11.2
+  }
+ ],
+ "instance_count": {
+  "columns": [
+   "service",
+   "revision",
+   "state",
+   "second",
+   "instances"
+  ],
+  "rows": [
+   [
+    "yns-api",
+    "yns-api-00076-jl9",
+    "active",
+    41,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00076-jl9",
+    "active",
+    101,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00076-jl9",
+    "idle",
+    41,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00076-jl9",
+    "idle",
+    101,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00077-765",
+    "active",
+    41,
+    3
+   ],
+   [
+    "yns-api",
+    "yns-api-00077-765",
+    "active",
+    101,
+    3
+   ],
+   [
+    "yns-api",
+    "yns-api-00077-765",
+    "idle",
+    41,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00077-765",
+    "idle",
+    101,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00021-swv",
+    "active",
+    41,
+    2
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00021-swv",
+    "active",
+    101,
+    2
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00021-swv",
+    "idle",
+    41,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00021-swv",
+    "idle",
+    101,
+    0
+   ]
+  ]
+ },
+ "queue_depth": {
+  "columns": [
+   "queue",
+   "second",
+   "tasks"
+  ],
+  "rows": [
+   [
+    "reports",
+    41,
+    0
+   ],
+   [
+    "reports",
+    101,
+    0
+   ],
+   [
+    "scoring",
+    41,
+    0
+   ],
+   [
+    "scoring",
+    101,
+    0
+   ]
+  ]
+ },
+ "database_cpu": {
+  "columns": [
+   "database",
+   "second",
+   "percent"
+  ],
+  "rows": [
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    41,
+    11
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    101,
+    12
+   ]
+  ]
+ }
+}

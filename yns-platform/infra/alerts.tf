@@ -1,3 +1,10 @@
+locals {
+  # Both queues once there are two. With one, the filters stay as they were.
+  watched_queues = (
+    var.report_queue_name == "" ? "\"${var.queue_name}\"" : "one_of(\"${var.queue_name}\", \"${var.report_queue_name}\")"
+  )
+}
+
 resource "google_monitoring_notification_channel" "email" {
   count = var.alert_email == "" ? 0 : 1
 
@@ -24,7 +31,7 @@ resource "google_monitoring_alert_policy" "worker_failures" {
     condition_threshold {
       filter          = <<-EOT
         resource.type = "cloud_tasks_queue"
-        AND resource.labels.queue_id = "${var.queue_name}"
+        AND resource.labels.queue_id = ${local.watched_queues}
         AND metric.type = "cloudtasks.googleapis.com/queue/task_attempt_count"
         AND metric.labels.response_code != "ok"
       EOT
@@ -61,7 +68,7 @@ resource "google_monitoring_alert_policy" "queue_not_draining" {
     condition_threshold {
       filter          = <<-EOT
         resource.type = "cloud_tasks_queue"
-        AND resource.labels.queue_id = "${var.queue_name}"
+        AND resource.labels.queue_id = ${local.watched_queues}
         AND metric.type = "cloudtasks.googleapis.com/queue/depth"
       EOT
       comparison      = "COMPARISON_GT"

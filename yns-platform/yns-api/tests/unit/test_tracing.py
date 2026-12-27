@@ -68,7 +68,7 @@ def test_off_changes_nothing(monkeypatch, engine, value):
     assert headers == {}
 
 
-@pytest.mark.parametrize(("mode", "path"), [("on", "spans"), ("FILE", "spans"), ("file", "")])
+@pytest.mark.parametrize(("mode", "path"), [("on", "spans"), ("FILE", "spans"), ("LOG", ""), ("file", "")])
 def test_a_bad_setting_stops_the_app(monkeypatch, engine, mode, path):
     monkeypatch.setenv("TRACING", mode)
     monkeypatch.setenv("TRACE_FILE", path)
@@ -285,3 +285,58 @@ def test_a_failed_export_does_not_fail_the_call(traced, provider, monkeypatch, t
     tracing.flush()
 
     assert "trace_export_failed" in caplog.text
+
+
+def test_log_mode_writes_each_span_to_stdout_as_it_ends(monkeypatch, engine, capsys):
+    monkeypatch.setenv("TRACING", "log")
+    monkeypatch.delenv("TRACE_FILE", raising=False)
+    tracing.setup(FastAPI(), "test", engine)
+    try:
+        with tracing._provider.get_tracer("test").start_as_current_span("request"):
+            pass
+        # Read with no flush.
+        (line,) = capsys.readouterr().out.splitlines()
+    finally:
+        tracing.shutdown()
+
+    line = json.loads(line)
+    assert (line["severity"], line["event"], line["service"]) == ("INFO", "trace_span", "test")
+
+
+def test_a_failed_stdout_write_does_not_fail_the_call(monkeypatch, engine, provider, caplog):
+    monkeypatch.setenv("TRACING", "log")
+    tracing.setup(FastAPI(), "test", engine)
+    provider.answer = lambda: SimpleNamespace(text="fine", usage_metadata=None)
+
+    def closed(_text):
+        raise OSError(MARKER)
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(tracing, "sys", SimpleNamespace(stdout=SimpleNamespace(write=closed)))
+            assert ask() == {"text": "fine"}
+    finally:
+        tracing.shutdown()
+
+    assert "trace_export_failed" in caplog.text
+
+
+def test_log_mode_records_a_trusted_header_that_says_not_sampled(monkeypatch, engine, capsys):
+    monkeypatch.setenv("TRACING", "log")
+    app = FastAPI()
+    app.get("/task")(lambda: {})
+    tracing.setup(app, "test", engine, trust_caller=True)
+    header = {"traceparent": f"00-{'a' * 32}-{'b' * 16}-00"}
+
+    async def request():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            await client.get("/task", headers=header)
+
+    try:
+        anyio.run(request)
+        (line,) = capsys.readouterr().out.splitlines()
+    finally:
+        tracing.shutdown()
+
+    assert json.loads(line)["trace_id"] == "a" * 32

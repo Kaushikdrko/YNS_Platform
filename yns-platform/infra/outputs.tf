@@ -3,6 +3,11 @@ output "scoring_queue" {
   value       = google_cloud_tasks_queue.scoring.id
 }
 
+output "report_queue" {
+  description = "REPORT_QUEUE for the API. Empty while reports share the scoring queue."
+  value       = var.report_queue_in_use ? one(google_cloud_tasks_queue.reports[*].id) : ""
+}
+
 output "scoring_worker_url" {
   description = "SCORING_WORKER_URL for the API."
   value       = google_cloud_run_v2_service.worker.uri

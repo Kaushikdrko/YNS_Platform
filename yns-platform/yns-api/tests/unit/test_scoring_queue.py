@@ -3,6 +3,9 @@
 import base64
 import json
 import logging
+import os
+import subprocess
+import sys
 
 import pytest
 import requests
@@ -48,7 +51,8 @@ class CloudTasks(BaseAdapter):
 
 @pytest.fixture
 def connect(monkeypatch):
-    monkeypatch.setattr(scoring_queue, "settings", Settings(**QUEUE))
+    # A developer's .env may set a report queue.
+    monkeypatch.setattr(scoring_queue, "settings", Settings(**QUEUE, report_queue=""))
 
     def install(**reply):
         cloud = CloudTasks(**reply)
@@ -115,6 +119,32 @@ def test_a_report_task_names_only_the_session(connect):
     sent = json.loads(request.body)["task"]["httpRequest"]
     assert sent["url"] == "https://worker.example.org/tasks/write-report"
     assert json.loads(base64.b64decode(sent["body"])) == {"session_id": "s1"}
+
+
+@pytest.mark.parametrize("report_queue", ["", " ", "projects/p/locations/l/queues/reports"])
+def test_only_reports_use_the_report_queue_and_only_when_it_is_set(connect, monkeypatch, report_queue):
+    cloud = connect()
+    monkeypatch.setattr(scoring_queue, "settings", Settings(**QUEUE, report_queue=report_queue))
+
+    scoring_queue.add_task(TURN)
+    scoring_queue.add_attempt_task("a1")
+    scoring_queue.add_report_task("s1")
+
+    scoring = QUEUE["scoring_queue"]
+    assert [request.url for request, _timeout in cloud.sent] == [
+        f"https://cloudtasks.googleapis.com/v2/{queue}/tasks"
+        for queue in (scoring, scoring, report_queue.strip() or scoring)
+    ]
+
+
+def test_the_report_queue_is_read_from_the_environment():
+    # A new process, because settings are read when the module is imported.
+    found = subprocess.run(
+        [sys.executable, "-c", "from app.config import settings; print(settings.report_queue)"],
+        env={**os.environ, "REPORT_QUEUE": "projects/p/locations/l/queues/reports"},
+        capture_output=True, text=True, check=True,
+    )
+    assert found.stdout.strip() == "projects/p/locations/l/queues/reports"
 
 
 @pytest.mark.parametrize(

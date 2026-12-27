@@ -1,0 +1,292 @@
+{
+ "label": "test1-w2-1",
+ "work": {
+  "finishes": 90,
+  "reports_written": 90,
+  "tasks_done": 630,
+  "tasks_per_minute_first_to_last_start": 428.5,
+  "reports_per_minute": 59.5,
+  "score_wait_ms": {
+   "p50": 32385,
+   "p95": 63977,
+   "max": 67591
+  },
+  "report_wait_ms": {
+   "p50": 38545,
+   "p95": 64723,
+   "max": 66953
+  },
+  "finish_to_written_ms": {
+   "p50": 80018,
+   "p95": 80972,
+   "max": 81384
+  }
+ },
+ "services": {
+  "yns-api": {
+   "requests": {
+    "GET": {
+     "count": 25,
+     "statuses": {
+      "404": 25
+     },
+     "ms": {
+      "p50": 1,
+      "p95": 3,
+      "max": 4
+     }
+    },
+    "GET /api/reports/{session_id}": {
+     "count": 180,
+     "statuses": {
+      "200": 90,
+      "404": 90
+     },
+     "ms": {
+      "p50": 64,
+      "p95": 396,
+      "max": 533
+     }
+    },
+    "GET /api/reports/{session_id}/status": {
+     "count": 1061,
+     "statuses": {
+      "200": 1061
+     },
+     "ms": {
+      "p50": 67,
+      "p95": 291,
+      "max": 677
+     }
+    },
+    "GET /api/sessions/": {
+     "count": 140,
+     "statuses": {
+      "200": 140
+     },
+     "ms": {
+      "p50": 71,
+      "p95": 231,
+      "max": 574
+     }
+    },
+    "GET /api/sessions/{session_id}": {
+     "count": 1061,
+     "statuses": {
+      "200": 1061
+     },
+     "ms": {
+      "p50": 68,
+      "p95": 210,
+      "max": 687
+     }
+    },
+    "POST /api/sessions/{session_id}/finish": {
+     "count": 90,
+     "statuses": {
+      "200": 90
+     },
+     "ms": {
+      "p50": 563,
+      "p95": 1024,
+      "max": 1121
+     }
+    },
+    "POST /api/sessions/{session_id}/turns": {
+     "count": 350,
+     "statuses": {
+      "200": 350
+     },
+     "ms": {
+      "p50": 76,
+      "p95": 323,
+      "max": 743
+     }
+    }
+   },
+   "most_at_once": 40,
+   "instances": [
+    {
+     "first_request_second": 0.0,
+     "requests": 1378,
+     "most_at_once": 18
+    },
+    {
+     "first_request_second": 0.1,
+     "requests": 1431,
+     "most_at_once": 21
+    },
+    {
+     "first_request_second": 16.2,
+     "requests": 98,
+     "most_at_once": 10
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 2,
+    "p95": 34,
+    "max": 255
+   },
+   "most_threads_in_use": 20.0,
+   "ai_calls": {},
+   "ai_ms": null,
+   "most_ai_calls_at_once": 0
+  },
+  "yns-worker": {
+   "requests": {
+    "POST /tasks/score": {
+     "count": 540,
+     "statuses": {
+      "200": 540
+     },
+     "ms": {
+      "p50": 2828,
+      "p95": 4153,
+      "max": 4351
+     }
+    },
+    "POST /tasks/write-report": {
+     "count": 92,
+     "statuses": {
+      "200": 91,
+      "503": 1
+     },
+     "ms": {
+      "p50": 2513,
+      "p95": 2730,
+      "max": 2755
+     }
+    }
+   },
+   "most_at_once": 20,
+   "instances": [
+    {
+     "first_request_second": 11.0,
+     "requests": 318,
+     "most_at_once": 10
+    },
+    {
+     "first_request_second": 11.0,
+     "requests": 314,
+     "most_at_once": 10
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 0,
+    "p95": 1,
+    "max": 4
+   },
+   "most_threads_in_use": 9.0,
+   "ai_calls": {
+    "evaluate_answer ok": 540,
+    "write_report ok": 90
+   },
+   "ai_ms": {
+    "p50": 2520,
+    "p95": 3951,
+    "max": 4105
+   },
+   "most_ai_calls_at_once": 20
+  }
+ },
+ "refused_or_failed": {
+  "yns-worker 503": 1
+ },
+ "instance_starts": [],
+ "instance_count": {
+  "columns": [
+   "service",
+   "state",
+   "second",
+   "instances"
+  ],
+  "rows": [
+   [
+    "yns-api",
+    "active",
+    59,
+    2
+   ],
+   [
+    "yns-api",
+    "active",
+    119,
+    3
+   ],
+   [
+    "yns-api",
+    "idle",
+    59,
+    1
+   ],
+   [
+    "yns-api",
+    "idle",
+    119,
+    0
+   ],
+   [
+    "yns-worker",
+    "active",
+    59,
+    2
+   ],
+   [
+    "yns-worker",
+    "active",
+    119,
+    2
+   ],
+   [
+    "yns-worker",
+    "idle",
+    59,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    119,
+    1
+   ]
+  ]
+ },
+ "queue_depth": {
+  "columns": [
+   "queue",
+   "second",
+   "tasks"
+  ],
+  "rows": [
+   [
+    "scoring",
+    59,
+    0
+   ],
+   [
+    "scoring",
+    119,
+    207
+   ]
+  ]
+ },
+ "database_cpu": {
+  "columns": [
+   "database",
+   "second",
+   "percent"
+  ],
+  "rows": [
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    59,
+    17
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    119,
+    21
+   ]
+  ]
+ }
+}

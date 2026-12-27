@@ -49,9 +49,17 @@ def check_demo_mode(demo_mode: bool, project_id: str, database_url: str) -> None
         raise RuntimeError(f"DEMO_MODE needs {EMULATOR_VARIABLE}={EMULATOR_HOST}.")
 
 
+def fake_gemini_requested() -> bool:
+    return os.getenv("FAKE_GEMINI", "false").lower() == "true"
+
+
 def allows_fake_ai(demo_mode: bool) -> bool:
-    """The one rule for where simulated AI replies may be used."""
-    return demo_mode
+    """The one rule for where simulated AI replies may be used.
+
+    The demo, and staging for the scaling tests. ``app.config`` refuses to start with
+    FAKE_GEMINI on anywhere else.
+    """
+    return demo_mode or fake_gemini_requested()
 
 
 def _is_demo_database(database_url: str) -> bool:

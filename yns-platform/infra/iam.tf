@@ -1,5 +1,8 @@
 # Only `_iam_member` resources: they add one grant and leave the others alone.
 # `_binding` and `_policy` can remove existing access.
+#
+# The secret, queue and invoker grants are on the project, not on each resource, because the
+# person applying this is a Project IAM Admin who can't set permissions on single resources.
 
 resource "google_service_account" "worker" {
   account_id   = var.worker_account_id
@@ -33,23 +36,30 @@ resource "google_project_iam_member" "worker" {
   member  = google_service_account.worker.member
 }
 
-resource "google_secret_manager_secret_iam_member" "worker_database_url" {
-  project   = var.project_id
-  secret_id = var.database_url_secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = google_service_account.worker.member
+# The project has other secrets, so the condition limits this to one.
+resource "google_project_iam_member" "worker_database_url" {
+  project = var.project_id
+  role    = "roles/secretmanager.secretAccessor"
+  member  = google_service_account.worker.member
 
-  depends_on = [google_project_service.required]
+  condition {
+    title      = "database-url-only"
+    expression = "resource.type == \"secretmanager.googleapis.com/SecretVersion\" && resource.name.startsWith(\"projects/${data.google_project.current.number}/secrets/${var.database_url_secret_id}/versions/\")"
+  }
 }
 
-# --- Worker: add tasks to this queue, signed as the caller account ---
+# --- Worker and API: add tasks, signed as the caller account ---
 
-resource "google_cloud_tasks_queue_iam_member" "worker_enqueues" {
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_tasks_queue.scoring.name
-  role     = "roles/cloudtasks.enqueuer"
-  member   = google_service_account.worker.member
+# Conditions don't support queues, so this covers every queue in the project. All are ours.
+resource "google_project_iam_member" "enqueues" {
+  for_each = {
+    worker = google_service_account.worker.member
+    api    = "serviceAccount:${var.api_service_account_email}"
+  }
+
+  project = var.project_id
+  role    = "roles/cloudtasks.enqueuer"
+  member  = each.value
 }
 
 resource "google_service_account_iam_member" "worker_acts_as_caller" {
@@ -60,22 +70,11 @@ resource "google_service_account_iam_member" "worker_acts_as_caller" {
 
 # --- Only the caller account may invoke the worker ---
 
-resource "google_cloud_run_v2_service_iam_member" "caller_invokes_worker" {
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_run_v2_service.worker.name
-  role     = "roles/run.invoker"
-  member   = google_service_account.task_caller.member
-}
-
-# --- API: add tasks to this queue, signed as the caller account ---
-
-resource "google_cloud_tasks_queue_iam_member" "api_enqueues" {
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_tasks_queue.scoring.name
-  role     = "roles/cloudtasks.enqueuer"
-  member   = "serviceAccount:${var.api_service_account_email}"
+# It also covers the project's other services, which are public anyway.
+resource "google_project_iam_member" "caller_invokes_worker" {
+  project = var.project_id
+  role    = "roles/run.invoker"
+  member  = google_service_account.task_caller.member
 }
 
 resource "google_service_account_iam_member" "api_acts_as_caller" {

@@ -4,13 +4,14 @@
 # the worker, and Cloud Run can't limit a grant to one path, so a second account
 # could call exactly the same things.
 #
-# `paused` is deliberately not set: then a job paused by hand stays paused on the
-# next apply. See docs/infra.md.
+# Created paused, because it can start AI calls. After that it is paused and resumed by
+# hand, and an apply leaves it as it is. See docs/infra.md.
 resource "google_cloud_scheduler_job" "sweep" {
   name      = var.sweep_job_name
   region    = var.region
   schedule  = "*/2 * * * *"
   time_zone = "Etc/UTC"
+  paused    = true
 
   # How long Scheduler waits for the reply. No retries: the next run is soon.
   attempt_deadline = "${var.worker_timeout_seconds}s"
@@ -29,8 +30,13 @@ resource "google_cloud_scheduler_job" "sweep" {
     }
   }
 
+  lifecycle {
+    # Google doesn't report a retry count of 0 back, so every plan would show it as a change.
+    ignore_changes = [paused, retry_config]
+  }
+
   depends_on = [
     google_project_service.required,
-    google_cloud_run_v2_service_iam_member.caller_invokes_worker,
+    google_project_iam_member.caller_invokes_worker,
   ]
 }

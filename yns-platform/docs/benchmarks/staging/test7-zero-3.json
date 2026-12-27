@@ -1,0 +1,330 @@
+{
+ "label": "test7-zero-3",
+ "settings": {
+  "started (UTC)": "2026-12-26T22:33:30+00:00",
+  "ended (UTC)": "2026-12-26T22:34:00+00:00",
+  "url": "https://yns-api-899993224058.us-central1.run.app",
+  "sign-in": "Firebase ID tokens",
+  "Gemini, as stated when run": "simulated",
+  "fake Gemini check": "passed: a new interview's plan and a report were the fake provider's",
+  "burst of finishes / spread, s": "1 / 0",
+  "finishes a second": 0.0,
+  "warm-up / window, s": "0 / 60",
+  "saves / histories / new interviews a second": "0 / 0 / 0",
+  "unscored answers in each finished interview": 6,
+  "cold start": "yes",
+  "waited without traffic": "963 s, connections still open: 0 API, 0 worker",
+  "seed": 1,
+  "client commit": "a6209ec",
+  "client uncommitted changes": "yes",
+  "client machine": "Apple M6, 12 CPUs, Darwin arm64",
+  "client Python": "3.13.18"
+ },
+ "result": {
+  "invalid_reason": "",
+  "finishes": 1,
+  "reports_ready": 1,
+  "reports_per_minute": 2.0,
+  "throughput_clock": "from the first finish to the last outcome, failures included",
+  "finish_to_report_ms": {
+   "p50": 29988,
+   "p95": 29988,
+   "p99": 29988,
+   "max": 29988
+  },
+  "first_request": {
+   "endpoint": "finish",
+   "ms": 16760,
+   "error": ""
+  },
+  "endpoints": {
+   "finish": {
+    "requests": 1,
+    "ok_ms": {
+     "p50": 16760,
+     "p95": 16760,
+     "p99": 16760,
+     "max": 16760
+    },
+    "errors": {},
+    "refused_ms": null
+   },
+   "report check": {
+    "requests": 1,
+    "ok_ms": {
+     "p50": 126,
+     "p95": 126,
+     "p99": 126,
+     "max": 126
+    },
+    "errors": {},
+    "refused_ms": null
+   },
+   "status": {
+    "requests": 5,
+    "ok_ms": {
+     "p50": 137,
+     "p95": 242,
+     "p99": 242,
+     "max": 242
+    },
+    "errors": {},
+    "refused_ms": null
+   },
+   "session": {
+    "requests": 5,
+    "ok_ms": {
+     "p50": 144,
+     "p95": 242,
+     "p99": 242,
+     "max": 242
+    },
+    "errors": {},
+    "refused_ms": null
+   },
+   "report read": {
+    "requests": 1,
+    "ok_ms": {
+     "p50": 115,
+     "p95": 115,
+     "p99": 115,
+     "max": 115
+    },
+    "errors": {},
+    "refused_ms": null
+   }
+  },
+  "minutes": [
+   {
+    "minute": 0,
+    "finishes": 1,
+    "reports": 1,
+    "save_p95_ms": null,
+    "errors": 0
+   }
+  ],
+  "latest_send_ms": 50
+ },
+ "database": {
+  "reports_lost_before": 0,
+  "failure": "",
+  "most_connections": {
+   "api": 2,
+   "worker": 6,
+   "everyone": 11
+  },
+  "most_reports_waiting": 1,
+  "columns": [
+   "second",
+   "api",
+   "worker",
+   "everyone",
+   "reports_waiting"
+  ],
+  "samples": [
+   [
+    0.0,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    1.1,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    2.1,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    3.2,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    4.2,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    5.3,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    6.3,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    7.4,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    8.4,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    9.5,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    10.5,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    11.6,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    12.6,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    13.6,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    14.7,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    15.7,
+    0,
+    0,
+    3,
+    0
+   ],
+   [
+    16.8,
+    1,
+    0,
+    4,
+    1
+   ],
+   [
+    17.8,
+    1,
+    0,
+    4,
+    1
+   ],
+   [
+    18.9,
+    1,
+    0,
+    4,
+    1
+   ],
+   [
+    19.9,
+    1,
+    0,
+    4,
+    1
+   ],
+   [
+    21.0,
+    1,
+    0,
+    4,
+    1
+   ],
+   [
+    22.0,
+    2,
+    6,
+    11,
+    1
+   ],
+   [
+    23.1,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    24.1,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    25.2,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    26.2,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    27.2,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    28.3,
+    2,
+    3,
+    8,
+    1
+   ],
+   [
+    29.3,
+    2,
+    3,
+    8,
+    0
+   ]
+  ]
+ }
+}

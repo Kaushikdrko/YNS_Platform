@@ -42,18 +42,28 @@ BROWSER = {
 }
 
 
-@pytest.fixture
-def traced(monkeypatch, tmp_path, database):
+@pytest.fixture(params=["file", "log"])
+def traced(request, monkeypatch, tmp_path, database):
+    mode = request.param
     path = tmp_path / "spans.jsonl"
-    monkeypatch.setenv("TRACING", "file")
+    monkeypatch.setenv("TRACING", mode)
     monkeypatch.setenv("TRACE_FILE", str(path))
+    written = []
+    if mode == "log":
+        # Only what the exporter writes: the app's own log lines share stdout.
+        stdout = SimpleNamespace(write=written.append, flush=lambda: None)
+        monkeypatch.setattr(tracing, "sys", SimpleNamespace(stdout=stdout))
     tracing.setup(app, "yns-api", database)
 
-    def spans():
+    def raw():
+        """Everything written, whole lines and all."""
         tracing.flush()
-        return [json.loads(line) for line in path.read_text().splitlines()]
+        return "".join(written) if mode == "log" else path.read_text()
 
-    yield SimpleNamespace(spans=spans, path=path)
+    def spans():
+        return [json.loads(line) for line in raw().splitlines()]
+
+    yield SimpleNamespace(spans=spans, raw=raw)
     tracing.shutdown()
 
 
@@ -126,7 +136,7 @@ def test_spans_hold_no_student_text(traced, client, session_id, ai, database, mo
     use_the_app(client, session_id, ai, database, monkeypatch)
 
     spans = traced.spans()
-    raw = traced.path.read_text()
+    raw = traced.raw()
 
     for marker in (*MARKERS, base64.b64encode(RESUME.encode()).decode()):
         assert marker.lower() not in raw.lower()
@@ -144,8 +154,7 @@ def test_without_cleaning_the_text_would_be_there(traced, client, session_id, ai
     monkeypatch.setattr(tracing, "_clean", lambda span: json.loads(span.to_json()))
 
     use_the_app(client, session_id, ai, database, monkeypatch)
-    traced.spans()
-    raw = traced.path.read_text()
+    raw = traced.raw()
 
     # What instrumentation records by itself: URLs and database error messages.
     for marker in (ANSWER, SEARCH, ERROR):
@@ -212,7 +221,7 @@ def test_the_worker_continues_the_apis_trace(traced, client, session_id, databas
     assert [s["parent_span_id"] for s in chain] == [scored["span_id"], request["span_id"], None]
     assert {s["trace_id"] for s in chain} == {request["trace_id"]}
     assert request["trace_id"] != CALLER_TRACE
-    assert HEADER not in traced.path.read_text()
+    assert HEADER not in traced.raw()
 
 
 def test_tracing_is_off_unless_asked(client):

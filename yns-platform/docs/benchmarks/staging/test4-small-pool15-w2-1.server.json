@@ -1,0 +1,433 @@
+{
+ "label": "test4-small-pool15-w2-1",
+ "work": {
+  "finishes": 89,
+  "reports_written": 89,
+  "tasks_done": 623,
+  "tasks_per_minute_first_to_last_start": 146.9,
+  "reports_per_minute": 20.8,
+  "score_wait_ms": {
+   "p50": 37881,
+   "p95": 145282,
+   "max": 218001
+  },
+  "report_wait_ms": {
+   "p50": 62482,
+   "p95": 212747,
+   "max": 217461
+  },
+  "finish_to_written_ms": {
+   "p50": 168364,
+   "p95": 237967,
+   "max": 252251
+  }
+ },
+ "services": {
+  "yns-api": {
+   "requests": {
+    "GET": {
+     "count": 22,
+     "statuses": {
+      "404": 22
+     },
+     "ms": {
+      "p50": 1,
+      "p95": 1,
+      "max": 1
+     }
+    },
+    "GET /api/reports/{session_id}": {
+     "count": 178,
+     "statuses": {
+      "200": 75,
+      "404": 87,
+      "500": 16
+     },
+     "ms": {
+      "p50": 865,
+      "p95": 3740,
+      "max": 8315
+     }
+    },
+    "GET /api/reports/{session_id}/status": {
+     "count": 1549,
+     "statuses": {
+      "200": 1267,
+      "500": 282
+     },
+     "ms": {
+      "p50": 912,
+      "p95": 3996,
+      "max": 12956
+     }
+    },
+    "GET /api/sessions/": {
+     "count": 140,
+     "statuses": {
+      "200": 132,
+      "500": 8
+     },
+     "ms": {
+      "p50": 171,
+      "p95": 1341,
+      "max": 2200
+     }
+    },
+    "GET /api/sessions/{session_id}": {
+     "count": 1548,
+     "statuses": {
+      "200": 1246,
+      "500": 302
+     },
+     "ms": {
+      "p50": 904,
+      "p95": 4229,
+      "max": 13489
+     }
+    },
+    "POST /api/sessions/{session_id}/finish": {
+     "count": 90,
+     "statuses": {
+      "200": 89,
+      "500": 1
+     },
+     "ms": {
+      "p50": 1706,
+      "p95": 2642,
+      "max": 3072
+     }
+    },
+    "POST /api/sessions/{session_id}/turns": {
+     "count": 350,
+     "statuses": {
+      "200": 331,
+      "500": 19
+     },
+     "ms": {
+      "p50": 145,
+      "p95": 1542,
+      "max": 2699
+     }
+    }
+   },
+   "most_at_once": 69,
+   "instances": [
+    {
+     "first_request_second": 0.0,
+     "requests": 3877,
+     "most_at_once": 69
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 17,
+    "p95": 916,
+    "max": 3128
+   },
+   "most_threads_in_use": 40.0,
+   "ai_calls": {},
+   "ai_ms": null,
+   "most_ai_calls_at_once": 0
+  },
+  "yns-worker": {
+   "requests": {
+    "POST /tasks/score": {
+     "count": 650,
+     "statuses": {
+      "200": 534,
+      "503": 116
+     },
+     "ms": {
+      "p50": 3338,
+      "p95": 6602,
+      "max": 9222
+     }
+    },
+    "POST /tasks/write-report": {
+     "count": 137,
+     "statuses": {
+      "200": 92,
+      "503": 45
+     },
+     "ms": {
+      "p50": 3903,
+      "p95": 7511,
+      "max": 9035
+     }
+    }
+   },
+   "most_at_once": 20,
+   "instances": [
+    {
+     "first_request_second": 10.8,
+     "requests": 402,
+     "most_at_once": 10
+    },
+    {
+     "first_request_second": 21.6,
+     "requests": 385,
+     "most_at_once": 10
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 0,
+    "p95": 1,
+    "max": 36
+   },
+   "most_threads_in_use": 9.0,
+   "ai_calls": {
+    "evaluate_answer ok": 584,
+    "write_report ok": 104
+   },
+   "ai_ms": {
+    "p50": 2526,
+    "p95": 3973,
+    "max": 4105
+   },
+   "most_ai_calls_at_once": 20
+  }
+ },
+ "refused_or_failed": {
+  "yns-api 500": 628,
+  "yns-worker 503": 161
+ },
+ "instance_starts": [
+  {
+   "service": "yns-worker",
+   "second": 11.2,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 10.3
+  }
+ ],
+ "instance_count": {
+  "columns": [
+   "service",
+   "state",
+   "second",
+   "instances"
+  ],
+  "rows": [
+   [
+    "yns-api",
+    "active",
+    43,
+    2
+   ],
+   [
+    "yns-api",
+    "active",
+    103,
+    1
+   ],
+   [
+    "yns-api",
+    "active",
+    163,
+    1
+   ],
+   [
+    "yns-api",
+    "active",
+    223,
+    1
+   ],
+   [
+    "yns-api",
+    "active",
+    283,
+    1
+   ],
+   [
+    "yns-api",
+    "active",
+    343,
+    1
+   ],
+   [
+    "yns-api",
+    "idle",
+    43,
+    1
+   ],
+   [
+    "yns-api",
+    "idle",
+    103,
+    2
+   ],
+   [
+    "yns-api",
+    "idle",
+    163,
+    2
+   ],
+   [
+    "yns-api",
+    "idle",
+    223,
+    2
+   ],
+   [
+    "yns-api",
+    "idle",
+    283,
+    1
+   ],
+   [
+    "yns-api",
+    "idle",
+    343,
+    0
+   ],
+   [
+    "yns-worker",
+    "active",
+    43,
+    1
+   ],
+   [
+    "yns-worker",
+    "active",
+    103,
+    2
+   ],
+   [
+    "yns-worker",
+    "active",
+    163,
+    2
+   ],
+   [
+    "yns-worker",
+    "active",
+    223,
+    2
+   ],
+   [
+    "yns-worker",
+    "active",
+    283,
+    2
+   ],
+   [
+    "yns-worker",
+    "active",
+    343,
+    2
+   ],
+   [
+    "yns-worker",
+    "idle",
+    43,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    103,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    163,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    223,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    283,
+    1
+   ],
+   [
+    "yns-worker",
+    "idle",
+    343,
+    0
+   ]
+  ]
+ },
+ "queue_depth": {
+  "columns": [
+   "queue",
+   "second",
+   "tasks"
+  ],
+  "rows": [
+   [
+    "scoring",
+    43,
+    5
+   ],
+   [
+    "scoring",
+    103,
+    332
+   ],
+   [
+    "scoring",
+    163,
+    151
+   ],
+   [
+    "scoring",
+    223,
+    63
+   ],
+   [
+    "scoring",
+    283,
+    9
+   ],
+   [
+    "scoring",
+    343,
+    0
+   ]
+  ]
+ },
+ "database_cpu": {
+  "columns": [
+   "database",
+   "second",
+   "percent"
+  ],
+  "rows": [
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    43,
+    20
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    103,
+    32
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    163,
+    28
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    223,
+    23
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    283,
+    17
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    343,
+    21
+   ]
+  ]
+ }
+}
