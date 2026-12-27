@@ -31,6 +31,9 @@ secrets/
 *.tfbackend
 .terraform/
 
+# Personal Claude Code settings
+.claude/settings.local.json
+
 # Local data and operator notes
 *.log
 *.dump
@@ -59,3 +62,14 @@ pg_dump*.sql
 # Local recovery bundles and history-rewrite artifacts
 *.bundle
 .yns-recovery/
+
+# Local working notes and tools
+/AGENTS.md
+/CLAUDE.md
+/yns-platform/docs/product/engineering-plan.md
+/yns-platform/docs/product/plan.md
+/yns-platform/docs/product/roadmap.md
+/yns-platform/scripts/context_reminder.py
+/yns-platform/scripts/protect_staging.py
+/yns-platform/yns-api/tests/unit/test_context_reminder.py
+/yns-platform/yns-api/tests/unit/test_protect_staging.py
