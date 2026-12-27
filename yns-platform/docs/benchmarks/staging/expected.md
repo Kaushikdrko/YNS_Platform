@@ -99,3 +99,25 @@ Separate queues help the first students and hurt the last, because half of the c
 
 The sweep queues work again after 2 minutes, and marks it failed after about 8. It can't tell lost work from work that is still waiting in a long queue. So **no answer may wait 8 minutes**, or it fails while its task is
 still in the queue. By the simulation, 1 worker gets there with about 1,700 students finishing together, or about 280 if none of their answers were scored yet. The sweep is paused during these tests.
+
+## The recovery drill (item 13c)
+
+Written on 26 December 2026, before it ran on staging. The numbers come from a rehearsal on a laptop with the real lease, retry and sweep times and stand-ins for Google.
+
+**A shorter version than planned.** The plan asked for each failure 20 times. Dead workers and lost tasks hit 20 or more answers and as many reports, each kind in one run. **The database is restarted about 5 times, not 20**, with 20 students finishing around each restart.
+
+In every case: no answer, score or report is lost, no confirmed save disappears, and nobody repairs anything.
+
+| Failure | Clock | Half back within | 95% within | Why |
+|---|---|---|---|---|
+| A worker dies holding an answer | From its death | 75 s | 90 s | The claim lasts 60 s. Retries come after 10, 30 and 70 s |
+| A worker dies holding a report | From its death | 155 s | 175 s | The claim lasts 120 s. The retry after 150 s gets it, or the sweep |
+| Lost answers | From the emptied queue | 3 to 4 minutes | 4 to 5 minutes | We wait 75 s ourselves, then the sweep needs up to 2 minutes, and the queue starts at 1 task a second |
+| Lost reports | From the emptied queue | 3 to 4 minutes | 5 to 6 minutes | The sweep takes 10 reports at a time, so 20 need two sweeps |
+| The database restarts | From its first reply | 1.5 minutes | 3 minutes | Tasks that failed meanwhile wait 10 to 80 s for their next try |
+
+- **Students' view.** After a dead worker the report comes about 4 minutes after the finish, just inside the 5 minutes that the page waits. After lost tasks, about a quarter of the reports come later than that. They are still written.
+- **Saves during a restart fail** and work once the database is back. The drill tries again every 5 s. A restart takes 1 to 2 minutes (a guess).
+- **Repeated Gemini calls.** None for dead workers, because they die before the call. A few for restarts, where a reply came but could not be saved.
+- **What could be slower on Cloud Run:** a new instance after each death takes 5 to 13 s, and Cloud Tasks slows down when it sees many 503s.
+- **Not covered:** a worker that dies during or after the Gemini call (tested locally in item 12), and a restart of the larger database.

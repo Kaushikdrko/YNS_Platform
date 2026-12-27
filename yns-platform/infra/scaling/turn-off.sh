@@ -30,7 +30,8 @@ say "Stopping the database"
 if [ "$(database_setting settings.tier)" != "$SMALL" ]; then
   (database "$SMALL" --tier="$SMALL")
 fi
-for try in 1 2 3 4 5; do
+# Google refuses while a restart or a resize is still running, so keep trying for 10 minutes.
+for try in $(seq 20); do
   gcloud sql instances patch "$DATABASE" --project="$PROJECT" --quiet --activation-policy=never
   if [ "$(database_setting settings.activationPolicy)" = NEVER ]; then break; fi
   sleep 30
@@ -50,6 +51,8 @@ for service in yns-api yns-worker; do
   check "$service most instances" 1 "$(gcloud run services describe "$service" --region="$REGION" --project="$PROJECT" --format=json |
     jq -r '.spec.template.metadata.annotations["autoscaling.knative.dev/maxScale"] // "not set"')"
 done
+check "worker settings that make it exit" 0 "$(gcloud run services describe yns-worker --region="$REGION" --project="$PROJECT" --format=json |
+  jq '[.spec.template.spec.containers[0].env[] | select(.name == "WORKER_EXIT_AFTER_CLAIM")] | length')"
 check "database size" "$SMALL" "$(database_setting settings.tier)"
 check "database" NEVER "$(database_setting settings.activationPolicy)"
 if [ "$good" = yes ]; then

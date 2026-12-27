@@ -1,0 +1,57 @@
+{
+ "label": "drill-lost-tasks",
+ "settings": {
+  "started (UTC)": "2026-12-27T04:27:33+00:00",
+  "ended (UTC)": "2026-12-27T04:30:10+00:00",
+  "url": "https://yns-api-899993224058.us-central1.run.app",
+  "Gemini": "simulated"
+ },
+ "result": {
+  "invalid_reason": "only 31 tasks were in the queue to lose; 1 tasks were still in the queue; 32 tasks ran before the queue was emptied",
+  "case": "lost-tasks",
+  "finishes": 40,
+  "missing": {
+   "answers_gone_or_changed": 0,
+   "answers_without_a_score": 0,
+   "interviews_without_a_report": 0,
+   "reports_that_leave_out_an_answer": 0,
+   "confirmed_saves_not_in_the_database": 0
+  },
+  "recovered": true,
+  "clock": "from the moment the queue was emptied, until the work was saved",
+  "recovery_seconds": {
+   "answer": {
+    "count": 0
+   },
+   "report": {
+    "count": 40,
+    "median": 75.8,
+    "p95": 138.6,
+    "max": 140.7
+   }
+  },
+  "tasks_in_the_queue_before_and_after": [
+   31,
+   1
+  ],
+  "finish_to_report_seconds": {
+   "count": 40,
+   "median": 87.0,
+   "p95": 150.5,
+   "max": 152.8
+  },
+  "reports_later_than_the_page_waits": 0,
+  "requeued_by_the_sweep": {
+   "answer": {},
+   "report": {
+    "1": 8
+   }
+  },
+  "endpoints": {
+   "finish": {
+    "requests": 40,
+    "errors": {}
+   }
+  }
+ }
+}

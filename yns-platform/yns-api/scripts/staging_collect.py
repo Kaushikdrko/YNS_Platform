@@ -34,6 +34,8 @@ SERVICES = ("yns-api", "yns-worker")
 SCORE = "POST /tasks/score"
 REPORT = "POST /tasks/write-report"
 FINISH = "POST /api/sessions/{session_id}/finish"
+# What the app logs when work is interrupted, repeated, lost or given up (the recovery drill).
+EVENTS = ("worker_exit_after_claim", "lease_replaced", "scoring_not_queued", "scoring_postponed", "sweep_gave_up")
 
 
 class CollectError(Exception):
@@ -303,6 +305,8 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
         'AND (httpRequest.status=429 OR httpRequest.status>=500)'
     )
     system = google.entries(f'{during} AND logName="projects/{PROJECT}/logs/run.googleapis.com%2Fvarlog%2Fsystem"')
+    unusual = " OR ".join(f'"{name}"' for name in EVENTS)
+    events = google.entries(f"{during} AND jsonPayload.event=({unusual})")
     window = (start.isoformat(), (end + timedelta(minutes=1)).isoformat())
     return {
         "label": run["label"],
@@ -321,6 +325,7 @@ def collect(google: Any, run: dict[str, Any]) -> dict[str, Any]:
                 (_service_name(entry), entry.get("httpRequest", {}).get("status", 0)) for entry in refused
             ).items())
         },
+        "events": dict(sorted(Counter(entry["jsonPayload"]["event"] for entry in events).items())),
         "instance_starts": _starts(system, start),
         "instance_count": {
             # Idle instances of the run before stay for minutes, under their own revision.
@@ -351,12 +356,14 @@ def to_markdown(found: dict[str, Any]) -> str:
     work = found["work"]
     lines = [
         f"# Server side: {found['label']}", "", "Milliseconds are p50 / p95 / max.", "",
-        f"- Reports written: {work['reports_written']} of {work['finishes']} finishes, {work['reports_per_minute']} a minute",
+        f"- Reports written: {work['reports_written']} of {work['finishes']} finishes, {work['reports_per_minute']} a minute. "
+        "Those that the sweep queued again are not in this count",
         f"- Tasks: {work['tasks_done']}, {work['tasks_per_minute_first_to_last_start']} a minute from the first start to the last",
         f"- An answer waited for its score: {spread(work['score_wait_ms'])}",
         f"- A report waited after the last score: {spread(work['report_wait_ms'])}",
         f"- Finish to report written: {spread(work['finish_to_written_ms'])}",
         f"- Refused or failed: {', '.join(f'{n} x {name}' for name, n in found['refused_or_failed'].items()) or 'none'}",
+        f"- Logged by the app: {', '.join(f'{n} x {name}' for name, n in found['events'].items()) or 'nothing unusual'}",
     ]
     for service, stats in found["services"].items():
         lines += [

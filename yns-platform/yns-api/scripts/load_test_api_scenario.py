@@ -29,7 +29,7 @@ PAST_INTERVIEWS = 5
 CLIENT_TIMEOUT_SECONDS = 180.0
 # How the web waits for a report: yns-web/hooks/use-report-wait.ts.
 FIRST_CHECK_SECONDS = 1.5
-SLOWEST_CHECK_SECONDS = 10.0
+SLOWEST_CHECK_SECONDS = 4.0
 GIVE_UP_SECONDS = 5 * 60.0
 # Longer than the client's default of 5 s, so a connection opened before the run lasts.
 KEEPALIVE_SECONDS = 60.0

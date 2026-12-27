@@ -403,14 +403,14 @@ test('a queued report is checked until it is ready, then read', async () => {
   assert.equal(page.isRefreshing, false);
 });
 
-test('checks slow down to one every ten seconds', async () => {
+test('checks slow down to one every four seconds', async () => {
   const server = queueServer(interview(null));
   const page = openPage(server);
   await page.settle();
   await page.advance(60_000);
   const before = server.checks;
   await page.advance(60_000);
-  assert.equal(server.checks - before, 6);
+  assert.equal(server.checks - before, 15);
 });
 
 test('a failed job offers a retry, which asks for the report again', async () => {

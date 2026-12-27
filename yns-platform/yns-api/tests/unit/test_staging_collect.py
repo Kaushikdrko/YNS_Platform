@@ -56,6 +56,8 @@ class Logs:
         labels = {"service_name": "yns-worker"}
         if "trace_span" in filter_:
             return ENTRIES
+        if "lease_replaced" in filter_:
+            return [{"jsonPayload": {"event": "lease_replaced"}}] * 2
         if "requests" in filter_:
             return [{"resource": {"labels": labels}, "httpRequest": {"status": 503}}]
 
@@ -103,6 +105,7 @@ def test_an_interview_is_followed_through_the_queue():
     assert worker["requests"][staging_collect.SCORE]["statuses"] == {"200": 1, "503": 1}
     assert found["services"]["yns-api"]["thread_wait_ms"]["max"] == 4
     assert found["refused_or_failed"] == {"yns-worker 503": 1}
+    assert found["events"] == {"lease_replaced": 2}
     assert found["instance_starts"] == [
         {"service": "yns-worker", "second": 2.1, "reason": "AUTOSCALING", "ready_after_seconds": 6.0}
     ]
@@ -125,9 +128,9 @@ def test_each_run_is_read_once(tmp_path):
 
     collect()
     collect()
-    assert len(logs.filters) == 3
+    assert len(logs.filters) == 4
     collect("--again", "--only", "test1")
-    assert len(logs.filters) == 6
+    assert len(logs.filters) == 8
     with pytest.raises(SystemExit):
         collect("--again", "--only", "test2")
     assert "1 of 1 finishes" in (tmp_path / "test1-w2-1.server.md").read_text()
