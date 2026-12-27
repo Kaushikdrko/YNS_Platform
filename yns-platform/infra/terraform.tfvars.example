@@ -4,3 +4,11 @@ api_service_account_email      = "yns-api-runtime@your-project-id.iam.gserviceac
 deployer_service_account_email = "github-deployer@your-project-id.iam.gserviceaccount.com"
 worker_image                   = "us-central1-docker.pkg.dev/your-project-id/containers/yns-api:COMMIT_SHA"
 # alert_email                  = ""
+
+# From the scaling tests (docs/benchmarks/staging/capacity-model.md). They need a database
+# larger than db-f1-micro. For the API, set 20 requests at once and at most 10 instances.
+worker_max_instances            = 4
+queue_max_concurrent_dispatches = 40
+queue_max_dispatches_per_second = 20
+worker_db_pool_size             = 3
+worker_db_max_overflow          = 3
