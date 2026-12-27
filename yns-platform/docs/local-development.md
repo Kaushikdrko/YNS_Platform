@@ -90,8 +90,10 @@ employer pages.
 3. Terminal 2, the API:
    ```bash
    cd yns-api
-   .venv/bin/uvicorn app.main:app --reload --port 8000
+   .venv/bin/uvicorn app.main:app --reload --port 8000 --env-file ~/.yns-staging.env
    ```
+   That file holds the staging credentials. `scripts/protect_staging.py apply` creates it and
+   keeps it away from coding agents.
 4. Terminal 3, the web app:
    ```bash
    cd yns-web
