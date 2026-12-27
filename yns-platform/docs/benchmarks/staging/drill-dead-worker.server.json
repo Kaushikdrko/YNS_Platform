@@ -1,0 +1,1408 @@
+{
+ "label": "drill-dead-worker",
+ "work": {
+  "finishes": 25,
+  "reports_written": 11,
+  "tasks_done": 29,
+  "tasks_per_minute_first_to_last_start": 2.4,
+  "reports_per_minute": 0.8,
+  "score_wait_ms": {
+   "p50": 275056,
+   "p95": 339070,
+   "max": 339070
+  },
+  "report_wait_ms": {
+   "p50": 413473,
+   "p95": 482817,
+   "max": 482817
+  },
+  "finish_to_written_ms": {
+   "p50": 736521,
+   "p95": 744695,
+   "max": 744695
+  }
+ },
+ "services": {
+  "yns-api": {
+   "requests": {
+    "POST /api/sessions/{session_id}/finish": {
+     "count": 25,
+     "statuses": {
+      "200": 25
+     },
+     "ms": {
+      "p50": 227,
+      "p95": 255,
+      "max": 316
+     }
+    }
+   },
+   "most_at_once": 1,
+   "instances": [
+    {
+     "first_request_second": 2.7,
+     "requests": 25,
+     "most_at_once": 1
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 1,
+    "p95": 1,
+    "max": 2
+   },
+   "most_threads_in_use": 0.0,
+   "ai_calls": {},
+   "ai_ms": null,
+   "most_ai_calls_at_once": 0
+  },
+  "yns-worker": {
+   "requests": {
+    "POST /tasks/score": {
+     "count": 47,
+     "statuses": {
+      "200": 43,
+      "503": 4
+     },
+     "ms": {
+      "p50": 1722,
+      "p95": 4725,
+      "max": 4971
+     }
+    },
+    "POST /tasks/sweep": {
+     "count": 6,
+     "statuses": {
+      "200": 6
+     },
+     "ms": {
+      "p50": 1070,
+      "p95": 1811,
+      "max": 1811
+     }
+    },
+    "POST /tasks/write-report": {
+     "count": 78,
+     "statuses": {
+      "200": 56,
+      "503": 22
+     },
+     "ms": {
+      "p50": 43,
+      "p95": 2752,
+      "max": 3279
+     }
+    }
+   },
+   "most_at_once": 3,
+   "instances": [
+    {
+     "first_request_second": 17.7,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 21.7,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 33.8,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 51.9,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 93.5,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 106.1,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 157.2,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 172.2,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 226.6,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 237.7,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 272.3,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 308.1,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 343.9,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 348.4,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 379.3,
+     "requests": 13,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 391.8,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 398.1,
+     "requests": 8,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 425.6,
+     "requests": 11,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 463.5,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 467.5,
+     "requests": 3,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 470.0,
+     "requests": 5,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 473.7,
+     "requests": 2,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 489.8,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 501.8,
+     "requests": 1,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 540.7,
+     "requests": 8,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 551.1,
+     "requests": 6,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 566.1,
+     "requests": 7,
+     "most_at_once": 1
+    },
+    {
+     "first_request_second": 671.6,
+     "requests": 45,
+     "most_at_once": 1
+    }
+   ],
+   "thread_wait_ms": {
+    "p50": 0,
+    "p95": 1,
+    "max": 2
+   },
+   "most_threads_in_use": 0.0,
+   "ai_calls": {
+    "evaluate_answer ok": 25,
+    "write_report ok": 25
+   },
+   "ai_ms": {
+    "p50": 2446,
+    "p95": 3948,
+    "max": 4038
+   },
+   "most_ai_calls_at_once": 3
+  }
+ },
+ "refused_or_failed": {
+  "yns-worker 503": 76
+ },
+ "events": {
+  "lease_replaced": 50,
+  "worker_exit_after_claim": 50
+ },
+ "instance_starts": [
+  {
+   "service": "yns-worker",
+   "second": 3.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.4
+  },
+  {
+   "service": "yns-worker",
+   "second": 6.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 3.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 10.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 13.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 26.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 3.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 42.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 62.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 73.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 3.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 83.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 6.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 104.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 122.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 143.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.4
+  },
+  {
+   "service": "yns-worker",
+   "second": 147.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 167.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 8.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 185.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 196.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 206.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 217.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 242.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 252.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 262.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 8.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 282.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 287.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 298.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 318.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 324.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 334.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 359.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 384.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 8.4
+  },
+  {
+   "service": "yns-worker",
+   "second": 387.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.2
+  },
+  {
+   "service": "yns-worker",
+   "second": 411.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.0
+  },
+  {
+   "service": "yns-worker",
+   "second": 456.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 462.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 464.5,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.5
+  },
+  {
+   "service": "yns-worker",
+   "second": 466.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 476.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 9.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 480.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 482.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 486.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 494.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 510.4,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 5.2
+  },
+  {
+   "service": "yns-worker",
+   "second": 520.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 530.7,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.1
+  },
+  {
+   "service": "yns-worker",
+   "second": 599.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.9
+  },
+  {
+   "service": "yns-worker",
+   "second": 609.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.5
+  },
+  {
+   "service": "yns-worker",
+   "second": 620.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.7
+  },
+  {
+   "service": "yns-worker",
+   "second": 630.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.5
+  },
+  {
+   "service": "yns-worker",
+   "second": 640.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.8
+  },
+  {
+   "service": "yns-worker",
+   "second": 651.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.6
+  },
+  {
+   "service": "yns-worker",
+   "second": 661.6,
+   "reason": "AUTOSCALING",
+   "ready_after_seconds": 4.8
+  }
+ ],
+ "instance_count": {
+  "columns": [
+   "service",
+   "revision",
+   "state",
+   "second",
+   "instances"
+  ],
+  "rows": [
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    40,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    100,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    160,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    220,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    280,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    340,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    400,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    460,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    520,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    580,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    640,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    700,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    760,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    820,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "active",
+    880,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    40,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    100,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    160,
+    0
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    220,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    280,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    340,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    400,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    460,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    520,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    580,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    640,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    700,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    760,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    820,
+    1
+   ],
+   [
+    "yns-api",
+    "yns-api-00084-q9n",
+    "idle",
+    880,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    40,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    100,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    160,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    220,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    280,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    340,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    400,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    460,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    520,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    580,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    640,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "active",
+    700,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    40,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    100,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    160,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    220,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    280,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    340,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    400,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    460,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    520,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    580,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    640,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00024-6n9",
+    "idle",
+    700,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    40,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    100,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    160,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    220,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    280,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    340,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    400,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    460,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    520,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    580,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    640,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    700,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    760,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    820,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "active",
+    880,
+    4
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    40,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    100,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    160,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    220,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    280,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    340,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    400,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    460,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    520,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    580,
+    0
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    640,
+    2
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    700,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    760,
+    3
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    820,
+    1
+   ],
+   [
+    "yns-worker",
+    "yns-worker-00025-mvx",
+    "idle",
+    880,
+    0
+   ]
+  ]
+ },
+ "queue_depth": {
+  "columns": [
+   "queue",
+   "second",
+   "tasks"
+  ],
+  "rows": [
+   [
+    "reports",
+    40,
+    0
+   ],
+   [
+    "reports",
+    100,
+    0
+   ],
+   [
+    "reports",
+    160,
+    0
+   ],
+   [
+    "reports",
+    220,
+    0
+   ],
+   [
+    "reports",
+    280,
+    0
+   ],
+   [
+    "reports",
+    340,
+    0
+   ],
+   [
+    "reports",
+    400,
+    0
+   ],
+   [
+    "reports",
+    460,
+    0
+   ],
+   [
+    "reports",
+    520,
+    0
+   ],
+   [
+    "reports",
+    580,
+    0
+   ],
+   [
+    "reports",
+    640,
+    0
+   ],
+   [
+    "reports",
+    700,
+    0
+   ],
+   [
+    "reports",
+    760,
+    0
+   ],
+   [
+    "reports",
+    820,
+    0
+   ],
+   [
+    "reports",
+    880,
+    0
+   ],
+   [
+    "scoring",
+    40,
+    0
+   ],
+   [
+    "scoring",
+    100,
+    11
+   ],
+   [
+    "scoring",
+    160,
+    25
+   ],
+   [
+    "scoring",
+    220,
+    25
+   ],
+   [
+    "scoring",
+    280,
+    25
+   ],
+   [
+    "scoring",
+    340,
+    41
+   ],
+   [
+    "scoring",
+    400,
+    41
+   ],
+   [
+    "scoring",
+    460,
+    48
+   ],
+   [
+    "scoring",
+    520,
+    48
+   ],
+   [
+    "scoring",
+    580,
+    47
+   ],
+   [
+    "scoring",
+    640,
+    44
+   ],
+   [
+    "scoring",
+    700,
+    54
+   ],
+   [
+    "scoring",
+    760,
+    54
+   ],
+   [
+    "scoring",
+    820,
+    61
+   ],
+   [
+    "scoring",
+    880,
+    12
+   ]
+  ]
+ },
+ "database_cpu": {
+  "columns": [
+   "database",
+   "second",
+   "percent"
+  ],
+  "rows": [
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    40,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    100,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    160,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    220,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    280,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    340,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    400,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    460,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    520,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    580,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    640,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    700,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    760,
+    7
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    820,
+    8
+   ],
+   [
+    "yns-interview-staging:yns-interview-postgres",
+    880,
+    7
+   ]
+  ]
+ }
+}

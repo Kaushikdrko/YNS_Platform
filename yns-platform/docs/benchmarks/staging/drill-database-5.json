@@ -1,0 +1,70 @@
+{
+ "label": "drill-database-5",
+ "settings": {
+  "started (UTC)": "2026-12-27T04:42:20+00:00",
+  "ended (UTC)": "2026-12-27T04:45:47+00:00",
+  "url": "https://yns-api-899993224058.us-central1.run.app",
+  "Gemini": "simulated"
+ },
+ "result": {
+  "invalid_reason": "",
+  "case": "database",
+  "finishes": 20,
+  "missing": {
+   "answers_gone_or_changed": 0,
+   "answers_without_a_score": 0,
+   "interviews_without_a_report": 0,
+   "reports_that_leave_out_an_answer": 0,
+   "confirmed_saves_not_in_the_database": 0
+  },
+  "recovered": true,
+  "clock": "from the database's first reply after the restart, until each waiting report was saved",
+  "recovery_seconds": {
+   "report": {
+    "count": 9,
+    "median": 78.7,
+    "p95": 157.1,
+    "max": 157.1
+   }
+  },
+  "outage_seconds": 7.1,
+  "replies_lost_times": 1,
+  "waiting_when_it_stopped": {
+   "answer": 7,
+   "report": 9
+  },
+  "saves": {
+   "confirmed": 460,
+   "failed_at_first": 5,
+   "seconds_until_saved": {
+    "count": 5,
+    "median": 10.4,
+    "p95": 10.4,
+    "max": 10.4
+   }
+  },
+  "finish_to_report_seconds": {
+   "count": 20,
+   "median": 22.5,
+   "p95": 184.6,
+   "max": 185.5
+  },
+  "reports_later_than_the_page_waits": 0,
+  "requeued_by_the_sweep": {
+   "answer": {},
+   "report": {}
+  },
+  "endpoints": {
+   "save": {
+    "requests": 470,
+    "errors": {
+     "500": 10
+    }
+   },
+   "finish": {
+    "requests": 20,
+    "errors": {}
+   }
+  }
+ }
+}
