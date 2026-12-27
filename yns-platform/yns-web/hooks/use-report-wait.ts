@@ -33,7 +33,7 @@ type ReportState = {
 const REFRESH_MS = 4_000;
 // Checks on a background job start close together and spread out.
 const FIRST_CHECK_MS = 1_500;
-const SLOWEST_CHECK_MS = 10_000;
+const SLOWEST_CHECK_MS = 4_000;
 const GIVE_UP_MS = 5 * 60_000;
 
 const FAILURE_MESSAGES: Record<string, string> = {

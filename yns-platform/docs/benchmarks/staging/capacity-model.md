@@ -23,7 +23,7 @@ All students finish within 10 seconds, with 1 answer still to score, which is th
 | 100 | 38 / 55 | 18 / 29 | 7 / 18 | 56 / 69 |
 | 300 | 121 / 164 | 59 / 83 | 28 / 43 | 89 / 104 |
 
-These are calculated, not measured. Students see a report up to 10 s after it is written.
+These are calculated, not measured. Students see a report up to 4 s after it is written (up to 10 s when these tests ran; changed on 26 December). The extra checks were not load tested.
 
 - **How good is it?** For 90 students and 2 workers it said 15.5 s. Three of six runs came within 20% (16.8 to 17.5 s). The other three took about 24 s, because the queue sent only 5 tasks a second.
 - **The last column is rougher.** The queue's steps were read from the same three bursts it is compared with (it gives 107 s for the last report, measured 113 to 126 s), so it has not been tested on new data.
