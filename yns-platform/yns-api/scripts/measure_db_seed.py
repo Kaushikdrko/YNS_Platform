@@ -65,6 +65,7 @@ class People(NamedTuple):
     typical: list[str]
     completed_jobs: list[Job]
     processing_jobs: list[Job]
+    heavy_interviews: int
 
 
 class Text:
@@ -107,7 +108,7 @@ class Dataset:
         ]
         self.rng.shuffle(self.owners)
         sample = self.rng.sample(self.users[1:], min(typical, size.students - 1))
-        self.people = People(self.users[0], sample, [], [])
+        self.people = People(self.users[0], sample, [], [], size.heavy_interviews)
         # Which of a typical student's sessions get a transcription job.
         self._wants_job = {user: status for user, status in zip(
             sample, itertools.cycle(("completed", "processing"))

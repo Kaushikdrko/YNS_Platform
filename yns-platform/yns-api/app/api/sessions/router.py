@@ -3,7 +3,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.api.champion.domain import MAX_SESSION_SECONDS
-from app.api.sessions import answers, follow_ups, scoring, service
+from app.api.sessions import answers, follow_ups, history, scoring, service
 from app.api.sessions.models import (
     AbandonSessionRequest,
     AbandonSessionResponse,
@@ -26,11 +26,11 @@ from app.api.sessions.models import (
     WeeklyGoalUpdateRequest,
     WeeklyProgressResponse,
 )
+from app.core.schemas.session import SessionType
 from app.dependencies import get_current_student
 from app.services.session_store import (
     get_dashboard_stats_for_user,
     get_focus_area_for_user,
-    get_sessions_for_user,
     get_turns_for_session,
     get_turns_for_sessions,
     get_unfinished_session,
@@ -42,47 +42,6 @@ from app.services.weekly_goals import (
 )
 
 router = APIRouter()
-
-
-def _session_matches_query(session: dict, turns: list[dict], query: str) -> bool:
-    normalized_query = query.strip().lower()
-    if not normalized_query:
-        return True
-
-    session_plan = session["session_plan"]
-    searchable_values = [
-        session.get("session_type") or "",
-        session_plan.get("session_type") or "",
-        (session_plan.get("session_type") or "").replace("_", " "),
-    ]
-
-    for question in session_plan.get("questions") or []:
-        searchable_values.extend(
-            [
-                question.get("text") or "",
-                question.get("intent") or "",
-                " ".join(question.get("rubric_focus") or []),
-            ]
-        )
-
-    for turn in turns:
-        question = turn.get("question") or {}
-        answer_text = str(turn.get("answer_text") or "")
-        searchable_values.extend(
-            [
-                question.get("text") or "",
-                answer_text,
-            ]
-        )
-        if answer_text.strip():
-            follow_up = turn.get("follow_up") or {}
-            searchable_values.append(follow_up.get("question") or "")
-            searchable_values.append(follow_up.get("reply_text") or "")
-            evaluation = turn.get("evaluation") or {}
-            searchable_values.extend(evaluation.get("notable_strengths") or [])
-            searchable_values.extend(evaluation.get("notable_gaps") or [])
-
-    return normalized_query in " ".join(searchable_values).lower()
 
 
 def _turn_rating(turn: dict) -> float | None:
@@ -134,7 +93,8 @@ def _session_summary(session: dict, turns: list[dict]) -> SessionSummary:
         status=session["status"],
         created_at=session["created_at"],
         completed_at=session.get("completed_at"),
-        question_count=len(session_plan["questions"]),
+        # An old plan may have none, and one such row must not fail the whole page.
+        question_count=len(session_plan.get("questions") or []),
         answered_count=sum(1 for turn in turns if turn["answer_text"].strip()),
         average_rating=(sum(ratings) / len(ratings)) if ratings else None,
         duration_minutes=_session_duration_minutes(session),
@@ -144,22 +104,29 @@ def _session_summary(session: dict, turns: list[dict]) -> SessionSummary:
 @router.get("/", response_model=SessionListResponse)
 def list_sessions(
     q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=20, ge=1, le=50),
+    cursor: str | None = Query(default=None, max_length=200),
+    session_type: SessionType | None = Query(default=None, alias="type"),
     user_id: str = Depends(get_current_student),
 ):
-    sessions = get_sessions_for_user(user_id)
+    try:
+        page = history.get_history_page(
+            user_id, limit=limit, cursor=cursor, session_type=session_type, query=q
+        )
+    except history.InvalidCursor as exc:
+        raise HTTPException(status_code=400, detail="Invalid cursor.") from exc
+
     turns_by_session: dict[str, list[dict]] = {}
-    for turn in get_turns_for_sessions([session["id"] for session in sessions]):
+    for turn in get_turns_for_sessions([session["id"] for session in page.sessions]):
         turns_by_session.setdefault(turn["session_id"], []).append(turn)
 
-    summaries = []
-    for session in sessions:
-        turns = turns_by_session.get(session["id"], [])
-        if q and not _session_matches_query(session, turns, q):
-            continue
-
-        summaries.append(_session_summary(session, turns))
-
-    return SessionListResponse(sessions=summaries)
+    return SessionListResponse(
+        sessions=[
+            _session_summary(session, turns_by_session.get(session["id"], []))
+            for session in page.sessions
+        ],
+        next_cursor=page.next_cursor,
+    )
 
 
 @router.get("/stats", response_model=DashboardStatsResponse)

@@ -411,7 +411,7 @@ POST   /api/reports/{session_id}      → the saved report, or write it (finishe
 GET    /api/reports/{session_id}      → the saved report
 GET    /api/reports/{session_id}/status → none, pending, ready or failed
 
-GET    /api/sessions/                 → list current user's completed sessions (history)
+GET    /api/sessions/?q=&type=&limit=&cursor=   → a page of the current user's completed sessions, newest first
 GET    /api/sessions/unfinished       → newest session still in progress, or null
 GET    /api/sessions/{id}             → session detail incl. plan and turns (history, resuming)
 GET    /api/sessions/stats, /weekly-progress, /focus-area   → dashboard
@@ -519,22 +519,32 @@ an earlier design iteration superseded by the `/practice` flow above.
 
 ## Session history
 
-`app/history/page.tsx` — list of the current user's last 5 completed
-sessions (title, formatted date, answered/question count, average-rating
-badge), each linking to `app/history/[sessionId]/page.tsx` →
+`app/history/page.tsx` — the current user's completed sessions, 20 at a time with
+a "Load more" button, a type filter and a search (type, date, answered/question
+count, duration and average rating), each linking to `app/history/[sessionId]/page.tsx` →
 `components/history/HistorySessionDetail.tsx` (session header + one
 `HistoryQuestionCard` per turn + an `AssistantReportCard` generated via
-`generateAssistantReport`).
+`generateAssistantReport`). `hooks/use-interview-history.ts` loads the pages and
+drops a reply that arrives after a newer search or filter has started.
 
 Data comes from the API:
 `getSessionHistory()`/`getSessionDetail(id)` in
 `lib/services/interview-assistant.ts` call `GET /api/sessions/` and `GET
 /api/sessions/{id}` with a Firebase bearer token.
 `yns-api/app/api/sessions/router.py` (`list_sessions`, `get_session_detail`)
-reads via SQLAlchemy/Cloud SQL (`get_sessions_for_user`,
+reads via SQLAlchemy/Cloud SQL (`app/api/sessions/history.py` for the list,
 `get_turns_for_session` in `app/services/session_store.py`), with an
 ownership check (`get_owned_session` in `sessions/service.py`) so one user can't fetch another's
 session by id.
+
+**The list's pages and search.** `GET /api/sessions/` takes `limit` (20, at most 50),
+`cursor`, `type` and `q`, and returns `sessions` and `next_cursor` (null on the last
+page). Pages continue after the last `(created_at, id)` seen, never by offset, using
+a partial index on completed sessions. The cursor grants nothing: every query
+filters by the signed-in student. `type` matches the type the list shows. Search runs
+in SQL, ignoring case, over the plan, questions, answers and, for answers that aren't
+blank, the latest follow-up and the evaluation's notes. Each field is matched on its
+own. A search with no match reads all of that student's interviews.
 
 `app/sessions/[id]/page.tsx` and `app/sessions/[id]/report/page.tsx` are
 still the dead stubs (`return null`) from the earlier design iteration —

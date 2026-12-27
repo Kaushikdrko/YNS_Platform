@@ -49,6 +49,8 @@ SIZES = {
 }
 SMOKE_SIZE = seed.Size("smoke", students=25, interviews=4, heavy_interviews=100)
 TIME_ZONE = "America/Chicago"
+# In no seeded text: the words there are letters only.
+NO_MATCH = "no match 0451"
 
 
 class MeasuredPath(NamedTuple):
@@ -88,8 +90,22 @@ def service_paths(probe: Probe, people: seed.People) -> list[MeasuredPath]:
 
     speech.poll_transcription = still_running
 
-    def history(user: Callable[[int], str], query: str | None) -> Callable[[int], str]:
-        return lambda n: sessions.list_sessions(q=query, user_id=user(n)).model_dump_json()
+    def history(
+        user: Callable[[int], str], query: str | None, cursor: str | None = None
+    ) -> Callable[[int], str]:
+        # Every argument, because FastAPI is not here to fill in the defaults.
+        return lambda n: sessions.list_sessions(
+            q=query, limit=20, cursor=cursor, session_type=None, user_id=user(n)
+        ).model_dump_json()
+
+    def deep_cursor() -> str | None:
+        """Where the heavy student's list continues, a page or so from its end."""
+        cursor = None
+        for _ in range(people.heavy_interviews // 50 - 1):
+            cursor = sessions.list_sessions(
+                q=None, limit=50, cursor=cursor, session_type=None, user_id=people.heavy
+            ).next_cursor
+        return cursor
 
     def stats(user: Callable[[int], str]) -> Callable[[int], str]:
         return lambda n: sessions.get_dashboard_stats(
@@ -129,6 +145,9 @@ def service_paths(probe: Probe, people: seed.People) -> list[MeasuredPath]:
         MeasuredPath("dashboard stats, typical", stats(typical)),
         MeasuredPath("dashboard stats, heavy", stats(heavy)),
         MeasuredPath("champion list", champion_list),
+        MeasuredPath("history list, heavy, deep page", history(heavy, None, deep_cursor())),
+        # The worst case: it cannot stop early, so it reads every interview and answer.
+        MeasuredPath("history search, heavy, no match", history(heavy, NO_MATCH)),
     ]
     if people.completed_jobs:
         paths.append(MeasuredPath("speech poll, finished", poll(people.completed_jobs)))

@@ -142,8 +142,8 @@ def add_answered_session(index):
         db.commit()
 
 
-@pytest.mark.parametrize("query", ["", "?q=answer"])
-def test_history_uses_the_same_queries_for_10_and_100_sessions(database, monkeypatch, query):
+# The same with a search needs Postgres: see tests/integration/test_session_history.py.
+def test_history_uses_the_same_queries_for_10_and_100_sessions(database, monkeypatch):
     monkeypatch.setitem(app.dependency_overrides, get_current_student, lambda: USER)
     client = TestClient(app)
     statements = []
@@ -156,9 +156,9 @@ def test_history_uses_the_same_queries_for_10_and_100_sessions(database, monkeyp
         saved = total
         statements.clear()
 
-        sessions = client.get(f"/api/sessions/{query}").json()["sessions"]
+        sessions = client.get("/api/sessions/").json()["sessions"]
 
-        assert len(sessions) == total
+        assert len(sessions) == min(total, 20)
         assert {session["answered_count"] for session in sessions} == {1}
         counts.append(len(statements))
 

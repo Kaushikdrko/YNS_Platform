@@ -824,7 +824,7 @@ def test_unscored_and_unfinished_work_does_not_distort_the_counts(client, sessio
     assert stats["interviews_completed"] == 0
     assert stats["questions_answered"] == 2
     assert stats["average_feedback_score"] == 60
-    assert client.get("/api/sessions/").json() == {"sessions": []}
+    assert client.get("/api/sessions/").json() == {"sessions": [], "next_cursor": None}
 
     finish(client, session_id)
     (summary,) = client.get("/api/sessions/").json()["sessions"]

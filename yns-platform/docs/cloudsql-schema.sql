@@ -15,7 +15,7 @@
 -- Everything else (columns, constraints, indexes, triggers) is unchanged
 -- from what was live in Supabase at migration time.
 --
--- Migrations 0002 to 0006 (yns-api/migrations/) are included below. The
+-- Migrations 0002 to 0012 (yns-api/migrations/) are included below. The
 -- schema before them is yns-api/migrations/versions/0001_baseline.sql.
 
 CREATE FUNCTION public.set_updated_at() RETURNS trigger
@@ -175,7 +175,9 @@ ALTER TABLE ONLY public.session_reports
 
 CREATE INDEX interview_sessions_user_id_idx ON public.interview_sessions USING btree (user_id);
 
-CREATE INDEX interview_turns_session_id_idx ON public.interview_turns USING btree (session_id);
+-- The history list, in its own order (migration 0011). Migration 0012 dropped
+-- interview_turns_session_id_idx, which the unique key on (session_id, turn_index) covers.
+CREATE INDEX interview_sessions_history_idx ON public.interview_sessions USING btree (user_id, created_at DESC, id DESC) WHERE (status = 'completed'::text);
 
 CREATE INDEX ix_job_postings_user_id ON public.job_postings USING btree (user_id);
 

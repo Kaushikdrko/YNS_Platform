@@ -45,7 +45,7 @@ export default function DashboardPage() {
         getUser(firebaseUser.uid),
         getProfileSummary(firebaseUser.uid),
         getDashboardStats(),
-        getSessionHistory(),
+        getSessionHistory({ limit: 4 }),
       ]);
 
       if (!isMounted) return;
@@ -69,7 +69,7 @@ export default function DashboardPage() {
       }
 
       if (historyResult.status === 'fulfilled') {
-        setRecentSessions(historyResult.value.sessions.slice(0, 4));
+        setRecentSessions(historyResult.value.sessions);
       }
     }
 

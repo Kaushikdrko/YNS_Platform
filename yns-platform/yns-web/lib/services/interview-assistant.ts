@@ -109,6 +109,16 @@ export type SessionSummary = {
 
 export type SessionListResponse = {
   sessions: SessionSummary[];
+  /** Send as `cursor` for the next page. Null on the last one. */
+  next_cursor: string | null;
+};
+
+export type SessionHistoryOptions = {
+  query?: string;
+  type?: AssistantSessionType | 'all';
+  /** 20 when left out. */
+  limit?: number;
+  cursor?: string;
 };
 
 export type DashboardStatsResponse = {
@@ -429,11 +439,12 @@ export function getReportStatus(sessionId: string) {
   return assistantFetch<ReportJob>(`/api/reports/${sessionId}/status`);
 }
 
-export function getSessionHistory(query?: string) {
+export function getSessionHistory({ query, type, limit, cursor }: SessionHistoryOptions = {}) {
   const params = new URLSearchParams();
-  if (query?.trim()) {
-    params.set('q', query.trim());
-  }
+  if (query?.trim()) params.set('q', query.trim());
+  if (type && type !== 'all') params.set('type', type);
+  if (limit) params.set('limit', String(limit));
+  if (cursor) params.set('cursor', cursor);
 
   return assistantFetch<SessionListResponse>(`/api/sessions/${params.size > 0 ? `?${params.toString()}` : ''}`);
 }
