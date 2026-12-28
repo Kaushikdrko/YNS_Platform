@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 216" width="1080" height="216" role="img" aria-labelledby="title">
+  <title id="title">Your Next Steps — AI interview coaching for students</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".3">
+      <stop stop-color="#101b30"/><stop offset="1" stop-color="#203e5a"/>
+    </linearGradient>
+    <clipPath id="panel"><rect width="1080" height="216" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1080" height="216" fill="url(#sky)"/>
+    <g fill="none" stroke="#96bbd4" opacity=".26">
+      <circle cx="884" cy="107" r="76"/><circle cx="884" cy="107" r="102"/>
+      <circle cx="884" cy="107" r="139"/><circle cx="884" cy="107" r="181"/>
+      <path d="M660 107H1080M884 0V216M777 0L993 216M777 214L991 0" stroke-dasharray="3 6"/>
+    </g>
+    <g transform="translate(884 107) rotate(17)">
+      <path fill="#92abc4" d="M-43-43L0-19 43-43 19 0 43 43 0 19-43 43-19 0Z"/>
+      <path fill="#ffcf51" d="M0-100L16-16 84 0 16 16 0 100-16 16-84 0-16-16Z"/>
+      <path fill="#172c44" d="M0-13L13 0 0 13-13 0Z"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="50" y="55" font-weight="700" font-size="16" letter-spacing="3" fill="#ffcf51">AI INTERVIEW COACHING</text>
+      <text x="46" y="127" font-size="72" font-weight="700" letter-spacing="-3" fill="#fff">Your Next Steps</text>
+      <text x="50" y="174" font-size="26" fill="#dce9f6">What problem do you want to solve?</text>
+    </g>
+  </g>
+</svg>
