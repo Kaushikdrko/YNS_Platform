@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="518" viewBox="0 0 1080 518" role="img" aria-labelledby="title desc">
+  <title id="title">Interview requests and background scoring on Google Cloud</title>
+  <desc id="desc">Next.js sends a Firebase ID token to FastAPI. The API queues versioned jobs through Cloud Tasks. Both the API and the Cloud Run worker use Cloud SQL and Gemini on Vertex AI. Cloud Scheduler triggers recovery on the worker.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#a3bad0" d="M0 0L10 5 0 10Z"/></marker>
+    <marker id="gold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path fill="#ffcf51" d="M0 0L10 5 0 10Z"/></marker>
+  </defs>
+  <rect width="1080" height="518" rx="22" fill="#101d31"/>
+  <g fill="none" stroke-width="2.5" stroke="#a3bad0" marker-end="url(#arrow)">
+    <path d="M157 116V204"/>
+    <path d="M923 116V204" stroke-dasharray="6 5"/>
+    <path d="M263 205V168Q263 151 280 151H448Q465 151 465 134V117"/>
+    <path d="M817 205V168Q817 151 800 151H632Q615 151 615 134V117"/>
+    <path d="M157 302V379Q157 396 174 396H383"/>
+    <path d="M923 302V379Q923 396 906 396H697"/>
+  </g>
+  <path d="M688 253H760" fill="none" stroke="#ffcf51" stroke-width="3" marker-end="url(#gold)"/>
+  <path d="M320 253H392" stroke="#ffcf51" stroke-width="3" marker-end="url(#gold)"/>
+  <g fill="#1a304b" stroke="#45617e" stroke-width="1.5">
+    <rect x="32" y="28" width="288" height="88" rx="14"/>
+    <rect x="388" y="28" width="304" height="88" rx="14"/>
+    <rect x="760" y="28" width="288" height="88" rx="14"/>
+    <rect x="32" y="205" width="288" height="97" rx="14" fill="#163e55" stroke="#5bbdce"/>
+    <rect x="394" y="205" width="292" height="97" rx="14" fill="#353329" stroke="#ffcf51"/>
+    <rect x="760" y="205" width="288" height="97" rx="14" fill="#163e55" stroke="#5bbdce"/>
+    <rect x="386" y="349" width="308" height="94" rx="14" fill="#2c2d50" stroke="#b4a5ff"/>
+  </g>
+  <g fill="none" stroke="#a6cefa" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="55" y="56" width="37" height="31" rx="4"/><path d="M55 65H92M62 61H63"/>
+    <ellipse cx="430" cy="59" rx="16" ry="6"/><path d="M414 59V85C414 93 446 93 446 85V59M414 72C414 80 446 80 446 72"/>
+    <circle cx="799" cy="72" r="17"/><path d="M799 61V73L807 78"/>
+    <path d="M66 242L55 253 66 264M82 242L93 253 82 264M78 236L70 270" stroke="#77e4ec"/>
+    <path d="M421 241H424M433 241H455M421 253H424M433 253H455M421 265H424M433 265H447" stroke="#ffcf51"/>
+    <path d="M784 237L800 253 784 269M798 237L814 253 798 269" stroke="#77e4ec"/>
+    <path d="M429 375Q431 393 449 396Q431 399 429 417Q426 399 409 396Q426 393 429 375Z" fill="#c1b7ff" stroke="none"/>
+  </g>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#f6faff">
+    <g font-size="24" font-weight="700">
+      <text x="110" y="68">Next.js</text><text x="466" y="68">Cloud SQL</text><text x="830" y="68">Cloud Scheduler</text>
+      <text x="110" y="248">FastAPI</text><text x="474" y="248">Cloud Tasks</text><text x="830" y="248">Cloud Run</text>
+      <text x="465" y="391">Gemini</text>
+    </g>
+    <g font-size="19" fill="#d1dfef">
+      <text x="110" y="94">Student web app</text><text x="466" y="94">PostgreSQL</text><text x="830" y="94">Recovery sweep</text>
+      <text x="110" y="276">Cloud Run API</text><text x="474" y="276">Versioned jobs</text><text x="830" y="276">Scoring worker</text>
+      <text x="465" y="418">Vertex AI</text>
+    </g>
+    <g font-size="18" fill="#c2d3e7" text-anchor="middle">
+      <rect x="66" y="145" width="182" height="30" fill="#101d31"/><text x="157" y="166">Firebase ID token</text>
+      <rect x="837" y="145" width="172" height="30" fill="#101d31"/><text x="923" y="166">Recover jobs</text>
+      <text x="365" y="139">Save answer</text><text x="717" y="139">Save feedback</text>
+      <text x="270" y="383">Plan and interview</text><text x="810" y="383">Evaluate and report</text>
+    </g>
+    <path d="M32 463H1048" stroke="#3b506a"/>
+    <text x="540" y="496" text-anchor="middle" font-size="19" fill="#d1dfef"><tspan fill="#ffcf51" font-weight="bold">Terraform</tspan>  ·  Worker, queue, recovery schedule, IAM and monitoring</text>
+  </g>
+</svg>

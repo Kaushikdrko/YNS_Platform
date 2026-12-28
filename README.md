@@ -91,17 +91,7 @@ Every excerpt must appear verbatim on its cited page. A separate Gemini verifier
 
 Students can move to the next question while a Cloud Run worker scores the previous answer. PostgreSQL records what still needs to happen, so closing the browser after finishing doesn’t interrupt report generation.
 
-```mermaid
-flowchart LR
-    Web[Next.js] -->|Firebase ID token| API[FastAPI]
-    API -->|Save answer| DB[(Cloud SQL)]
-    API -->|Versioned job| Q[Cloud Tasks]
-    Q --> W[Cloud Run worker]
-    W -->|Save feedback| DB
-    API -->|Interview| AI[Gemini on Vertex AI]
-    W -->|Evaluate| AI
-    S[Cloud Scheduler] -.->|Recover jobs| W
-```
+![Next.js sends answers to FastAPI. Cloud Tasks delivers scoring jobs to a Cloud Run worker. Both services use Cloud SQL and Gemini on Vertex AI. Cloud Scheduler triggers recovery.](yns-platform/docs/readme/architecture.svg)
 
 ### Keeping student work safe
 
@@ -115,21 +105,30 @@ flowchart LR
 
 ### Horizontal scaling on Cloud Run
 
-In a [classroom load test](yns-platform/docs/benchmarks/staging/results-session-a.md), 90 students finishing within ten seconds generated 540 evaluations and 90 reports. Scaling from one to four workers cut the median report wait from **166 to 42 seconds** while median answer saves stayed near 100 ms.
+**Background scoring.** In a [classroom load test](yns-platform/docs/benchmarks/staging/results-session-a.md), 90 students finished within ten seconds, generating 540 evaluations and 90 reports. Scaling from one to four workers cut the median report wait by **75%**. Median answer saves stayed near 100 ms.
 
-The API had a different bottleneck. Each instance could plan 20 interviews at once. With Cloud Run configured for 80 concurrent requests, excess starts failed so quickly that the autoscaler saw little demand. [Matching concurrency to 20](yns-platform/docs/benchmarks/staging/results-session-b.md) let the fleet grow to six to nine active instances and sustain **20 starts per second** across three runs.
+| Cloud Run workers | Tasks per minute | Median report wait |
+| ---: | ---: | ---: |
+| 1 | 214 | 166 s |
+| 2 | 428 | 82 s |
+| 4 | **835** | **42 s** |
+
+**Live interviews.** Each API instance could plan 20 interviews at once. With concurrency set to 80, the API rejected excess starts so quickly that the autoscaler saw little demand.
+
+[Lowering concurrency to 20](yns-platform/docs/benchmarks/staging/results-session-b.md) let Cloud Run scale to six to nine active instances and sustain **20 interview starts per second** across three runs.
 
 ### Capacity planning for classrooms
 
-The [capacity model](yns-platform/docs/benchmarks/staging/capacity-model.md) estimates report wait times for classes of **30, 100, and 300 students**. It accounts for unfinished scoring work and how quickly Cloud Tasks resumes dispatching after an idle period. For the first class of the day, queue startup can limit throughput even when workers are available.
+The [capacity model](yns-platform/docs/benchmarks/staging/capacity-model.md) estimates report wait times for classes of **30, 100, and 300 students**.
 
-The model also sets a Cloud SQL connection budget. At six connections per instance, ten API instances and four workers need **84 database connections** at peak scale.
+- **Cloud Tasks dispatch rate.** After an idle period, the queue ramps up gradually. For the first class of the day, wait time depends on both the scoring backlog and dispatch speed.
+- **Cloud SQL connections.** At six connections each, ten API instances and four workers need **84 database connections**.
 
 ### Distributed tracing with OpenTelemetry
 
-[OpenTelemetry](yns-platform/yns-api/app/tracing.py) follows a request from FastAPI through [Cloud Tasks](yns-platform/yns-api/app/services/scoring_queue.py) to the worker. Engineers can separate queue delays from database queries and Gemini inference time. An allowlist keeps student text out of exported traces.
+**Request latency.** [OpenTelemetry](yns-platform/yns-api/app/tracing.py) follows a request from FastAPI through [Cloud Tasks](yns-platform/yns-api/app/services/scoring_queue.py) to the worker. The trace separates queue delays, database queries, and Gemini inference time. An allowlist keeps student text out of exported traces.
 
-The [Gemini client](yns-platform/yns-api/app/services/gemini_client.py) tracks token usage and enforces a deadline for each task. It disables automatic SDK retries so the application and queue can coordinate retries without multiplying model calls.
+**Model retries.** The [Gemini client](yns-platform/yns-api/app/services/gemini_client.py) tracks token usage and sets a deadline for each task. Disabling automatic SDK retries lets the application and queue coordinate retries without multiplying model calls.
 
 ## Infrastructure as code with Terraform
 
